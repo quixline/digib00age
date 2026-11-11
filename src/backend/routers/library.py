@@ -284,6 +284,9 @@ def get_library(
                     "queued_for_reading": issue.queued_for_reading,
                     "personal_rating": issue.personal_rating,
                     "link_as_issue": True,
+                    "date_added": _iso(issue.date_added),
+                    "latest_year": issue.year,
+                    "latest_month": issue.month,
                 })
             continue
 
@@ -305,6 +308,7 @@ def get_library(
         formats      = sorted({i.format    for i in issues if i.format})
         age_ratings  = sorted({i.age_rating for i in issues if i.age_rating})
         has_bw       = any(i.black_and_white for i in issues)
+        latest_year, latest_month = _latest_published(issues)
 
         result.append({
             "series": series_name,
@@ -342,9 +346,28 @@ def get_library(
             "queued_for_reading": any(i.queued_for_reading for i in issues),
             "personal_rating": cover_issue.personal_rating,
             "link_as_issue": False,
+            # Newest issue in the series, not the cover issue's own — so the
+            # Recent/Newest sorts rank a series by its latest arrival/publication.
+            "date_added": _iso(max((i.date_added for i in issues if i.date_added), default=None)),
+            "latest_year": latest_year,
+            "latest_month": latest_month,
         })
 
     return result
+
+
+def _iso(dt) -> Optional[str]:
+    return dt.isoformat() if dt else None
+
+
+def _latest_published(issues) -> tuple[Optional[int], Optional[int]]:
+    """(year, month) of the most recently published issue; issues with no year
+    are ignored, a missing month counts as 0 so it loses ties to a dated one."""
+    dated = [(i.year, i.month or 0) for i in issues if i.year]
+    if not dated:
+        return (None, None)
+    y, m = max(dated)
+    return (y, m or None)
 
 
 def _is_numeric(value: str) -> bool:
@@ -582,6 +605,8 @@ def get_series(
             "number": iss.number,
             "title": iss.title,
             "year": iss.year,
+            "month": iss.month,
+            "date_added": _iso(iss.date_added),
             "cover_path": cover_url(iss),
             "story_arc": iss.story_arc,
             "story_arc_number": iss.story_arc_number,

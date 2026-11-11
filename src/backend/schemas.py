@@ -228,6 +228,13 @@ class SeriesCardOut(BaseModel):
     queued_for_reading: bool
     personal_rating: int | None
     link_as_issue: bool
+    # Sort keys for the Browse sort dropdown (MENU_BAR_SPEC.md §2.1): the
+    # newest issue in the series on each axis, not the cover issue's own.
+    # date_added -> "Recent" (latest file added to the library, ISO string);
+    # latest_year/latest_month -> "Newest" (latest publication date).
+    date_added: str | None = None
+    latest_year: int | None = None
+    latest_month: int | None = None
 
 
 class SeriesIssueOut(BaseModel):
@@ -238,6 +245,8 @@ class SeriesIssueOut(BaseModel):
     number: str | None
     title: str | None
     year: int | None
+    month: int | None = None
+    date_added: str | None = None
     cover_path: str
     story_arc: str | None
     story_arc_number: int | None

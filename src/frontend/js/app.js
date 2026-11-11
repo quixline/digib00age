@@ -1559,12 +1559,20 @@ function titleSortKey(str) {
 }
 
 // MENU_BAR_SPEC.md §2.1 — unified sort dropdown + ascend/descend toggle.
-// 'recent' has no date_added field in the /library response, so it falls
-// through to alpha (same gap as before this item; not new).
+// 'newest' = latest publication date (year + month) of any issue in the series;
+// 'recent' = latest date_added of any issue in the series. Both are series-level
+// maxima computed by GET /library, not the cover issue's own values. Folder
+// View's direct file cards are single issues (no latest_* fields), so those keys
+// fall back to the issue's own year/month/date_added.
+function dateAddedKey(iso) {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? 0 : t;
+}
+
 const SORT_KEY_FNS = {
   alpha:  s => titleSortKey(s.series),
-  newest: s => s.year || 0,
-  recent: s => titleSortKey(s.series),
+  newest: s => ((s.latest_year ?? s.year) || 0) * 100 + ((s.latest_month ?? s.month) || 0),
+  recent: s => dateAddedKey(s.date_added),
   issues: s => s.issue_count || 0,
   pages:  s => s.page_count  || 0,
 };
@@ -1572,8 +1580,11 @@ const SORT_KEY_FNS = {
 function sortComparator(a, b) {
   const keyFn = SORT_KEY_FNS[activeSort] || SORT_KEY_FNS.alpha;
   const ka = keyFn(a), kb = keyFn(b);
-  const cmp = typeof ka === 'string' ? ka.localeCompare(kb) : ka - kb;
-  return activeSortDir === 'desc' ? -cmp : cmp;
+  let cmp = typeof ka === 'string' ? ka.localeCompare(kb) : ka - kb;
+  if (cmp !== 0) return activeSortDir === 'desc' ? -cmp : cmp;
+  // Tie (e.g. a bulk scan stamped many series in the same instant): fall back
+  // to A–Z in both directions so the order stays stable.
+  return titleSortKey(a.series).localeCompare(titleSortKey(b.series));
 }
 
 // BUG-015: deliberately blind to viewField/viewFieldValue (fieldview scoping)
@@ -2601,13 +2612,11 @@ function populateSeriesFilterDropdowns(issues) {
 }
 
 // Mirrors SORT_KEY_FNS/sortComparator, keyed on issue-level fields.
-// 'recent' has no date_added in the /series/{id} payload, so it falls
-// through to alpha — same known gap as Browse's own 'recent' key, not new.
 const SERIES_SORT_KEY_FNS = {
   number: i => { const n = parseFloat(i.number); return Number.isNaN(n) ? Infinity : n; },
   alpha:  i => titleSortKey(i.title),
-  newest: i => i.year || 0,
-  recent: i => titleSortKey(i.title),
+  newest: i => (i.year || 0) * 100 + (i.month || 0),
+  recent: i => dateAddedKey(i.date_added),
   pages:  i => i.page_count || 0,
 };
 
