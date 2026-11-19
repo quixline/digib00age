@@ -563,6 +563,9 @@ async function runBulkDelete() {
 // Targeted DOM + cache updates so the grid doesn't need a full refetch after
 // a bulk action — mirrors the existing single-issue buildStatusButton pattern.
 function applyReadStateToDom(ids, status) {
+  // Only Singles aggregates are patched below; a series' reading_count /
+  // up_next_issue_id can change too, so let the next navigation re-fetch.
+  libraryFetchedAt = 0;
   for (const id of ids) {
     const node = document.querySelector(`[data-issue-id="${id}"]`);
     if (node) {
@@ -759,6 +762,13 @@ document.addEventListener('DOMContentLoaded', () => {
 // ── State ─────────────────────────────────────────────────────────────────────
 
 let allLibrary  = [];           // raw /api/library response (cached)
+// When allLibrary was last fetched (ms since epoch; 0 = treat as stale).
+// Read states change elsewhere — the reader popup, other pages, bulk actions —
+// and the Reading filter (reading_count / up_next_issue_id) depends on them,
+// so the cache is re-fetched once it's older than LIBRARY_STALE_MS when the
+// user navigates, returns to this tab, or comes back via Back/Forward.
+let libraryFetchedAt = 0;
+const LIBRARY_STALE_MS = 20000;
 let filtersReady = false;       // filter dropdowns populated
 let tabLibraryCache = {};       // custom tab id (string) -> /api/library?tab_id=… response
 
@@ -882,6 +892,7 @@ async function initLibrary() {
     bindSidebarNav();
     bindFilterEvents();
     bindSearchEvents();
+    bindLibraryFreshness();
     try {
       const cfg = await apiFetch('/admin/config');
       showIssueTitleOnCards = !!cfg.show_issue_title_on_cards;
@@ -909,6 +920,37 @@ async function initLibrary() {
         '<p><button onclick="loadHome()">Retry</button></p></div>';
     }
   }
+}
+
+// Re-fetch /library and redraw in place when the user returns to an already
+// open All/Series/Singles view (tab switch, window focus, Back via bfcache)
+// and the cache is stale — e.g. they just finished an issue in the reader
+// popup and want the Reading filter to reflect it. Keeps the current page and
+// filters. Other surfaces (custom tabs, field/folder views, search) are left
+// alone here: they re-fetch on the next navigation via loadBrowse()'s own
+// staleness check.
+async function refreshDisplayedLibraryIfStale() {
+  const inPlace = () =>
+    ['all', 'series', 'singles'].includes(activeSurface) && !activeSearch && selectedIds.size === 0;
+  if (!inPlace() || !allLibrary.length || Date.now() - libraryFetchedAt <= LIBRARY_STALE_MS) return;
+  let fresh;
+  try { fresh = await apiFetch('/library'); } catch (_) { return; }
+  if (!inPlace()) return;   // user navigated / started selecting while the fetch ran
+  allLibrary = fresh;
+  libraryFetchedAt = Date.now();
+  tabLibraryCache = {};
+  viewLibraryCache = {};
+  searchLibraryCache = {};
+  _renderBrowsePage();
+}
+
+function bindLibraryFreshness() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshDisplayedLibraryIfStale();
+  });
+  window.addEventListener('focus', refreshDisplayedLibraryIfStale);
+  // Back/Forward restoring the page from bfcache skips a fresh load entirely.
+  window.addEventListener('pageshow', e => { if (e.persisted) refreshDisplayedLibraryIfStale(); });
 }
 
 // ── Surface navigation ────────────────────────────────────────────────────────
@@ -1405,6 +1447,15 @@ function buildStripCard(item) {
 async function loadBrowse() {
   const grid = document.getElementById('coverGrid');
 
+  // Stale cache (see LIBRARY_STALE_MS): drop it and every pool derived from it
+  // so the normal "not cached yet" paths below re-fetch fresh read states.
+  if (allLibrary.length && Date.now() - libraryFetchedAt > LIBRARY_STALE_MS) {
+    allLibrary = [];
+    tabLibraryCache = {};
+    viewLibraryCache = {};
+    searchLibraryCache = {};
+  }
+
   if (!allLibrary.length) {
     // Fetched regardless of surface — filter dropdown options (populated
     // below) are global across the whole library, same as the existing
@@ -1412,6 +1463,7 @@ async function loadBrowse() {
     grid.innerHTML = '<div class="loading-state">Loading…</div>';
     try {
       allLibrary = await apiFetch('/library');
+      libraryFetchedAt = Date.now();
     } catch (err) {
       grid.innerHTML =
         '<div class="empty-state"><img class="empty-logo empty-logo--light" src="/static/images/logo-light.png" alt=""><img class="empty-logo empty-logo--dark" src="/static/images/logo-dark.png" alt="">' +
@@ -1531,7 +1583,11 @@ function getFilteredLibrary() {
 
   // Status
   if (activeStatus === 'unread')  pool = pool.filter(s => s.unread_count === s.issue_count);
-  if (activeStatus === 'reading') pool = pool.filter(s => s.reading_count > 0);
+  // Reading = a series with an issue part-read, OR one where you've finished
+  // an issue and an unread one follows it (up_next_issue_id, computed by
+  // GET /library over the whole series) — so completing issue 1 keeps the
+  // series here with issue 2 up next.
+  if (activeStatus === 'reading') pool = pool.filter(s => s.reading_count > 0 || s.up_next_issue_id);
   if (activeStatus === 'read')    pool = pool.filter(s => s.read_count > 0);
 
   // Dropdowns
@@ -2177,7 +2233,10 @@ async function renderFolderView(tabId, path) {
   // global across the whole library — populate them here too, since
   // Folder View can be the first surface a session ever loads.
   if (!allLibrary.length) {
-    try { allLibrary = await apiFetch('/library'); } catch (_) { /* dropdowns just stay empty */ }
+    try {
+      allLibrary = await apiFetch('/library');
+      libraryFetchedAt = Date.now();
+    } catch (_) { /* dropdowns just stay empty */ }
   }
   if (!filtersReady && allLibrary.length) {
     await populateFilterDropdowns();

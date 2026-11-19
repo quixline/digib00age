@@ -32,6 +32,7 @@ from backend.database import get_db
 from backend.models import CustomTab, Issue, IssueCredit, IssueGenre, Person, ReadingProgress
 from backend.path_utils import cover_url, is_under, matches_field, matches_search, normalize_path, number_sort_key, title_sort_key
 from backend.routers.progress import _get_or_create_progress
+from backend.series_order import compute_up_next
 from backend.schemas import (
     ContinueReadingOut, DecadeCount, FormatCount, FuzzyMatchOut, GenreCount,
     IssueDetailOut, PersonCount, PublisherCount, RatingCount, SearchOut,
@@ -194,6 +195,14 @@ def get_library(
         for i in all_issues:
             series_totals[i.series] = series_totals.get(i.series, 0) + 1
 
+    # "Up next" (Reading filter) needs each series' WHOLE issue list and read
+    # states, not just the issues the tab/field/q scoping below leaves in — the
+    # furthest-read issue can sit outside the scope (e.g. only #1 favourited).
+    # Same snapshot-before-scoping idea as series_totals above.
+    full_series_issues: dict[str, list[Issue]] = {}
+    for i in all_issues:
+        full_series_issues.setdefault(i.series, []).append(i)
+
     if tab_is_favorites:
         # CUSTOM_TABS_SPEC.md §10.3 — library-wide, filtered by Issue.favorites
         # before the per-series groupby (same principle as BUG-010's fix), so
@@ -231,9 +240,13 @@ def get_library(
 
     # Batched once across every issue in scope (was one query per series —
     # 2,080 series meant 2,080 round-trips for the unfiltered library).
+    # Covers every issue in the pre-scoping snapshot (a superset of all_issues)
+    # so the same rows also feed the whole-series "up next" computation.
     all_progress = (
         db.query(ReadingProgress)
-        .filter(ReadingProgress.issue_id.in_([i.id for i in all_issues]))
+        .filter(ReadingProgress.issue_id.in_(
+            [i.id for series_issues in full_series_issues.values() for i in series_issues]
+        ))
         .all()
     )
     read_map = {p.issue_id: p.status for p in all_progress}
@@ -284,6 +297,7 @@ def get_library(
                     "queued_for_reading": issue.queued_for_reading,
                     "personal_rating": issue.personal_rating,
                     "link_as_issue": True,
+                    "up_next_issue_id": None,
                     "date_added": _iso(issue.date_added),
                     "latest_year": issue.year,
                     "latest_month": issue.month,
@@ -346,6 +360,11 @@ def get_library(
             "queued_for_reading": any(i.queued_for_reading for i in issues),
             "personal_rating": cover_issue.personal_rating,
             "link_as_issue": False,
+            # First unread issue after the furthest-read one, over the whole
+            # series (not just the scoped `issues`) — the web Reading filter
+            # includes a series that has one. None when nothing's read yet or
+            # nothing unread follows. See backend/series_order.py.
+            "up_next_issue_id": compute_up_next(full_series_issues[series_name], read_map),
             # Newest issue in the series, not the cover issue's own — so the
             # Recent/Newest sorts rank a series by its latest arrival/publication.
             "date_added": _iso(max((i.date_added for i in issues if i.date_added), default=None)),
