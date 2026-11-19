@@ -228,6 +228,11 @@ class SeriesCardOut(BaseModel):
     queued_for_reading: bool
     personal_rating: int | None
     link_as_issue: bool
+    # First unread issue after the furthest-read one in the whole series; the
+    # web Reading filter includes a series that has one (app.js
+    # getFilteredLibrary()). None for untouched/finished series and for
+    # link_as_issue per-issue cards.
+    up_next_issue_id: int | None = None
     # Sort keys for the Browse sort dropdown (MENU_BAR_SPEC.md §2.1): the
     # newest issue in the series on each axis, not the cover issue's own.
     # date_added -> "Recent" (latest file added to the library, ISO string);
