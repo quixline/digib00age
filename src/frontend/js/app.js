@@ -589,6 +589,11 @@ function applyReadStateToDom(ids, status) {
     if (lib) {
       if (status === 'read') { lib.read_count = lib.issue_count; lib.unread_count = 0; lib.reading_count = 0; }
       else                   { lib.read_count = 0; lib.unread_count = lib.issue_count; lib.reading_count = 0; }
+      // A Singles card has one issue, so no up-next: its list membership
+      // follows directly from the new status (mirrors series_status_flags).
+      lib.match_read    = status === 'read';
+      lib.match_unread  = status !== 'read';
+      lib.match_reading = false;
     }
   }
 }
@@ -1582,13 +1587,14 @@ function getFilteredLibrary() {
   }
 
   // Status
-  if (activeStatus === 'unread')  pool = pool.filter(s => s.unread_count === s.issue_count);
-  // Reading = a series with an issue part-read, OR one where you've finished
-  // an issue and an unread one follows it (up_next_issue_id, computed by
-  // GET /library over the whole series) — so completing issue 1 keeps the
-  // series here with issue 2 up next.
-  if (activeStatus === 'reading') pool = pool.filter(s => s.reading_count > 0 || s.up_next_issue_id);
-  if (activeStatus === 'read')    pool = pool.filter(s => s.read_count > 0);
+  // Unread / Reading / Read membership is decided once, server-side
+  // (backend/series_order.py series_status_flags, returned on every
+  // GET /library card as match_unread / match_reading / match_read) — the
+  // Flutter app filters on the same flags, so the two can't drift apart.
+  // Reading = part-read, OR a finished issue with an unread one after it.
+  if (activeStatus === 'unread')  pool = pool.filter(s => s.match_unread);
+  if (activeStatus === 'reading') pool = pool.filter(s => s.match_reading);
+  if (activeStatus === 'read')    pool = pool.filter(s => s.match_read);
 
   // Dropdowns
   if (activeGenre)     pool = pool.filter(s => (s.genres     || []).includes(activeGenre));

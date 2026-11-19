@@ -50,3 +50,25 @@ def compute_up_next(issues: Iterable, status_by_issue_id: Mapping[int, str]) -> 
         if status_by_issue_id.get(issue.id, "unread") == "unread":
             return issue.id
     return None
+
+
+def series_status_flags(*, issue_count: int, unread_count: int, read_count: int,
+                        reading_count: int, up_next_issue_id: int | None) -> dict[str, bool]:
+    """Which of the sidebar's Unread / Reading / Read lists a series card belongs
+    to. The ONE place this rule lives: GET /library returns these flags on every
+    card and the web app and the Flutter app both filter on them, so the clients
+    can't drift apart (they used to each carry their own copy of the rule — the
+    tablet's Read list had already drifted from the web's, and its Reading list
+    missed the up-next rule). See dev/docs/SPEC.md section 20.2.
+
+    - Unread  -> every issue unread (a series with any progress no longer reads
+                 as untouched).
+    - Reading -> an issue is part-read, OR an issue is finished and a later one
+                 is unread (up_next_issue_id).
+    - Read    -> at least one issue read.
+    """
+    return {
+        "match_unread": unread_count == issue_count,
+        "match_reading": reading_count > 0 or up_next_issue_id is not None,
+        "match_read": read_count > 0,
+    }

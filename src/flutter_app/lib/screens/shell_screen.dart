@@ -37,6 +37,9 @@ class ShellScreen extends StatefulWidget {
 
 class _ShellScreenState extends State<ShellScreen> with RouteAware {
   final _contentNavKey = GlobalKey<NavigatorState>();
+  // Bumped when the reader/settings (root navigator) is popped back to this
+  // screen, so the visible Browse list re-fetches its read state quietly.
+  final _libraryRefresh = ValueNotifier<int>(0);
 
   bool _serverOnline = false;
   bool _loading = true;
@@ -60,6 +63,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    _libraryRefresh.dispose();
     super.dispose();
   }
 
@@ -68,7 +72,10 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   // (v2.5 Item 3): this screen is only pushed once at app start, so its own
   // initState() never re-runs on back-navigation.
   @override
-  void didPopNext() => _checkAndLoad();
+  void didPopNext() {
+    _libraryRefresh.value++;
+    _checkAndLoad();
+  }
 
   Future<void> _checkAndLoad() async {
     final online = await widget.api.checkConnection();
@@ -151,6 +158,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             viewMode: _viewMode,
             onViewModeChanged: (m) => setState(() => _viewMode = m),
             onSettingsReturn: _checkAndLoad,
+            refreshSignal: _libraryRefresh,
           ),
         );
       case '/folder':
@@ -219,6 +227,9 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             Expanded(
               child: Navigator(
                 key: _contentNavKey,
+                // Lets BrowseScreen's RouteAware see series/issue pages popped
+                // back to it (the root navigator's observer can't see these).
+                observers: [contentRouteObserver],
                 initialRoute: '/home',
                 onGenerateRoute: _onGenerateRoute,
               ),
