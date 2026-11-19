@@ -8,6 +8,13 @@ class Series {
   final int unreadCount;
   final int readCount;
   final int readingCount;
+  // Which of the nav rail's Unread / Reading / Read lists this series belongs
+  // to — decided once, server-side (backend/series_order.py
+  // series_status_flags, returned on every GET /library card), so this app and
+  // the web app can't drift apart. See fromJson for the older-server fallback.
+  final bool matchUnread;
+  final bool matchReading;
+  final bool matchRead;
   final bool favorites;
   final int? personalRating;
   final String coverPath; // e.g. "/api/cover/42"
@@ -27,6 +34,9 @@ class Series {
     required this.unreadCount,
     required this.readCount,
     required this.readingCount,
+    required this.matchUnread,
+    required this.matchReading,
+    required this.matchRead,
     required this.favorites,
     this.personalRating,
     required this.coverPath,
@@ -38,16 +48,25 @@ class Series {
   });
 
   factory Series.fromJson(Map<String, dynamic> json) {
+    final issueCount = json['issue_count'] as int? ?? 0;
+    final unreadCount = json['unread_count'] as int? ?? 0;
+    final readCount = json['read_count'] as int? ?? 0;
+    final readingCount = json['reading_count'] as int? ?? 0;
     return Series(
       seriesAnchorId: json['series_anchor_id'] as int,
       name: json['series'] as String,
       publisher: json['publisher'] as String?,
       year: json['year'] as int?,
       genres: List<String>.from(json['genres'] as List? ?? []),
-      issueCount: json['issue_count'] as int? ?? 0,
-      unreadCount: json['unread_count'] as int? ?? 0,
-      readCount: json['read_count'] as int? ?? 0,
-      readingCount: json['reading_count'] as int? ?? 0,
+      issueCount: issueCount,
+      unreadCount: unreadCount,
+      readCount: readCount,
+      readingCount: readingCount,
+      // Fallback only for a server that predates the flags (it can't know
+      // about "up next", so Reading is just part-read there).
+      matchUnread: json['match_unread'] as bool? ?? (unreadCount == issueCount),
+      matchReading: json['match_reading'] as bool? ?? (readingCount > 0),
+      matchRead: json['match_read'] as bool? ?? (readCount > 0),
       favorites: json['favorites'] as bool? ?? false,
       personalRating: json['personal_rating'] as int?,
       coverPath: json['cover_path'] as String? ?? '',

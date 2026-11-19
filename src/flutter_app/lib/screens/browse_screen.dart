@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/series.dart';
+import '../route_observer.dart';
 import '../services/api_service.dart';
 import '../services/settings_service.dart';
 import '../theme/tokens.dart';
@@ -27,6 +28,10 @@ class BrowseScreen extends StatefulWidget {
   final ViewMode viewMode;
   final ValueChanged<ViewMode> onViewModeChanged;
   final VoidCallback onSettingsReturn;
+  // Bumped by ShellScreen when a route on the root navigator (reader, settings)
+  // is popped back to it. Read state changes there, and this screen stays
+  // mounted underneath, so it must re-fetch quietly.
+  final Listenable? refreshSignal;
 
   const BrowseScreen({
     super.key,
@@ -36,13 +41,14 @@ class BrowseScreen extends StatefulWidget {
     required this.viewMode,
     required this.onViewModeChanged,
     required this.onSettingsReturn,
+    this.refreshSignal,
   });
 
   @override
   State<BrowseScreen> createState() => _BrowseScreenState();
 }
 
-class _BrowseScreenState extends State<BrowseScreen> {
+class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
   List<Series> _items = [];
   bool _loading = true;
   String? _error;
@@ -53,13 +59,32 @@ class _BrowseScreenState extends State<BrowseScreen> {
     super.initState();
     _load();
     widget.settings.itemsPerPageNotifier.addListener(_onItemsPerPageChanged);
+    widget.refreshSignal?.addListener(_onRefreshSignal);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) contentRouteObserver.subscribe(this, route);
   }
 
   @override
   void dispose() {
+    contentRouteObserver.unsubscribe(this);
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
     widget.settings.itemsPerPageNotifier.removeListener(_onItemsPerPageChanged);
     super.dispose();
   }
+
+  // Read state changes on the screens pushed over this one (series -> issue ->
+  // reader), and this screen stays mounted underneath, so its list would
+  // otherwise stay as it was when it was built (e.g. a series you just finished
+  // an issue in wouldn't appear under Reading until a pull-to-refresh).
+  @override
+  void didPopNext() => _load(silent: true);
+
+  void _onRefreshSignal() => _load(silent: true);
 
   // Settings is pushed on the root navigator, so this screen stays mounted
   // underneath — a page-size change needs to be picked up live rather than
@@ -68,8 +93,10 @@ class _BrowseScreenState extends State<BrowseScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+  // silent: a background refresh after returning to this screen — no spinner,
+  // keeps the current page, and leaves the list as it was if the fetch fails.
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() { _loading = true; _error = null; });
     try {
       final f = widget.filter;
       // Custom tabs are the only case that needs its own server-scoped fetch
@@ -93,17 +120,19 @@ class _BrowseScreenState extends State<BrowseScreen> {
         case NavKind.series:
           list = list.where((s) => s.formatGroup == 'Series').toList();
           break;
-        // Read-state filters mirror frontend/js/app.js:1073-1075 — applied
-        // over the full "All" list, same principle as the web sidebar's
-        // Unread/Reading/Read shortcuts.
+        // Read-state filters use the server's match_* flags (the one place the
+        // rule lives — backend/series_order.py series_status_flags), applied
+        // over the full "All" list exactly like the web sidebar's
+        // Unread/Reading/Read shortcuts. No rule is re-derived here any more:
+        // this app used to carry its own copy, which drifted from the web's.
         case NavKind.unread:
-          list = list.where((s) => s.unreadCount == s.issueCount).toList();
+          list = list.where((s) => s.matchUnread).toList();
           break;
         case NavKind.reading:
-          list = list.where((s) => s.readingCount > 0).toList();
+          list = list.where((s) => s.matchReading).toList();
           break;
         case NavKind.read:
-          list = list.where((s) => s.issueCount > 0 && s.readCount == s.issueCount).toList();
+          list = list.where((s) => s.matchRead).toList();
           break;
         case NavKind.all:
         case NavKind.library:
@@ -114,9 +143,14 @@ class _BrowseScreenState extends State<BrowseScreen> {
         list = list.where((s) => s.genres.contains(f.genre)).toList();
       }
       if (!mounted) return;
-      setState(() { _items = list; _loading = false; _currentPage = 1; });
+      setState(() {
+        _items = list;
+        _loading = false;
+        _error = null;
+        if (!silent) _currentPage = 1;
+      });
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+      if (!silent && mounted) setState(() { _error = e.toString(); _loading = false; });
     }
   }
 

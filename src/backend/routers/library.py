@@ -32,7 +32,7 @@ from backend.database import get_db
 from backend.models import CustomTab, Issue, IssueCredit, IssueGenre, Person, ReadingProgress
 from backend.path_utils import cover_url, is_under, matches_field, matches_search, normalize_path, number_sort_key, title_sort_key
 from backend.routers.progress import _get_or_create_progress
-from backend.series_order import compute_up_next
+from backend.series_order import compute_up_next, series_status_flags
 from backend.schemas import (
     ContinueReadingOut, DecadeCount, FormatCount, FuzzyMatchOut, GenreCount,
     IssueDetailOut, PersonCount, PublisherCount, RatingCount, SearchOut,
@@ -298,6 +298,13 @@ def get_library(
                     "personal_rating": issue.personal_rating,
                     "link_as_issue": True,
                     "up_next_issue_id": None,
+                    **series_status_flags(
+                        issue_count=1,
+                        unread_count=1 if status == "unread" else 0,
+                        read_count=1 if status == "read" else 0,
+                        reading_count=1 if status == "reading" else 0,
+                        up_next_issue_id=None,
+                    ),
                     "date_added": _iso(issue.date_added),
                     "latest_year": issue.year,
                     "latest_month": issue.month,
@@ -323,6 +330,7 @@ def get_library(
         age_ratings  = sorted({i.age_rating for i in issues if i.age_rating})
         has_bw       = any(i.black_and_white for i in issues)
         latest_year, latest_month = _latest_published(issues)
+        up_next_issue_id = compute_up_next(full_series_issues[series_name], read_map)
 
         result.append({
             "series": series_name,
@@ -364,7 +372,14 @@ def get_library(
             # series (not just the scoped `issues`) — the web Reading filter
             # includes a series that has one. None when nothing's read yet or
             # nothing unread follows. See backend/series_order.py.
-            "up_next_issue_id": compute_up_next(full_series_issues[series_name], read_map),
+            "up_next_issue_id": up_next_issue_id,
+            **series_status_flags(
+                issue_count=len(issues),
+                unread_count=unread_count,
+                read_count=read_count,
+                reading_count=reading_count,
+                up_next_issue_id=up_next_issue_id,
+            ),
             # Newest issue in the series, not the cover issue's own — so the
             # Recent/Newest sorts rank a series by its latest arrival/publication.
             "date_added": _iso(max((i.date_added for i in issues if i.date_added), default=None)),

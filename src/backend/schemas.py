@@ -233,6 +233,12 @@ class SeriesCardOut(BaseModel):
     # getFilteredLibrary()). None for untouched/finished series and for
     # link_as_issue per-issue cards.
     up_next_issue_id: int | None = None
+    # Membership of the sidebar's Unread / Reading / Read lists, decided once
+    # server-side (backend/series_order.py series_status_flags) so the web and
+    # Flutter apps filter on the same answer instead of each re-deriving it.
+    match_unread: bool = False
+    match_reading: bool = False
+    match_read: bool = False
     # Sort keys for the Browse sort dropdown (MENU_BAR_SPEC.md §2.1): the
     # newest issue in the series on each axis, not the cover issue's own.
     # date_added -> "Recent" (latest file added to the library, ISO string);
