@@ -174,7 +174,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       case '/issue':
         final issueId = routeSettings.arguments as int;
         return MaterialPageRoute(
-          builder: (_) => IssueDetailScreen(issueId: issueId, api: widget.api),
+          builder: (_) => IssueDetailScreen(issueId: issueId, api: widget.api, downloads: widget.downloads),
         );
       default:
         return null;

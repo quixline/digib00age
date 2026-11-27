@@ -59,6 +59,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     _load();
   }
 
+  // Rebuild on return: the issue page can add or remove a download.
+  Future<void> _openIssue(int issueId) async {
+    await Navigator.of(context).pushNamed('/issue', arguments: issueId);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -135,7 +141,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     downloads: widget.downloads,
                     seriesName: seriesName,
                     onToggleStatus: _toggleStatus,
-                    onOpen: () => Navigator.of(context).pushNamed('/issue', arguments: iss['id'] as int),
+                    onOpen: () => _openIssue(iss['id'] as int),
                   );
                 },
               ),
