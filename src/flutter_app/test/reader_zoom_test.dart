@@ -249,7 +249,7 @@ void main() {
   double pageOf(WidgetTester tester) =>
       tester.widget<PageView>(find.byType(PageView)).controller!.page!;
   double offsetOf(WidgetTester tester) =>
-      tester.widget<ListView>(find.byType(ListView)).controller!.offset;
+      tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!.offset;
 
   const spreadOut = 'even spread, sideways';
 

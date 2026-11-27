@@ -350,7 +350,7 @@ void main() {
       await open(tester, mode: ReadingMode.scroll, screen: landscape);
       await finishLoads(tester);
       // Scroll on until the second page is in the middle of the view.
-      await tester.drag(find.byType(ListView), const Offset(0, -1500));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
       await tester.pump(const Duration(seconds: 1));
       await finishLoads(tester);
       expect(shown(tester).values, everyElement(isA<ResizeImage>()));
