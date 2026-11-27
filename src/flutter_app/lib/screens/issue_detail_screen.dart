@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/issue.dart';
 import '../services/api_service.dart';
+import '../services/download_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/blurred_backdrop.dart';
 import 'browse_screen.dart' show BrowseFilter;
@@ -10,8 +11,14 @@ import '../widgets/nav_rail.dart' show NavKind;
 class IssueDetailScreen extends StatefulWidget {
   final int issueId;
   final ApiService api;
+  final DownloadService downloads;
 
-  const IssueDetailScreen({super.key, required this.issueId, required this.api});
+  const IssueDetailScreen({
+    super.key,
+    required this.issueId,
+    required this.api,
+    required this.downloads,
+  });
 
   @override
   State<IssueDetailScreen> createState() => _IssueDetailScreenState();
@@ -26,6 +33,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
   String? _readStatusOverride;
   bool? _favouriteOverride;
   int? _ratingOverride;
+  bool _downloading = false;
 
   @override
   void initState() {
@@ -76,6 +84,46 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     widget.api.setRating(issue.id, next);
   }
 
+  Future<void> _download() async {
+    final issue = _issue!;
+    setState(() => _downloading = true);
+    try {
+      await widget.downloads.download(
+        issue.id,
+        series: issue.series,
+        number: issue.number,
+        title: issue.title,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Download failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _confirmRemoveDownload() async {
+    final id = _issue!.id;
+    // Pop with the dialog's own context: the dialog sits on the root
+    // navigator, this screen on ShellScreen's nested one.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove download?'),
+        content: const Text('This deletes the offline copy from this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.downloads.delete(id);
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -89,6 +137,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final readStatus = _readStatusOverride ?? issue.readStatus;
     final favourite = _favouriteOverride ?? issue.favorites;
     final rating = _ratingOverride ?? issue.personalRating ?? 0;
+    final downloaded = widget.downloads.findByIssueId(issue.id) != null;
     final orientation = MediaQuery.orientationOf(context);
     final backdropHeight = orientation == Orientation.portrait ? 420.0 : 360.0;
     final coverColumnWidth = orientation == Orientation.portrait ? 190.0 : 210.0;
@@ -163,6 +212,15 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               _SecondaryButton(
                                 label: favourite ? '★ In Favourites' : '★ Add to Favourites',
                                 onTap: _toggleFavourite,
+                              ),
+                              const SizedBox(height: 8),
+                              _SecondaryButton(
+                                label: _downloading
+                                    ? 'Downloading…'
+                                    : (downloaded ? '✓ Downloaded' : 'Download'),
+                                onTap: _downloading
+                                    ? null
+                                    : (downloaded ? _confirmRemoveDownload : _download),
                               ),
                               const SizedBox(height: 8),
                               Row(
@@ -376,7 +434,7 @@ class _PrimaryButton extends StatelessWidget {
 
 class _SecondaryButton extends StatelessWidget {
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _SecondaryButton({required this.label, required this.onTap});
 
   @override

@@ -1,0 +1,209 @@
+// The Download button on the issue page, and the series page picking up the
+// change on return. DownloadService itself is covered in
+// download_service_test.dart; here it is replaced so each state can be held.
+import 'dart:async';
+
+import 'package:digib00age/models/downloaded_issue.dart';
+import 'package:digib00age/models/issue.dart';
+import 'package:digib00age/screens/issue_detail_screen.dart';
+import 'package:digib00age/screens/series_detail_screen.dart';
+import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/theme/tokens.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fakes.dart';
+
+class _PageApi extends FakeApi {
+  String formatGroup = 'Series';
+
+  @override
+  Future<Issue> getIssue(int id) async => Issue.fromJson({
+        'id': id,
+        'series': 'The Foundry',
+        'number': '1',
+        'title': 'Pilot',
+        'format_group': formatGroup,
+        'favorites': false,
+      });
+
+  @override
+  Future<Map<String, dynamic>> getSeriesDetail(int anchorId) async => {
+        'series': 'The Foundry',
+        'issues': [
+          {'id': 7, 'number': '1'}
+        ],
+      };
+}
+
+class _FakeDownloads extends DownloadService {
+  _FakeDownloads(_PageApi api, SettingsService settings)
+      : super(api, settings, LocalCbzService());
+
+  final entries = <int, DownloadedIssue>{};
+  final calls = <(int, String, String?, String?)>[];
+  // Created inside download() so it belongs to the test's fake-async zone.
+  late Completer<void> gate;
+
+  void add(int id) => entries[id] = DownloadedIssue(
+        issueId: id,
+        series: 'The Foundry',
+        localFilePath: '/nowhere/$id.cbz',
+        pageCount: 3,
+        downloadedAt: DateTime.utc(2026),
+      );
+
+  @override
+  DownloadedIssue? findByIssueId(int issueId) => entries[issueId];
+
+  @override
+  Future<DownloadedIssue> download(int issueId,
+      {required String series, String? number, String? title}) async {
+    calls.add((issueId, series, number, title));
+    gate = Completer<void>();
+    await gate.future;
+    add(issueId);
+    return entries[issueId]!;
+  }
+
+  @override
+  Future<void> delete(int issueId) async => entries.remove(issueId);
+}
+
+void main() {
+  late _PageApi api;
+  late _FakeDownloads downloads;
+
+  setUp(() async {
+    api = _PageApi();
+    downloads = _FakeDownloads(api, await loadSettings());
+  });
+
+  // The screens live in a nested navigator in the app (ShellScreen), so the
+  // tests host them the same way.
+  Future<void> host(WidgetTester tester, Widget Function() screen,
+      {Route<dynamic>? Function(RouteSettings)? routes}) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildDarkTheme(),
+      home: Scaffold(
+        body: Navigator(
+          onGenerateRoute: (s) => s.name == '/' || routes == null
+              ? MaterialPageRoute(builder: (_) => Scaffold(body: screen()))
+              : routes(s),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  Future<void> hostIssue(WidgetTester tester) => host(
+      tester, () => IssueDetailScreen(issueId: 7, api: api, downloads: downloads));
+
+  testWidgets('sits under Add to Favourites', (tester) async {
+    await hostIssue(tester);
+
+    expect(
+      tester.getTopLeft(find.text('Download')).dy,
+      greaterThan(tester.getTopLeft(find.text('★ Add to Favourites')).dy),
+    );
+  });
+
+  testWidgets('Singles have the button too', (tester) async {
+    api.formatGroup = 'Singles';
+    await hostIssue(tester);
+
+    expect(find.text('Download'), findsOneWidget);
+  });
+
+  testWidgets('downloads the issue, showing progress and then Downloaded',
+      (tester) async {
+    await hostIssue(tester);
+
+    await tester.tap(find.text('Download'));
+    await tester.pump();
+    expect(find.text('Downloading…'), findsOneWidget);
+    await tester.tap(find.text('Downloading…'));
+    expect(downloads.calls, [(7, 'The Foundry', '1', 'Pilot')]);
+
+    downloads.gate.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('✓ Downloaded'), findsOneWidget);
+  });
+
+  testWidgets('a failed download says why and offers Download again',
+      (tester) async {
+    await hostIssue(tester);
+
+    await tester.tap(find.text('Download'));
+    await tester.pump();
+    downloads.gate.completeError(Exception('no space'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('Download failed: Exception: no space'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
+  });
+
+  testWidgets('removing a download can be cancelled', (tester) async {
+    downloads.add(7);
+    await hostIssue(tester);
+
+    await tester.tap(find.text('✓ Downloaded'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove download?'), findsOneWidget);
+    expect(find.text('This deletes the offline copy from this device.'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Remove download?'), findsNothing);
+    expect(downloads.entries.keys, [7]);
+    expect(find.text('✓ Downloaded'), findsOneWidget);
+  });
+
+  testWidgets('removing a download deletes it and stays on the page',
+      (tester) async {
+    downloads.add(7);
+    await hostIssue(tester);
+
+    await tester.tap(find.text('✓ Downloaded'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+
+    expect(downloads.entries, isEmpty);
+    expect(find.byType(IssueDetailScreen), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
+  });
+
+  testWidgets('series page shows a download made on the issue page', (tester) async {
+    await host(
+      tester,
+      () => SeriesDetailScreen(anchorId: 1, api: api, downloads: downloads),
+      routes: (s) => MaterialPageRoute(
+        builder: (context) => TextButton(
+          onPressed: () {
+            downloads.add(s.arguments as int);
+            Navigator.of(context).pop();
+          },
+          child: const Text('download and go back'),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.download_for_offline_outlined), findsOneWidget);
+
+    await tester.tap(find.text('The Foundry').last); // the issue row
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('download and go back'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.download_done), findsOneWidget);
+  });
+}
