@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_cbz_service.dart';
+import 'comic_page_image.dart';
 
 enum ReadingMode { scroll, page }
 
@@ -21,6 +22,8 @@ class ComicPageView extends StatefulWidget {
   // scroll boundary regardless of platform physics, so any positive
   // overscroll observed here already means "tried to advance past the end".
   final VoidCallback? onOverscrollNext;
+  // Where a page's image comes from; replaced in tests.
+  final ImageProvider Function(String url) pageSource;
 
   const ComicPageView({
     super.key,
@@ -30,6 +33,7 @@ class ComicPageView extends StatefulWidget {
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
+    this.pageSource = CachedNetworkImageProvider.new,
   });
 
   @override
@@ -50,16 +54,107 @@ class ComicPageViewState extends State<ComicPageView> {
   // ListView normally. See onInteractionEnd in _buildScrollMode().
   bool _scrollPanEnabled = false;
 
+  // Streamed pages are decoded to the screen's size; the one being zoomed is
+  // swapped to full size (_sharpUrl) until the zoom ends.
+  late int _decodeWidth;
+  String? _sharpUrl;
+  late int _page = widget.initialPage;
+  final _listKey = GlobalKey();
+  final _itemKeys = <int, GlobalKey>{};
+
   @override
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: widget.initialPage);
     _scrollController = ScrollController()..addListener(_handleScrollProgress);
-    _transformController = TransformationController();
+    _transformController = TransformationController()..addListener(_handleZoom);
     if (widget.mode == ReadingMode.scroll && widget.initialPage > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToInitialPage());
     }
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _decodeWidth = pageDecodeWidth(context);
+    reservePageCache(_decodeWidth);
+    _loadAhead();
+  }
+
+  @override
+  void didUpdateWidget(ComicPageView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode) {
+      // After the new mode has laid out, so the page controller is attached.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadAhead();
+      });
+    }
+  }
+
+  // ── Page images ───────────────────────────────────────────────────────────
+
+  ImageProvider _pageImage(String url) {
+    final source = widget.pageSource(url);
+    if (url == _sharpUrl) return source;
+    return ResizeImage(source, width: _decodeWidth);
+  }
+
+  // The page on screen in page mode. The controller is the authority once
+  // attached: after a mode switch it may not match the last reported page.
+  int get _visiblePage {
+    if (_pageController.hasClients && _pageController.position.hasContentDimensions) {
+      return _pageController.page!.round();
+    }
+    return _page;
+  }
+
+  // Page mode builds nothing off screen, so fetch and decode the next page
+  // while this one is being read. Current first, so it isn't competing for
+  // bandwidth. Failures are left for the page itself to show.
+  Future<void> _loadAhead() async {
+    if (widget.mode != ReadingMode.page) return;
+    final page = _visiblePage;
+    for (var i = page; i <= page + 1 && i < widget.pageUrls.length; i++) {
+      await precacheImage(_pageImage(widget.pageUrls[i]), context, onError: (_, _) {});
+      if (!mounted || _visiblePage != page) return;
+    }
+  }
+
+  void _handleZoom() {
+    final zoomed = _transformController.value.getMaxScaleOnAxis() > 1.01;
+    final url = zoomed ? _urlInView() : null;
+    if (url == _sharpUrl) return;
+    final previous = _sharpUrl;
+    setState(() => _sharpUrl = url);
+    if (previous != null) {
+      // A full-size page is large: drop it, then restore the page ahead in
+      // case it was pushed out to make room.
+      widget.pageSource(previous).evict();
+      _loadAhead();
+    }
+  }
+
+  // Only one page is ever sharpened, to bound memory: the current one in page
+  // mode, the one under the middle of the view in scroll mode.
+  String? _urlInView() {
+    if (widget.mode == ReadingMode.page) return widget.pageUrls[_visiblePage];
+    final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    if (list == null) return null;
+    final middle = _transformController.toScene(list.size.center(Offset.zero)).dy;
+    for (final entry in _itemKeys.entries) {
+      final item = entry.value.currentContext?.findRenderObject() as RenderBox?;
+      if (item == null || !item.attached) continue;
+      final top = item.localToGlobal(Offset.zero, ancestor: list).dy;
+      if (middle >= top && middle < top + item.size.height) {
+        return _scrollUrls[entry.key];
+      }
+    }
+    return _sharpUrl;
+  }
+
+  List<String> get _scrollUrls =>
+      widget.reversePages ? widget.pageUrls.reversed.toList() : widget.pageUrls;
 
   // Scroll mode has no per-page callback like PageView's onPageChanged, so
   // progress (and therefore the "Reading" status/left-nav filter) was never
@@ -201,9 +296,7 @@ class ComicPageViewState extends State<ComicPageView> {
   }
 
   Widget _buildScrollMode() {
-    final urls = widget.reversePages
-        ? widget.pageUrls.reversed.toList()
-        : widget.pageUrls;
+    final urls = _scrollUrls;
     return InteractiveViewer(
       transformationController: _transformController,
       minScale: 1.0,
@@ -214,19 +307,24 @@ class ComicPageViewState extends State<ComicPageView> {
         if (zoomed != _scrollPanEnabled) setState(() => _scrollPanEnabled = zoomed);
       },
       child: ListView.builder(
+        key: _listKey,
         controller: _scrollController,
         itemCount: urls.length,
-        itemBuilder: (context, i) => CachedNetworkImage(
-          imageUrl: urls[i],
-          fit: BoxFit.fitWidth,
-          width: double.infinity,
-          placeholder: (_, _) => const AspectRatio(
-            aspectRatio: 0.67,
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          ),
-          errorWidget: (_, _, _) => const AspectRatio(
-            aspectRatio: 0.67,
-            child: Icon(Icons.broken_image, color: Colors.white24, size: 48),
+        itemBuilder: (context, i) => KeyedSubtree(
+          key: _itemKeys.putIfAbsent(i, GlobalKey.new),
+          child: ComicPageImage(
+            key: ValueKey(urls[i]),
+            image: _pageImage(urls[i]),
+            fit: BoxFit.fitWidth,
+            width: double.infinity,
+            placeholder: const AspectRatio(
+              aspectRatio: 0.67,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+            error: const AspectRatio(
+              aspectRatio: 0.67,
+              child: Icon(Icons.broken_image, color: Colors.white24, size: 48),
+            ),
           ),
         ),
       ),
@@ -239,8 +337,10 @@ class ComicPageViewState extends State<ComicPageView> {
       reverse: widget.reversePages,
       itemCount: widget.pageUrls.length,
       onPageChanged: (p) {
+        _page = p;
         resetZoom();
         widget.onPageChanged(p);
+        _loadAhead();
       },
       itemBuilder: (context, i) => LayoutBuilder(
         builder: (context, constraints) {
@@ -249,13 +349,14 @@ class ComicPageViewState extends State<ComicPageView> {
             transformationController: _transformController,
             minScale: 0.5,
             maxScale: 5.0,
-            child: CachedNetworkImage(
-              imageUrl: widget.pageUrls[i],
+            child: ComicPageImage(
+              key: ValueKey(widget.pageUrls[i]),
+              image: _pageImage(widget.pageUrls[i]),
               fit: BoxFit.contain,
-              placeholder: (_, _) => const Center(
+              placeholder: const Center(
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              errorWidget: (_, _, _) => const Center(
+              error: const Center(
                 child: Icon(Icons.broken_image, color: Colors.white24, size: 64),
               ),
             ),
