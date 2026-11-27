@@ -41,6 +41,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   String? _error;
   int _currentPage = 0;
   late ReadingMode _mode;
+  bool _zoomed = false;
 
   @override
   void initState() {
@@ -172,6 +173,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           onPrevPage: _onPrevPage,
           onNextPage: _onNextPage,
           onDoubleTapMiddle: _onDoubleTapMiddle,
+          zoomed: _zoomed,
           onBack: () => Navigator.of(context).pop(),
           topBar: _TopBar(
             title: label,
@@ -197,6 +199,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             initialPage: _currentPage,
             onPageChanged: _onPageChanged,
             onOverscrollNext: _handleOverscrollNext,
+            onZoomChanged: (z) => setState(() => _zoomed = z),
           ),
         ),
       );
@@ -273,6 +276,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   String? _error;
   int _currentPage = 0;
   late ReadingMode _mode;
+  bool _zoomed = false;
   DownloadedIssue? _nextDownloaded;
 
   @override
@@ -427,6 +431,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
           onPrevPage: _onPrevPage,
           onNextPage: _onNextPage,
           onDoubleTapMiddle: _onDoubleTapMiddle,
+          zoomed: _zoomed,
           onBack: () => Navigator.of(context).pop(),
           topBar: _TopBar(
             title: title,
@@ -454,6 +459,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             initialPage: _currentPage,
             onPageChanged: _onPageChanged,
             onOverscrollNext: _handleOverscrollNext,
+            onZoomChanged: (z) => setState(() => _zoomed = z),
           ),
         ),
       );

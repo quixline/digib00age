@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_cbz_service.dart';
 import 'comic_page_image.dart';
+import 'reader_zoom.dart';
 
 enum ReadingMode { scroll, page }
 
@@ -22,6 +23,9 @@ class ComicPageView extends StatefulWidget {
   // scroll boundary regardless of platform physics, so any positive
   // overscroll observed here already means "tried to advance past the end".
   final VoidCallback? onOverscrollNext;
+  // Reports whether the page is zoomed, so the tap zones can offer double-tap
+  // to zoom out.
+  final ValueChanged<bool>? onZoomChanged;
   // Where a page's image comes from; replaced in tests.
   final ImageProvider Function(String url) pageSource;
 
@@ -33,6 +37,7 @@ class ComicPageView extends StatefulWidget {
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
+    this.onZoomChanged,
     this.pageSource = CachedNetworkImageProvider.new,
   });
 
@@ -40,19 +45,12 @@ class ComicPageView extends StatefulWidget {
   State<ComicPageView> createState() => ComicPageViewState();
 }
 
-class ComicPageViewState extends State<ComicPageView> {
+class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
   late PageController _pageController;
   late ScrollController _scrollController;
-  late TransformationController _transformController;
 
-  bool _zoomedToWidth = false;
   BoxConstraints? _pageConstraints;
   int _lastReportedPage = -1;
-
-  // Scroll mode: single-finger pan is only handed to InteractiveViewer while
-  // zoomed in — otherwise it stays disabled so the same drag scrolls the
-  // ListView normally. See onInteractionEnd in _buildScrollMode().
-  bool _scrollPanEnabled = false;
 
   // Streamed pages are decoded to the screen's size; the one being zoomed is
   // swapped to full size (_sharpUrl) until the zoom ends.
@@ -67,7 +65,6 @@ class ComicPageViewState extends State<ComicPageView> {
     super.initState();
     _pageController = PageController(initialPage: widget.initialPage);
     _scrollController = ScrollController()..addListener(_handleScrollProgress);
-    _transformController = TransformationController()..addListener(_handleZoom);
     if (widget.mode == ReadingMode.scroll && widget.initialPage > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToInitialPage());
     }
@@ -121,8 +118,13 @@ class ComicPageViewState extends State<ComicPageView> {
     }
   }
 
-  void _handleZoom() {
-    final zoomed = _transformController.value.getMaxScaleOnAxis() > 1.01;
+  @override
+  void onZoomedChanged(bool zoomed) => widget.onZoomChanged?.call(zoomed);
+
+  // Sharpening waits for the fingers to lift, so decoding the full-size page
+  // can't interrupt a pinch.
+  @override
+  void onZoomSettled() {
     final url = zoomed ? _urlInView() : null;
     if (url == _sharpUrl) return;
     final previous = _sharpUrl;
@@ -141,7 +143,7 @@ class ComicPageViewState extends State<ComicPageView> {
     if (widget.mode == ReadingMode.page) return widget.pageUrls[_visiblePage];
     final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
     if (list == null) return null;
-    final middle = _transformController.toScene(list.size.center(Offset.zero)).dy;
+    final middle = zoomController.toScene(list.size.center(Offset.zero)).dy;
     for (final entry in _itemKeys.entries) {
       final item = entry.value.currentContext?.findRenderObject() as RenderBox?;
       if (item == null || !item.attached) continue;
@@ -201,7 +203,6 @@ class ComicPageViewState extends State<ComicPageView> {
   void dispose() {
     _pageController.dispose();
     _scrollController.dispose();
-    _transformController.dispose();
     super.dispose();
   }
 
@@ -253,38 +254,29 @@ class ComicPageViewState extends State<ComicPageView> {
     }
   }
 
-  void resetZoom() {
-    _transformController.value = Matrix4.identity();
-    _zoomedToWidth = false;
-    if (_scrollPanEnabled) setState(() => _scrollPanEnabled = false);
-  }
-
-  // Double-tap: toggle between fit-whole-page (identity) and fit-to-width.
-  // Scale is calculated from the current LayoutBuilder constraints assuming a
-  // portrait comic page — works best in landscape orientation.
+  // Double-tap: zoom out if zoomed at all, otherwise fit to width. The scale
+  // comes from the current LayoutBuilder constraints assuming a portrait comic
+  // page — works best in landscape orientation.
   void toggleZoom() {
+    if (zoomed) {
+      resetZoom();
+      return;
+    }
     final c = _pageConstraints;
     if (c == null) return;
-
-    if (_zoomedToWidth) {
-      _transformController.value = Matrix4.identity();
-      _zoomedToWidth = false;
-    } else {
-      // Portrait comic ≈ 2:3. When height-constrained (landscape), the displayed
-      // width = containerHeight * (2/3). Scale to fill containerWidth.
-      final scale = (3 * c.maxWidth / (2 * c.maxHeight)).clamp(1.0, 5.0);
-      _transformController.value = Matrix4.diagonal3Values(scale, scale, 1.0);
-      _zoomedToWidth = true;
-    }
+    // Portrait comic ≈ 2:3. When height-constrained (landscape), the displayed
+    // width = containerHeight * (2/3). Scale to fill containerWidth.
+    final scale = (3 * c.maxWidth / (2 * c.maxHeight)).clamp(1.0, ReaderZoom.maxZoom);
+    zoomController.value = Matrix4.diagonal3Values(scale, scale, 1.0);
   }
 
   // ── Builders ──────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final child = widget.mode == ReadingMode.scroll
-        ? _buildScrollMode()
-        : _buildPageMode();
+    final child = zoomArea(
+      child: widget.mode == ReadingMode.scroll ? _buildScrollMode() : _buildPageMode(),
+    );
     if (widget.onOverscrollNext == null) return child;
     return NotificationListener<OverscrollNotification>(
       onNotification: (notification) {
@@ -298,17 +290,15 @@ class ComicPageViewState extends State<ComicPageView> {
   Widget _buildScrollMode() {
     final urls = _scrollUrls;
     return InteractiveViewer(
-      transformationController: _transformController,
-      minScale: 1.0,
-      maxScale: 5.0,
-      panEnabled: _scrollPanEnabled,
-      onInteractionEnd: (_) {
-        final zoomed = _transformController.value.getMaxScaleOnAxis() > 1.01;
-        if (zoomed != _scrollPanEnabled) setState(() => _scrollPanEnabled = zoomed);
-      },
+      transformationController: zoomController,
+      maxScale: ReaderZoom.maxZoom,
+      scaleEnabled: false,
+      // Pan is only the viewer's while zoomed, so an unzoomed drag scrolls.
+      panEnabled: zoomed && !pinching,
       child: ListView.builder(
         key: _listKey,
         controller: _scrollController,
+        physics: pinching ? const NeverScrollableScrollPhysics() : null,
         itemCount: urls.length,
         itemBuilder: (context, i) => KeyedSubtree(
           key: _itemKeys.putIfAbsent(i, GlobalKey.new),
@@ -334,6 +324,8 @@ class ComicPageViewState extends State<ComicPageView> {
   Widget _buildPageMode() {
     return PageView.builder(
       controller: _pageController,
+      // Zoomed, a drag moves around the page rather than turning it.
+      physics: zoomed || pinching ? const NeverScrollableScrollPhysics() : null,
       reverse: widget.reversePages,
       itemCount: widget.pageUrls.length,
       onPageChanged: (p) {
@@ -346,9 +338,10 @@ class ComicPageViewState extends State<ComicPageView> {
         builder: (context, constraints) {
           _pageConstraints = constraints;
           return InteractiveViewer(
-            transformationController: _transformController,
-            minScale: 0.5,
-            maxScale: 5.0,
+            transformationController: zoomController,
+            maxScale: ReaderZoom.maxZoom,
+            scaleEnabled: false,
+            panEnabled: !pinching,
             child: ComicPageImage(
               key: ValueKey(widget.pageUrls[i]),
               image: _pageImage(widget.pageUrls[i]),
@@ -381,6 +374,9 @@ class LocalComicPageView extends StatefulWidget {
   final ValueChanged<int> onPageChanged;
   // See ComicPageView.onOverscrollNext — same meaning, same detection.
   final VoidCallback? onOverscrollNext;
+  // Reports whether the page is zoomed, so the tap zones can offer double-tap
+  // to zoom out.
+  final ValueChanged<bool>? onZoomChanged;
 
   const LocalComicPageView({
     super.key,
@@ -392,30 +388,25 @@ class LocalComicPageView extends StatefulWidget {
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
+    this.onZoomChanged,
   });
 
   @override
   State<LocalComicPageView> createState() => LocalComicPageViewState();
 }
 
-class LocalComicPageViewState extends State<LocalComicPageView> {
+class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom {
   late PageController _pageController;
   late ScrollController _scrollController;
-  late TransformationController _transformController;
 
-  bool _zoomedToWidth = false;
   BoxConstraints? _pageConstraints;
   int _lastReportedPage = -1;
-
-  // See ComicPageViewState._scrollPanEnabled — same fix, same reasoning.
-  bool _scrollPanEnabled = false;
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: widget.initialPage);
     _scrollController = ScrollController()..addListener(_handleScrollProgress);
-    _transformController = TransformationController();
     if (widget.mode == ReadingMode.scroll && widget.initialPage > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToInitialPage());
     }
@@ -459,9 +450,11 @@ class LocalComicPageViewState extends State<LocalComicPageView> {
   void dispose() {
     _pageController.dispose();
     _scrollController.dispose();
-    _transformController.dispose();
     super.dispose();
   }
+
+  @override
+  void onZoomedChanged(bool zoomed) => widget.onZoomChanged?.call(zoomed);
 
   // ── Public API ────────────────────────────────────────────────────────────
 
@@ -509,24 +502,16 @@ class LocalComicPageViewState extends State<LocalComicPageView> {
     }
   }
 
-  void resetZoom() {
-    _transformController.value = Matrix4.identity();
-    _zoomedToWidth = false;
-    if (_scrollPanEnabled) setState(() => _scrollPanEnabled = false);
-  }
-
+  // See ComicPageViewState.toggleZoom().
   void toggleZoom() {
+    if (zoomed) {
+      resetZoom();
+      return;
+    }
     final c = _pageConstraints;
     if (c == null) return;
-
-    if (_zoomedToWidth) {
-      _transformController.value = Matrix4.identity();
-      _zoomedToWidth = false;
-    } else {
-      final scale = (3 * c.maxWidth / (2 * c.maxHeight)).clamp(1.0, 5.0);
-      _transformController.value = Matrix4.diagonal3Values(scale, scale, 1.0);
-      _zoomedToWidth = true;
-    }
+    final scale = (3 * c.maxWidth / (2 * c.maxHeight)).clamp(1.0, ReaderZoom.maxZoom);
+    zoomController.value = Matrix4.diagonal3Values(scale, scale, 1.0);
   }
 
   // ── Builders ──────────────────────────────────────────────────────────────
@@ -553,7 +538,7 @@ class LocalComicPageViewState extends State<LocalComicPageView> {
 
   @override
   Widget build(BuildContext context) {
-    final child = _buildContent(context);
+    final child = zoomArea(child: _buildContent(context));
     if (widget.onOverscrollNext == null) return child;
     return NotificationListener<OverscrollNotification>(
       onNotification: (notification) {
@@ -569,16 +554,13 @@ class LocalComicPageViewState extends State<LocalComicPageView> {
 
     if (widget.mode == ReadingMode.scroll) {
       return InteractiveViewer(
-        transformationController: _transformController,
-        minScale: 1.0,
-        maxScale: 5.0,
-        panEnabled: _scrollPanEnabled,
-        onInteractionEnd: (_) {
-          final zoomed = _transformController.value.getMaxScaleOnAxis() > 1.01;
-          if (zoomed != _scrollPanEnabled) setState(() => _scrollPanEnabled = zoomed);
-        },
+        transformationController: zoomController,
+        maxScale: ReaderZoom.maxZoom,
+        scaleEnabled: false,
+        panEnabled: zoomed && !pinching,
         child: ListView.builder(
           controller: _scrollController,
+          physics: pinching ? const NeverScrollableScrollPhysics() : null,
           itemCount: widget.pageCount,
           itemBuilder: (context, i) {
             final index = widget.reversePages ? widget.pageCount - 1 - i : i;
@@ -595,6 +577,7 @@ class LocalComicPageViewState extends State<LocalComicPageView> {
 
     return PageView.builder(
       controller: _pageController,
+      physics: zoomed || pinching ? const NeverScrollableScrollPhysics() : null,
       reverse: widget.reversePages,
       itemCount: widget.pageCount,
       onPageChanged: (p) {
@@ -605,9 +588,10 @@ class LocalComicPageViewState extends State<LocalComicPageView> {
         builder: (context, constraints) {
           _pageConstraints = constraints;
           return InteractiveViewer(
-            transformationController: _transformController,
-            minScale: 0.5,
-            maxScale: 5.0,
+            transformationController: zoomController,
+            maxScale: ReaderZoom.maxZoom,
+            scaleEnabled: false,
+            panEnabled: !pinching,
             child: Image.memory(_pageAt(i), fit: BoxFit.contain, cacheWidth: cacheWidth),
           );
         },

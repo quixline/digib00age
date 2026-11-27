@@ -13,6 +13,9 @@ class ToolbarOverlay extends StatefulWidget {
   final VoidCallback? onDoubleTapMiddle;
   final VoidCallback? onBack;
   final bool startVisible;
+  // While the page is zoomed, a double tap anywhere zooms out. Only then do the
+  // edge and scroll-mode zones wait to see whether a second tap is coming.
+  final bool zoomed;
 
   const ToolbarOverlay({
     super.key,
@@ -25,6 +28,7 @@ class ToolbarOverlay extends StatefulWidget {
     this.onDoubleTapMiddle,
     this.onBack,
     this.startVisible = true,
+    this.zoomed = false,
   });
 
   @override
@@ -140,6 +144,7 @@ class _ToolbarOverlayState extends State<ToolbarOverlay>
   @override
   Widget build(BuildContext context) {
     final isPage = widget.mode == ReadingMode.page;
+    final zoomOut = widget.zoomed ? widget.onDoubleTapMiddle : null;
 
     return Focus(
       autofocus: true,
@@ -160,6 +165,7 @@ class _ToolbarOverlayState extends State<ToolbarOverlay>
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _onTapLeft,
+                    onDoubleTap: zoomOut,
                   ),
                 ),
                 Expanded(
@@ -175,6 +181,7 @@ class _ToolbarOverlayState extends State<ToolbarOverlay>
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _onTapRight,
+                    onDoubleTap: zoomOut,
                   ),
                 ),
               ],
@@ -186,6 +193,7 @@ class _ToolbarOverlayState extends State<ToolbarOverlay>
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTap: _onTapMiddle,
+              onDoubleTap: zoomOut,
             ),
           ),
 
