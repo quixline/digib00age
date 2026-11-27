@@ -290,6 +290,32 @@ void main() {
       expect(requests.last.url, 'p2');
     });
 
+    testWidgets('sharpening waits until the fingers lift', (tester) async {
+      await open(tester, screen: landscape);
+      await finishLoads(tester);
+      final asked = requests.length;
+      final centre = tester.getCenter(find.byType(ComicPageView));
+
+      final a = await tester.startGesture(centre - const Offset(60, 0), pointer: 1);
+      final b = await tester.startGesture(centre + const Offset(60, 0), pointer: 2);
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await a.moveBy(const Offset(-40, 0));
+        await b.moveBy(const Offset(40, 0));
+        await tester.pump();
+      }
+      expect(requests, hasLength(asked));
+      await a.up();
+      await tester.pump();
+      expect(requests, hasLength(asked));
+
+      await b.up();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(requests.skip(asked).map((r) => r.url), ['p0']);
+      expect(shown(tester)['p0'], const FakePage('p0'));
+    });
+
     testWidgets('leaving zoom returns to screen size and frees the full copy',
         (tester) async {
       final key = await open(tester, screen: landscape);
