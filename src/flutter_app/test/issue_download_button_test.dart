@@ -206,4 +206,51 @@ void main() {
 
     expect(find.byIcon(Icons.download_done), findsOneWidget);
   });
+
+  // BUG-061: both buttons used to pop the series page and leave the dialog up.
+  // The page is pushed over another one, as in the app, so a wrong pop shows.
+  Future<void> openSeriesRemoveDialog(WidgetTester tester) async {
+    downloads.add(7);
+    await host(
+      tester,
+      () => Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) =>
+                  SeriesDetailScreen(anchorId: 1, api: api, downloads: downloads))),
+          child: const Text('open series'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open series'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.download_done));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove download?'), findsOneWidget);
+  }
+
+  testWidgets('series page: cancelling a removal closes only the dialog',
+      (tester) async {
+    await openSeriesRemoveDialog(tester);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Remove download?'), findsNothing);
+    expect(find.byType(SeriesDetailScreen), findsOneWidget);
+    expect(downloads.entries.keys, [7]);
+  });
+
+  testWidgets('series page: Remove deletes the download and stays on the page',
+      (tester) async {
+    await openSeriesRemoveDialog(tester);
+
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Remove download?'), findsNothing);
+    expect(find.byType(SeriesDetailScreen), findsOneWidget);
+    expect(downloads.entries, isEmpty);
+    expect(find.byIcon(Icons.download_for_offline_outlined), findsOneWidget);
+  });
 }
