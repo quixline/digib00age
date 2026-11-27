@@ -1,0 +1,69 @@
+// Shared test helpers. Only the two network calls and the platform channels are
+// faked — storage, archive decoding and the services themselves are real.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:digib00age/services/api_service.dart';
+import 'package:digib00age/services/settings_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeApi extends ApiService {
+  FakeApi() : super('http://test.invalid');
+
+  List<int> downloadBytes = cbzBytes();
+  String downloadExtension = '.cbz';
+  final downloadCalls = <int>[];
+
+  final syncPayloads = <Map<String, dynamic>>[];
+  Future<Map<String, dynamic>> Function(Map<String, dynamic> payload)? onSync;
+
+  @override
+  Future<(List<int> bytes, String extension)> downloadIssue(int issueId) async {
+    downloadCalls.add(issueId);
+    return (downloadBytes, downloadExtension);
+  }
+
+  @override
+  Future<Map<String, dynamic>> syncProgress(Map<String, dynamic> payload) async {
+    syncPayloads.add(payload);
+    return onSync!(payload);
+  }
+}
+
+/// A real (tiny) CBZ with [pages] image entries.
+List<int> cbzBytes({int pages = 3}) {
+  final archive = Archive();
+  for (var i = 1; i <= pages; i++) {
+    final data = utf8.encode('page $i');
+    archive.addFile(ArchiveFile('p$i.jpg', data.length, data));
+  }
+  return ZipEncoder().encode(archive)!;
+}
+
+Future<SettingsService> loadSettings([Map<String, Object> values = const {}]) {
+  SharedPreferences.setMockInitialValues(values);
+  return SettingsService.load();
+}
+
+/// Points the app-documents directory at a fresh temp folder, removed after the
+/// test. Fails the test before anything is written if the redirect didn't take.
+Future<Directory> useTempDocumentsDir() async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final dir = Directory.systemTemp.createTempSync('digib00age_test_');
+  const channel = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (_) async => dir.path);
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+  final resolved = await getApplicationDocumentsDirectory();
+  expect(resolved.path, dir.path,
+      reason: 'path_provider was not redirected; refusing to write files');
+  return dir;
+}
