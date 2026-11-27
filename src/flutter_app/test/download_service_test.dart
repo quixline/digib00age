@@ -1,0 +1,98 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/settings_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'support/fakes.dart';
+
+void main() {
+  late Directory docs;
+  late SettingsService settings;
+  late FakeApi api;
+  late DownloadService downloads;
+
+  setUp(() async {
+    docs = await useTempDocumentsDir();
+    settings = await loadSettings();
+    api = FakeApi();
+    downloads = DownloadService(api, settings, LocalCbzService());
+  });
+
+  test('download writes the file and records it in the manifest', () async {
+    final entry = await downloads.download(7, series: 'The Foundry', number: '1');
+
+    expect(entry.localFilePath, p.join(docs.path, 'downloads', '7.cbz'));
+    expect(File(entry.localFilePath).readAsBytesSync(), api.downloadBytes);
+    expect(entry.pageCount, 3);
+
+    final found = downloads.findByIssueId(7)!;
+    expect(found.series, 'The Foundry');
+    expect(found.number, '1');
+    expect(found.localFilePath, entry.localFilePath);
+  });
+
+  test('stored format is unchanged: key and field names', () async {
+    await downloads.download(7, series: 'A');
+
+    final raw = settings.prefs.getStringList('downloaded_issues')!.single;
+    expect(
+        (jsonDecode(raw) as Map).keys,
+        unorderedEquals([
+          'issueId', 'series', 'number', 'title',
+          'localFilePath', 'pageCount', 'downloadedAt',
+        ]));
+  });
+
+  test('downloading the same issue again keeps a single entry', () async {
+    await downloads.download(7, series: 'A');
+    await downloads.download(7, series: 'A');
+    await downloads.download(8, series: 'B');
+
+    expect(downloads.list().map((d) => d.issueId), unorderedEquals([7, 8]));
+  });
+
+  test('delete removes the file and only that manifest entry', () async {
+    final seven = await downloads.download(7, series: 'A');
+    final eight = await downloads.download(8, series: 'B');
+
+    await downloads.delete(7);
+
+    expect(File(seven.localFilePath).existsSync(), isFalse);
+    expect(File(eight.localFilePath).existsSync(), isTrue);
+    expect(downloads.list().single.issueId, 8);
+  });
+
+  test('delete still clears the entry when the file is already gone', () async {
+    final entry = await downloads.download(7, series: 'A');
+    File(entry.localFilePath).deleteSync();
+
+    await downloads.delete(7);
+
+    expect(downloads.list(), isEmpty);
+  });
+
+  test('delete of an unknown issue does nothing', () async {
+    await downloads.download(7, series: 'A');
+
+    await downloads.delete(99);
+
+    expect(downloads.list(), hasLength(1));
+  });
+
+  test('a CBR download is rejected and leaves nothing behind', () async {
+    api.downloadBytes = utf8.encode('Rar! not a zip archive');
+    api.downloadExtension = '.cbr';
+
+    await expectLater(
+      downloads.download(7, series: 'A'),
+      throwsA(predicate((e) => '$e'.contains('only CBZ is supported'))),
+    );
+
+    expect(File(p.join(docs.path, 'downloads', '7.cbr')).existsSync(), isFalse);
+    expect(downloads.list(), isEmpty);
+  });
+}
