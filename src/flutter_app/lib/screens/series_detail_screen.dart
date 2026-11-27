@@ -364,14 +364,16 @@ class _IssueRowState extends State<_IssueRow> {
   }
 
   Future<void> _confirmDelete(int id) async {
+    // Pop with the dialog's own context: the dialog sits on the root
+    // navigator, this row on ShellScreen's nested one.
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Remove download?'),
         content: const Text('This deletes the offline copy from this device.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove')),
         ],
       ),
     );
