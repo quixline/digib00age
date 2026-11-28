@@ -167,6 +167,45 @@ void main() {
       expect((await library.find('abc'))!.status, 'read');
     });
 
+    group('picked where it sits, once copied to a cache path', () {
+      const link = 'content://docs/a';
+      Future<DeviceComic> openLink({int pageCount = 10}) => openDeviceComic(
+          library, settings,
+          fingerprint: 'abc',
+          name: 'a',
+          location: link,
+          oldLocation: '/books/a.cbz',
+          pageCount: pageCount);
+
+      test("takes the place saved under the copy's path", () async {
+        final opened = await openLink();
+
+        expect(opened.currentPage, 4);
+        expect(opened.location, link);
+        expect(settings.getLocalProgress('/books/a.cbz'), isNull);
+      });
+
+      test('prefers a place saved under its own location', () async {
+        settings.prefs.setString('local_progress:$link', '6/10');
+
+        expect((await openLink()).currentPage, 6);
+        expect(settings.getLocalProgress(link), isNull);
+        expect(settings.getLocalProgress('/books/a.cbz'), isNotNull);
+      });
+
+      test('takes nothing for a different page count', () async {
+        expect((await openLink(pageCount: 12)).currentPage, 0);
+        expect(settings.getLocalProgress('/books/a.cbz'), isNotNull);
+      });
+
+      test('keeps a known place', () async {
+        await library.save(comic);
+
+        expect((await openLink()).currentPage, 3);
+        expect(settings.getLocalProgress('/books/a.cbz'), isNotNull);
+      });
+    });
+
     test('the old entry is kept if the place could not be saved', () async {
       final broken = MemoryDeviceLibrary()..failsToSave = true;
 

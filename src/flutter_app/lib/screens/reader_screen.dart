@@ -249,9 +249,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
 // DownloadedIssue (v2.5 Item 3) — arbitrary files picked via the file picker
 // or "Open With" pass issueId: null and behave exactly as before this item.
 class LocalReaderArgs {
+  /// A path, or a content link.
   final String filePath;
   final int? issueId;
-  const LocalReaderArgs(this.filePath, {this.issueId});
+  /// A picked file's own name, which a link doesn't show.
+  final String? name;
+  /// Where its cache copy was kept, when every file was copied.
+  final String? oldPath;
+  const LocalReaderArgs(this.filePath,
+      {this.issueId, this.name, this.oldPath});
 }
 
 /// The reader for a server issue: the copy on this device if there is one,
@@ -291,6 +297,8 @@ class LocalReaderScreen extends StatefulWidget {
   final DownloadService? downloads; // required iff issueId != null
   final SyncService? syncService; // required iff issueId != null
   final DeviceLibrary? library; // required iff issueId == null
+  final String? name; // see LocalReaderArgs
+  final String? oldPath; // see LocalReaderArgs
 
   const LocalReaderScreen({
     super.key,
@@ -302,6 +310,8 @@ class LocalReaderScreen extends StatefulWidget {
     this.downloads,
     this.syncService,
     this.library,
+    this.name,
+    this.oldPath,
   }) : assert(issueId != null || library != null);
 
   /// How long opening a download waits to hear the server's place.
@@ -317,6 +327,10 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   int _pageCount = 0;
   bool _loading = true;
   String? _error;
+  // A device file that couldn't be got at, as opposed to one that isn't a comic.
+  bool _unreachable = false;
+  // Whether this reader has a link open, or on its way.
+  bool _holding = false;
   int _currentPage = 0;
   late ReadingMode _mode;
   bool _zoomed = false;
@@ -339,7 +353,19 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   void dispose() {
     widget.syncService?.syncNow();
     widget.localCbz.clear();
+    if (_holding) widget.localCbz.close(widget.filePath);
     super.dispose();
+  }
+
+  // A link has to be opened before it can be read. dispose() closes it.
+  Future<void> _openLink() async {
+    _holding = true;
+    try {
+      await widget.localCbz.open(widget.filePath);
+    } catch (_) {
+      _holding = false;
+      rethrow;
+    }
   }
 
   // Only counts pages up front — LocalComicPageView reads each page's bytes
@@ -350,6 +376,11 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   // pick-time OOM crash was fixed (docs/archive/bugs-fixed-archive.md).
   Future<void> _load() async {
     try {
+      // A path is read at once, without waiting.
+      if (isContentLink(widget.filePath)) {
+        await _openLink();
+        if (!mounted) return;
+      }
       final pageCount = widget.localCbz.listPages(widget.filePath).length;
       final issueId = widget.issueId;
       final checking =
@@ -367,8 +398,9 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             widget.library!,
             widget.settings,
             fingerprint: widget.localCbz.fingerprint(widget.filePath),
-            name: widget.localCbz.titleFromPath(widget.filePath),
+            name: _title,
             location: widget.filePath,
+            oldLocation: widget.oldPath,
             pageCount: pageCount,
           );
         } catch (_) {
@@ -391,8 +423,53 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       // Notices wait for the answer, however late it is.
       if (checking != null) unawaited(checking.then(_showNotices));
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _unreachable = widget.issueId == null &&
+            (e is FileSystemException || e is PlatformException);
+        _loading = false;
+      });
     }
+  }
+
+  void _removeFromRecent() {
+    widget.settings.removeRecentFile(widget.filePath);
+    unawaited(widget.localCbz.release(widget.filePath));
+    Navigator.of(context).pop();
+  }
+
+  Widget _cantOpen() {
+    final listed =
+        widget.settings.recentFiles.any((f) => f.location == widget.filePath);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            "This file can't be opened. It may have been moved, renamed or "
+            'deleted. Choose it again to carry on where you left off.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Back'),
+              ),
+              if (listed)
+                OutlinedButton(
+                  onPressed: _removeFromRecent,
+                  child: const Text('Remove from Recent'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showNotices(IssueCheck check) async {
@@ -476,7 +553,9 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
 
   String get _title {
     final download = _download;
-    if (download == null) return widget.localCbz.titleFromPath(widget.filePath);
+    if (download == null) {
+      return widget.localCbz.titleFromPath(widget.name ?? widget.filePath);
+    }
     return download.number != null
         ? '${download.series} #${download.number}'
         : download.series;
@@ -614,7 +693,11 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       );
     } else if (_error != null) {
       body = Scaffold(
-        body: Center(child: Text(_error!, style: const TextStyle(color: Colors.redAccent))),
+        body: Center(
+          child: _unreachable
+              ? _cantOpen()
+              : Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+        ),
       );
     } else {
       final pageCount = _pageCount;

@@ -7,7 +7,7 @@ import '../widgets/cover_card.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/empty_library_notice.dart';
-import 'reader_screen.dart' show LocalReaderArgs;
+import '../widgets/pick_device_comic.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService api;
@@ -65,14 +65,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openLocalFile() async {
-    final path = await widget.localCbz.pickFile();
-    if (path == null || !mounted) return;
-    widget.settings.addRecentLocalFile(path);
+    final args = await pickDeviceComic(widget.settings, widget.localCbz);
+    if (args == null || !mounted) return;
     // '/reader/local' is a root-level route (declared in main.dart), not one
     // ShellScreen's nested content Navigator knows about — same reasoning as
     // AppTopBar's rootNavigator: true use for '/settings'.
     Navigator.of(context, rootNavigator: true)
-        .pushNamed('/reader/local', arguments: LocalReaderArgs(path));
+        .pushNamed('/reader/local', arguments: args);
   }
 
   Widget _buildBody() {
