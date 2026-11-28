@@ -4,7 +4,7 @@ field_merge.py — ComicInfo.xml field merge logic for the editor core.
 Ported from CAPT's widgets/xml_editor.py (build_xml_from_fields). Only tags
 present in the submitted field set are touched; every other existing tag in
 the original XML is preserved verbatim — this is how Volume, Month, Inker,
-Colorist, Letterer, CoverArtist, Characters, Teams, Locations, Manga, and
+Colorist, Letterer, CoverArtist, Characters, Teams, Locations and
 StoryArcNumber survive edits made via either editor view even though neither
 UI exposes them (EDITOR_SPEC.md Section 3.3).
 """

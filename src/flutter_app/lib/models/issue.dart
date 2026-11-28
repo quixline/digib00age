@@ -25,7 +25,6 @@ class Issue {
   final String? ageRating;
   final String? language;
   final bool blackAndWhite;
-  final String manga; // "No", "Yes", "YesAndRightToLeft"
   final int? pageCount;
   final String coverPath;
   final String readStatus;
@@ -62,7 +61,6 @@ class Issue {
     this.ageRating,
     this.language,
     required this.blackAndWhite,
-    required this.manga,
     this.pageCount,
     required this.coverPath,
     required this.readStatus,
@@ -101,7 +99,6 @@ class Issue {
       ageRating: json['age_rating'] as String?,
       language: json['language'] as String?,
       blackAndWhite: json['black_and_white'] as bool? ?? false,
-      manga: json['manga'] as String? ?? 'No',
       pageCount: json['page_count'] as int?,
       coverPath: json['cover_path'] as String? ?? '',
       readStatus: json['read_status'] as String? ?? 'unread',
@@ -112,8 +109,6 @@ class Issue {
       personalRating: json['personal_rating'] as int?,
     );
   }
-
-  bool get isManga => manga == 'YesAndRightToLeft';
 
   String get displayTitle {
     if (number != null && number!.isNotEmpty) return '#$number';

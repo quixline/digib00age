@@ -466,7 +466,6 @@ def _parse_cbz(file_path: str) -> tuple[dict, str]:
             "age_rating": None,
             "language": None,
             "black_and_white": False,
-            "manga": "No",
             "page_count": None,
             "count": None,
             "genres": [],
@@ -515,7 +514,6 @@ def _parse_cbz(file_path: str) -> tuple[dict, str]:
         "age_rating": _text(root_el, "AgeRating"),
         "language": _language(root_el),
         "black_and_white": _bool_on(root_el, "BlackAndWhite"),
-        "manga": _text(root_el, "Manga") or "No",
         "page_count": page_count,
         "count": _int(root_el, "Count"),
         "genres": _genres(root_el),
@@ -560,7 +558,6 @@ def _apply_metadata(issue: Issue, meta: dict, source: str,
     issue.age_rating      = meta["age_rating"]
     issue.language        = meta["language"]
     issue.black_and_white = meta["black_and_white"]
-    issue.manga           = meta["manga"]
     issue.page_count      = meta["page_count"]
     issue.count           = meta["count"]
     issue.metadata_source = source

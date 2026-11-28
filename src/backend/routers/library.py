@@ -89,7 +89,6 @@ def _issue_to_dict(issue: Issue, progress: ReadingProgress | None) -> dict:
         "age_rating": issue.age_rating,
         "language": issue.language,
         "black_and_white": issue.black_and_white,
-        "manga": issue.manga,
         "favorites": issue.favorites,
         "flagged_for_review": issue.flagged_for_review,
         "queued_for_reading": issue.queued_for_reading,

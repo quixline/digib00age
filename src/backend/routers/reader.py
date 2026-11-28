@@ -106,7 +106,6 @@ def get_pages(issue_id: int, db: Session = Depends(get_db)):
     return {
         "issue_id": issue_id,
         "page_count": len(pages),
-        "manga": issue.manga,
         "pages": page_urls,
     }
 

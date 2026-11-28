@@ -190,7 +190,7 @@ class _FeatureCard extends StatelessWidget {
           _FeatureBullet(
             colors: colors,
             bold: 'Scroll or page',
-            rest: ' reading modes, with manga right-to-left support',
+            rest: ' reading modes',
           ),
         ],
       ),

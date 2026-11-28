@@ -63,11 +63,10 @@ class _Downloaded extends LocalCbzService {
 
 /// Holds the current page and mode the way the reader screens do.
 class Reader {
-  Reader(this.tester, this.book, {required this.streamed, this.manga = false});
+  Reader(this.tester, this.book, {required this.streamed});
   final WidgetTester tester;
   final Book book;
   final bool streamed;
-  final bool manga;
 
   late final service = _Downloaded(book);
   final key = GlobalKey();
@@ -98,7 +97,6 @@ class Reader {
                   key: key,
                   pageUrls: [for (var i = 0; i < count; i++) '$i'],
                   mode: this.mode,
-                  reversePages: manga,
                   initialPage: current,
                   onPageChanged: changed,
                   pageSource: (url) =>
@@ -110,7 +108,6 @@ class Reader {
                   localCbz: service,
                   pageCount: count,
                   mode: this.mode,
-                  reversePages: manga,
                   initialPage: current,
                   onPageChanged: changed,
                 );
@@ -183,7 +180,7 @@ class Reader {
     }
     final rect = visible[page];
     expect(rect, isNotNull, reason: 'page $page is not on screen: ${visible.keys}');
-    final last = visible[manga ? 0 : count - 1];
+    final last = visible[count - 1];
     final atEnd = last != null && last.bottom <= book.screen.height + 1;
     if (!atEnd) expect(rect!.top, closeTo(0, 1.5), reason: 'page $page top');
   }
@@ -368,14 +365,4 @@ void main() {
       expect(r.current, 0);
     });
   }
-
-  testWidgets('manga order: switching to scroll keeps the page', (tester) async {
-    final r = Reader(tester, books.first, streamed: true, manga: true);
-    await r.open(mode: ReadingMode.page, at: 9);
-
-    await r.switchTo(ReadingMode.scroll);
-
-    r.expectShowing(9);
-    expect(r.current, 9);
-  });
 }
