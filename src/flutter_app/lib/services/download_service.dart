@@ -6,6 +6,7 @@ import '../models/downloaded_issue.dart';
 import 'api_service.dart';
 import 'local_cbz_service.dart';
 import 'settings_service.dart';
+import 'sync_store.dart';
 
 // Manages the set of comics fetched from the server for offline reading —
 // the download HTTP call, the local manifest, and deletion. Distinct from
@@ -99,7 +100,17 @@ class DownloadService {
   }
 
   void _save(DownloadedIssue entry) {
-    final all = list().where((d) => d.issueId != entry.issueId).toList()..add(entry);
+    _saveAll(list().where((d) => d.issueId != entry.issueId).toList()..add(entry));
+  }
+
+  /// Replaces the record of the same issue, if it is still downloaded.
+  void update(DownloadedIssue entry) {
+    _saveAll([
+      for (final d in list()) d.issueId == entry.issueId ? entry : d,
+    ]);
+  }
+
+  void _saveAll(List<DownloadedIssue> all) {
     settings.prefs.setStringList(
       _manifestKey,
       all.map((d) => jsonEncode(d.toJson())).toList(),
@@ -114,10 +125,8 @@ class DownloadService {
     } catch (_) {
       // File already gone / inaccessible — manifest cleanup still proceeds.
     }
-    final remaining = list().where((d) => d.issueId != issueId).toList();
-    settings.prefs.setStringList(
-      _manifestKey,
-      remaining.map((d) => jsonEncode(d.toJson())).toList(),
-    );
+    _saveAll(list().where((d) => d.issueId != issueId).toList());
+    // Progress still waiting to be sent is kept until it has gone.
+    SyncStore(settings.prefs).removeIfSent(issueId);
   }
 }

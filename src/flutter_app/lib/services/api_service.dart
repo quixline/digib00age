@@ -10,6 +10,10 @@ class ApiService {
 
   ApiService(this.baseUrl);
 
+  // How long the calls that sync depends on wait for an answer. One send runs
+  // at a time, so a request left hanging would hold up every later one.
+  static const requestTimeout = Duration(seconds: 10);
+
   String get apiBase => '$baseUrl/api';
 
   String coverUrl(int issueId) => '$apiBase/cover/$issueId';
@@ -100,7 +104,9 @@ class ApiService {
   }
 
   Future<Issue> getIssue(int id) async {
-    final res = await http.get(Uri.parse('$apiBase/issue/$id'));
+    final res = await http
+        .get(Uri.parse('$apiBase/issue/$id'))
+        .timeout(requestTimeout);
     _assertOk(res);
     return Issue.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -127,24 +133,38 @@ class ApiService {
     return (body['results'] as List).cast<Map<String, dynamic>>();
   }
 
+  // Throws if the server didn't take it, so the page can be queued and sent
+  // later.
   Future<void> updateProgress(int issueId, {String? status, int? currentPage}) async {
     final body = <String, dynamic>{};
     if (status != null) body['status'] = status;
     if (currentPage != null) body['current_page'] = currentPage;
-    await http.post(
-      Uri.parse('$apiBase/progress/$issueId'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(body),
-    );
-    // Intentionally swallow errors — progress is best-effort
+    final res = await http
+        .post(
+          Uri.parse('$apiBase/progress/$issueId'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(requestTimeout);
+    _assertOk(res);
   }
 
-  Future<void> markRead(int issueId) async {
-    await http.post(Uri.parse('$apiBase/progress/$issueId/mark-read'));
-  }
+  /// Whether the server marked the issue.
+  Future<bool> markRead(int issueId) => _mark(issueId, 'mark-read');
 
-  Future<void> markUnread(int issueId) async {
-    await http.post(Uri.parse('$apiBase/progress/$issueId/mark-unread'));
+  /// Whether the server marked the issue.
+  Future<bool> markUnread(int issueId) => _mark(issueId, 'mark-unread');
+
+  Future<bool> _mark(int issueId, String action) async {
+    try {
+      final res = await http
+          .post(Uri.parse('$apiBase/progress/$issueId/$action'))
+          .timeout(requestTimeout);
+      _assertOk(res);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // No single-issue favourite/rating endpoint exists — reuse the bulk
@@ -202,11 +222,13 @@ class ApiService {
   // Batch-reconciles offline-captured progress against the server
   // (v2.5 Item 3) — see backend/routers/sync.py for the conflict rule.
   Future<Map<String, dynamic>> syncProgress(Map<String, dynamic> payload) async {
-    final res = await http.post(
-      Uri.parse('$apiBase/sync/progress'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(payload),
-    );
+    final res = await http
+        .post(
+          Uri.parse('$apiBase/sync/progress'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(payload),
+        )
+        .timeout(requestTimeout);
     _assertOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
   }

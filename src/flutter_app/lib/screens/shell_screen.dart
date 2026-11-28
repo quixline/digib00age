@@ -169,12 +169,22 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       case '/series':
         final anchorId = routeSettings.arguments as int;
         return MaterialPageRoute(
-          builder: (_) => SeriesDetailScreen(anchorId: anchorId, api: widget.api, downloads: widget.downloads),
+          builder: (_) => SeriesDetailScreen(
+            anchorId: anchorId,
+            api: widget.api,
+            downloads: widget.downloads,
+            sync: widget.syncService,
+          ),
         );
       case '/issue':
         final issueId = routeSettings.arguments as int;
         return MaterialPageRoute(
-          builder: (_) => IssueDetailScreen(issueId: issueId, api: widget.api, downloads: widget.downloads),
+          builder: (_) => IssueDetailScreen(
+            issueId: issueId,
+            api: widget.api,
+            downloads: widget.downloads,
+            sync: widget.syncService,
+          ),
         );
       default:
         return null;

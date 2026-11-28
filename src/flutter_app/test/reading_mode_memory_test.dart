@@ -5,8 +5,11 @@ import 'dart:ui' as ui;
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/screens/reader_screen.dart';
 import 'package:digib00age/screens/settings_screen.dart';
+import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_service.dart';
+import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +45,9 @@ class _TwoIssues extends FakeApi {
   Future<void> updateProgress(int issueId, {int? currentPage, String? status}) async {}
 }
 
+SyncService _sync(FakeApi api, SettingsService settings) => SyncService(api,
+    SyncStore(settings.prefs), settings, DownloadService(api, settings, LocalCbzService()));
+
 void main() {
   late Uint8List png;
 
@@ -67,7 +73,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(MaterialApp(
       home: streamed
-          ? ReaderScreen(issueId: 1, api: _TwoIssues(), settings: settings)
+          ? ReaderScreen(
+              issueId: 1,
+              api: _TwoIssues(),
+              settings: settings,
+              sync: _sync(_TwoIssues(), settings))
           : LocalReaderScreen(
               filePath: '/x.cbz', settings: settings, localCbz: _Pages(png)),
     ));
@@ -138,11 +148,15 @@ void main() {
       initialRoute: '/reader',
       onGenerateInitialRoutes: (_) => [
         MaterialPageRoute(
-            builder: (_) => ReaderScreen(issueId: 1, api: api, settings: settings)),
+            builder: (_) => ReaderScreen(
+                issueId: 1, api: api, settings: settings, sync: _sync(api, settings))),
       ],
       onGenerateRoute: (route) => MaterialPageRoute(
         builder: (_) => ReaderScreen(
-            issueId: route.arguments! as int, api: api, settings: settings),
+            issueId: route.arguments! as int,
+            api: api,
+            settings: settings,
+            sync: _sync(api, settings)),
       ),
     ));
     await settle(tester);

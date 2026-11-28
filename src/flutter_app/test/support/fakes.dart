@@ -1,4 +1,4 @@
-// Shared test helpers. Only the two network calls and the platform channels are
+// Shared test helpers. Only the network calls and the platform channels are
 // faked — storage, archive decoding and the services themselves are real.
 import 'dart:convert';
 import 'dart:io';
@@ -32,7 +32,43 @@ class FakeApi extends ApiService {
     syncPayloads.add(payload);
     return onSync!(payload);
   }
+
+  final progressCalls = <(int, int?, String?)>[];
+  Future<void> Function()? onUpdateProgress;
+
+  @override
+  Future<void> updateProgress(int issueId, {String? status, int? currentPage}) async {
+    progressCalls.add((issueId, currentPage, status));
+    await onUpdateProgress?.call();
+  }
+
+  final markCalls = <(int, bool)>[];
+  bool markSucceeds = true;
+
+  @override
+  Future<bool> markRead(int issueId) async {
+    markCalls.add((issueId, true));
+    return markSucceeds;
+  }
+
+  @override
+  Future<bool> markUnread(int issueId) async {
+    markCalls.add((issueId, false));
+    return markSucceeds;
+  }
 }
+
+/// A saved download manifest entry.
+String manifestEntry(int id, {String series = 'The Foundry', String? number = '1'}) =>
+    jsonEncode({
+      'issueId': id,
+      'series': series,
+      'number': number,
+      'title': null,
+      'localFilePath': '/nowhere/$id.cbz',
+      'pageCount': 3,
+      'downloadedAt': DateTime.utc(2026).toIso8601String(),
+    });
 
 /// A real (tiny) CBZ with [pages] image entries.
 List<int> cbzBytes({int pages = 3}) {

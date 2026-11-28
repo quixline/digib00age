@@ -8,6 +8,7 @@ import 'services/sync_store.dart';
 import 'services/sync_service.dart';
 import 'route_observer.dart';
 import 'theme/tokens.dart';
+import 'widgets/on_app_resume.dart';
 import 'screens/shell_screen.dart';
 import 'screens/reader_screen.dart';
 import 'screens/settings_screen.dart';
@@ -43,7 +44,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     _localCbz = LocalCbzService();
     _downloads = DownloadService(_api, widget.settings, _localCbz);
     _syncStore = SyncStore(widget.settings.prefs);
-    _syncService = SyncService(_api, _syncStore, widget.settings);
+    _syncService = SyncService(_api, _syncStore, widget.settings, _downloads);
     _initDeepLinks();
   }
 
@@ -89,18 +90,21 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: widget.settings.themeModeNotifier,
-      builder: (context, themeMode, _) => MaterialApp(
-        title: 'digib00age',
-        navigatorKey: _navigatorKey,
-        navigatorObservers: [routeObserver],
-        debugShowCheckedModeBanner: false,
-        theme: buildLightTheme(),
-        darkTheme: buildDarkTheme(),
-        themeMode: themeMode,
-        onGenerateInitialRoutes: _buildInitialRoutes,
-        onGenerateRoute: _buildRoute,
+    return OnAppResume(
+      onResume: _syncService.syncNow,
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: widget.settings.themeModeNotifier,
+        builder: (context, themeMode, _) => MaterialApp(
+          title: 'digib00age',
+          navigatorKey: _navigatorKey,
+          navigatorObservers: [routeObserver],
+          debugShowCheckedModeBanner: false,
+          theme: buildLightTheme(),
+          darkTheme: buildDarkTheme(),
+          themeMode: themeMode,
+          onGenerateInitialRoutes: _buildInitialRoutes,
+          onGenerateRoute: _buildRoute,
+        ),
       ),
     );
   }
@@ -139,6 +143,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             issueId: issueId,
             api: _api,
             settings: widget.settings,
+            sync: _syncService,
           ),
         );
       case '/reader/local':

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/api_service.dart';
 import '../services/download_service.dart';
+import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_button.dart';
 import '../widgets/blurred_backdrop.dart';
@@ -10,12 +11,14 @@ class SeriesDetailScreen extends StatefulWidget {
   final int anchorId;
   final ApiService api;
   final DownloadService downloads;
+  final SyncService sync;
 
   const SeriesDetailScreen({
     super.key,
     required this.anchorId,
     required this.api,
     required this.downloads,
+    required this.sync,
   });
 
   @override
@@ -42,21 +45,18 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     }
   }
 
+  // A failed mark leaves the screen as it is: reloading with the server out of
+  // reach would swap the list for an error.
   Future<void> _markAllRead() async {
     final issues = (_data?['issues'] as List? ?? []).cast<Map<String, dynamic>>();
     for (final iss in issues) {
-      await widget.api.markRead(iss['id'] as int);
+      if (!await widget.sync.mark(iss['id'] as int, read: true)) return;
     }
     _load();
   }
 
   Future<void> _toggleStatus(int issueId, String currentStatus) async {
-    if (currentStatus == 'read') {
-      await widget.api.markUnread(issueId);
-    } else {
-      await widget.api.markRead(issueId);
-    }
-    _load();
+    if (await widget.sync.mark(issueId, read: currentStatus != 'read')) _load();
   }
 
   // Rebuild on return: the issue page can add or remove a download.

@@ -10,6 +10,8 @@ import 'package:digib00age/screens/series_detail_screen.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_service.dart';
+import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,10 +77,13 @@ class _FakeDownloads extends DownloadService {
 void main() {
   late _PageApi api;
   late _FakeDownloads downloads;
+  late SyncService sync;
 
   setUp(() async {
     api = _PageApi();
-    downloads = _FakeDownloads(api, await loadSettings());
+    final settings = await loadSettings();
+    downloads = _FakeDownloads(api, settings);
+    sync = SyncService(api, SyncStore(settings.prefs), settings, downloads);
   });
 
   // The screens live in a nested navigator in the app (ShellScreen), so the
@@ -103,7 +108,7 @@ void main() {
   }
 
   Future<void> hostIssue(WidgetTester tester) => host(
-      tester, () => IssueDetailScreen(issueId: 7, api: api, downloads: downloads));
+      tester, () => IssueDetailScreen(issueId: 7, api: api, downloads: downloads, sync: sync));
 
   testWidgets('sits under Add to Favourites', (tester) async {
     await hostIssue(tester);
@@ -186,7 +191,7 @@ void main() {
   testWidgets('series page shows a download made on the issue page', (tester) async {
     await host(
       tester,
-      () => SeriesDetailScreen(anchorId: 1, api: api, downloads: downloads),
+      () => SeriesDetailScreen(anchorId: 1, api: api, downloads: downloads, sync: sync),
       routes: (s) => MaterialPageRoute(
         builder: (context) => TextButton(
           onPressed: () {
@@ -217,7 +222,7 @@ void main() {
         builder: (context) => TextButton(
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) =>
-                  SeriesDetailScreen(anchorId: 1, api: api, downloads: downloads))),
+                  SeriesDetailScreen(anchorId: 1, api: api, downloads: downloads, sync: sync))),
           child: const Text('open series'),
         ),
       ),

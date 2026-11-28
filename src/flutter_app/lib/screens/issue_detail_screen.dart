@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/issue.dart';
 import '../services/api_service.dart';
 import '../services/download_service.dart';
+import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/blurred_backdrop.dart';
 import 'browse_screen.dart' show BrowseFilter;
@@ -12,12 +13,14 @@ class IssueDetailScreen extends StatefulWidget {
   final int issueId;
   final ApiService api;
   final DownloadService downloads;
+  final SyncService sync;
 
   const IssueDetailScreen({
     super.key,
     required this.issueId,
     required this.api,
     required this.downloads,
+    required this.sync,
   });
 
   @override
@@ -62,11 +65,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final isRead = (_readStatusOverride ?? issue.readStatus) == 'read';
     final next = isRead ? 'unread' : 'read';
     setState(() => _readStatusOverride = next);
-    if (next == 'read') {
-      widget.api.markRead(issue.id);
-    } else {
-      widget.api.markUnread(issue.id);
-    }
+    widget.sync.mark(issue.id, read: next == 'read');
   }
 
   void _toggleFavourite() {

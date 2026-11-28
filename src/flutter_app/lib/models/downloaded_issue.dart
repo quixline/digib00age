@@ -6,6 +6,8 @@ class DownloadedIssue {
   final String localFilePath;
   final int pageCount;
   final DateTime downloadedAt;
+  // The server no longer has this issue: progress isn't sent while this is set.
+  final bool notOnServer;
 
   DownloadedIssue({
     required this.issueId,
@@ -15,7 +17,19 @@ class DownloadedIssue {
     required this.localFilePath,
     required this.pageCount,
     required this.downloadedAt,
+    this.notOnServer = false,
   });
+
+  DownloadedIssue withNotOnServer(bool value) => DownloadedIssue(
+        issueId: issueId,
+        series: series,
+        number: number,
+        title: title,
+        localFilePath: localFilePath,
+        pageCount: pageCount,
+        downloadedAt: downloadedAt,
+        notOnServer: value,
+      );
 
   Map<String, dynamic> toJson() => {
         'issueId': issueId,
@@ -25,6 +39,8 @@ class DownloadedIssue {
         'localFilePath': localFilePath,
         'pageCount': pageCount,
         'downloadedAt': downloadedAt.toIso8601String(),
+        // Left out unless set, so the stored format of older entries holds.
+        if (notOnServer) 'notOnServer': true,
       };
 
   factory DownloadedIssue.fromJson(Map<String, dynamic> j) => DownloadedIssue(
@@ -35,5 +51,6 @@ class DownloadedIssue {
         localFilePath: j['localFilePath'] as String,
         pageCount: j['pageCount'] as int,
         downloadedAt: DateTime.parse(j['downloadedAt'] as String),
+        notOnServer: j['notOnServer'] as bool? ?? false,
       );
 }

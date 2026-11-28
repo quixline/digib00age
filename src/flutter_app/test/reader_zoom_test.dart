@@ -5,7 +5,10 @@ import 'dart:ui' as ui;
 
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/screens/reader_screen.dart';
+import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/sync_service.dart';
+import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/widgets/comic_page_view.dart';
 import 'package:digib00age/widgets/toolbar_overlay.dart';
 import 'package:flutter/foundation.dart';
@@ -460,8 +463,11 @@ void main() {
     testWidgets('streamed reader', (tester) async {
       useScreen(tester);
       final settings = await loadSettings({'reading_mode': 'page'});
+      final api = _ReaderApi();
+      final sync = SyncService(api, SyncStore(settings.prefs), settings,
+          DownloadService(api, settings, LocalCbzService()));
       await tester.pumpWidget(MaterialApp(
-        home: ReaderScreen(issueId: 1, api: _ReaderApi(), settings: settings),
+        home: ReaderScreen(issueId: 1, api: api, settings: settings, sync: sync),
       ));
       await tester.pump();
       await tester.pump();

@@ -20,12 +20,14 @@ class ReaderScreen extends StatefulWidget {
   final int issueId;
   final ApiService api;
   final SettingsService settings;
+  final SyncService sync;
 
   const ReaderScreen({
     super.key,
     required this.issueId,
     required this.api,
     required this.settings,
+    required this.sync,
   });
 
   @override
@@ -62,6 +64,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   // same-series issue-to-issue advance never toggles system UI at all.
   @override
   void dispose() {
+    // Anything queued by a failed page turn gets another chance on the way out.
+    widget.sync.syncNow();
     super.dispose();
   }
 
@@ -89,7 +93,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   void _onPageChanged(int page) {
     setState(() => _currentPage = page);
-    widget.api.updateProgress(
+    widget.sync.postStreamed(
       widget.issueId,
       currentPage: page,
       status: page == _pageUrls.length - 1 ? 'read' : null,
@@ -292,6 +296,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   // only on an actual pop (PopScope, in build()), never here.
   @override
   void dispose() {
+    widget.syncService?.syncNow();
     widget.localCbz.clear();
     super.dispose();
   }
@@ -344,6 +349,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         currentPage: page,
         status: page == _pageCount - 1 ? 'read' : 'reading',
       );
+      // Saved first, then sent straight away.
+      widget.syncService!.syncNow();
     }
   }
 
@@ -385,12 +392,6 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         number: next.number,
         onOpen: () {
           Navigator.of(context).pop();
-          // Best-effort: flush any queued offline progress the moment we
-          // have a chance, without waiting for the user to back out to the
-          // shell (the only other place a sync is currently triggered).
-          // Safe to fire-and-forget — syncNow() already degrades gracefully
-          // when there's no connection.
-          widget.syncService?.syncNow();
           Navigator.of(context).pushReplacementNamed(
             '/reader/local',
             arguments: LocalReaderArgs(next.localFilePath, issueId: next.issueId),
