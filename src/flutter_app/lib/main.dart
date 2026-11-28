@@ -91,7 +91,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   @override
   Widget build(BuildContext context) {
     return OnAppResume(
-      onResume: _syncService.syncNow,
+      onResume: _syncService.syncAndRefresh,
       child: ValueListenableBuilder<ThemeMode>(
         valueListenable: widget.settings.themeModeNotifier,
         builder: (context, themeMode, _) => MaterialApp(
@@ -137,15 +137,16 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
           ),
         );
       case '/reader':
-        final issueId = routeSettings.arguments as int;
-        return MaterialPageRoute(
-          builder: (_) => ReaderScreen(
-            issueId: issueId,
-            api: _api,
-            settings: widget.settings,
-            sync: _syncService,
-          ),
+        final reader = readerForIssue(
+          routeSettings.arguments as int,
+          api: _api,
+          settings: widget.settings,
+          localCbz: _localCbz,
+          downloads: _downloads,
+          syncStore: _syncStore,
+          sync: _syncService,
         );
+        return MaterialPageRoute(builder: (_) => reader);
       case '/reader/local':
         final args = routeSettings.arguments as LocalReaderArgs;
         return MaterialPageRoute(

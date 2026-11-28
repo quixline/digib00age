@@ -180,6 +180,23 @@ void main() {
     expect(first[0], 0);
   });
 
+  test('Mac junk files are not pages', () {
+    final archive = Archive();
+    for (final name in [
+      'p1.jpg',
+      '__MACOSX/p1.jpg',
+      'a/__MACOSX/x.jpg',
+      'a/._p1.jpg',
+      '.hidden.png',
+    ]) {
+      archive.addFile(ArchiveFile(name, 1, [1]));
+    }
+    final path = write(ZipEncoder().encode(archive)!);
+
+    expect(service.listPages(path), ['p1.jpg']);
+    expect(service.countPages(path), 1);
+  });
+
   test('pages kept for one file are not served for another', () {
     final first = write(_encoded(compress: true), 'first.cbz');
     final second = write(cbzWith(utf8.encode('other')), 'second.cbz');

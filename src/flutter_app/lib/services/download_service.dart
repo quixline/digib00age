@@ -73,7 +73,31 @@ class DownloadService {
       downloadedAt: DateTime.now().toUtc(),
     );
     _save(entry);
-    return entry;
+    return _describe(entry);
+  }
+
+  // What the server says about the issue, kept for telling later whether it is
+  // still the same comic. The download stands without it: the next check fills
+  // it in.
+  Future<DownloadedIssue> _describe(DownloadedIssue entry) async {
+    try {
+      final server = await api.getIssue(entry.issueId);
+      final described = DownloadedIssue(
+        issueId: entry.issueId,
+        series: entry.series,
+        number: entry.number,
+        title: entry.title,
+        localFilePath: entry.localFilePath,
+        pageCount: entry.pageCount,
+        downloadedAt: entry.downloadedAt,
+        volume: server.volume,
+        serverPageCount: server.pageCount,
+      );
+      update(described);
+      return described;
+    } catch (_) {
+      return entry;
+    }
   }
 
   Future<void> _write(Stream<List<int>> bytes, File file) async {

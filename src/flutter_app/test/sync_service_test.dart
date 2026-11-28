@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/issue_check.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
@@ -21,7 +23,8 @@ void main() {
     settings = await loadSettings({
       'downloaded_issues': [manifestEntry(7), manifestEntry(8)],
     });
-    api = FakeApi();
+    // The server has the same comics unless a test says otherwise.
+    api = FakeApi()..onGetIssue = (id) async => serverIssue(id);
     store = SyncStore(settings.prefs);
     downloads = DownloadService(api, settings, LocalCbzService());
     service = SyncService(api, store, settings, downloads);
@@ -279,6 +282,291 @@ void main() {
     await service.postStreamed(99, currentPage: 2, status: 'read');
 
     expect(store.find(99)!.status, 'read');
+  });
+
+  /// Replies to any send by applying what it was given.
+  void applyEverything() {
+    api.onSync = (payload) async => {
+          'results': [
+            for (final item in payload['items'] as List)
+              result(item['issue_id'] as int, 'client_applied',
+                  page: item['current_page'] as int,
+                  status: item['status'] as String)
+          ]
+        };
+  }
+
+  List<int> sentIds() => [
+        for (final payload in api.syncPayloads)
+          for (final item in payload['items'] as List) item['issue_id'] as int
+      ];
+
+  void serverSays({
+    String series = 'The Foundry',
+    int pageCount = 3,
+    int currentPage = 0,
+    String readStatus = 'unread',
+  }) {
+    api.onGetIssue = (id) async => serverIssue(id,
+        series: series,
+        pageCount: pageCount,
+        currentPage: currentPage,
+        readStatus: readStatus);
+  }
+
+  /// The record of download 7 with the server's page count already stored.
+  Future<void> knownDownload() async {
+    await service.check(7);
+    expect(downloads.findByIssueId(7)!.serverPageCount, 3);
+  }
+
+  test('a different comic is neither sent nor taken', () async {
+    await knownDownload();
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    serverSays(series: 'Other', pageCount: 9, currentPage: 8);
+    service = SyncService(api, store, settings, downloads);
+    applyEverything();
+
+    final outcome = await service.openCheck(7);
+    await service.syncNow();
+
+    expect(outcome.change, IssueChange.differentComic);
+    expect(api.syncPayloads, isEmpty);
+    expect(store.find(7)!.currentPage, 2);
+    expect(store.dirtyItems(), hasLength(1));
+    expect(downloads.findByIssueId(7)!.series, 'The Foundry');
+  });
+
+  test('a different comic does not hold up the other downloads', () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    store.recordProgress(8, currentPage: 1, status: 'reading');
+    api.onGetIssue = (id) async => id == 7
+        ? serverIssue(id, series: 'Other', pageCount: 9)
+        : serverIssue(id);
+    applyEverything();
+
+    await service.syncNow();
+
+    expect(sentIds(), [8]);
+  });
+
+  test('a pages change still sends', () async {
+    await knownDownload();
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    serverSays(pageCount: 5);
+    service = SyncService(api, store, settings, downloads);
+    applyEverything();
+
+    await service.syncNow();
+
+    expect(sentIds(), [7]);
+  });
+
+  test('labels are updated before sending', () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    serverSays(series: 'Renamed');
+    String? seriesWhenSent;
+    api.onSync = (_) async {
+      seriesWhenSent = downloads.findByIssueId(7)!.series;
+      return {
+        'results': [result(7, 'client_applied', page: 2, status: 'reading')]
+      };
+    };
+
+    await service.syncNow();
+
+    expect(seriesWhenSent, 'Renamed');
+  });
+
+  test('a download is not fetched again for every page turn', () async {
+    applyEverything();
+    for (var page = 1; page <= 3; page++) {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      store.recordProgress(7, currentPage: page, status: 'reading');
+      await service.syncNow();
+    }
+
+    expect(api.syncPayloads, hasLength(3));
+    expect(api.issueCalls, [7]);
+  });
+
+  test('a changed server address is checked afresh', () async {
+    applyEverything();
+    store.recordProgress(7, currentPage: 1, status: 'reading');
+    await service.syncNow();
+    api.baseUrl = 'http://other.invalid';
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    await service.syncNow();
+
+    expect(api.issueCalls, [7, 7]);
+  });
+
+  test('queued progress with no download is sent without a check', () async {
+    store.recordProgress(99, currentPage: 1, status: 'reading');
+    applyEverything();
+
+    await service.syncNow();
+
+    expect(api.issueCalls, isEmpty);
+    expect(sentIds(), [99]);
+  });
+
+  test('a 404 marks the download and a later success clears it', () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    api.onGetIssue = (_) async => throw ApiException(404, '');
+    applyEverything();
+
+    await service.syncNow();
+
+    expect(downloads.findByIssueId(7)!.notOnServer, isTrue);
+    expect(api.syncPayloads, isEmpty);
+    expect(store.dirtyItems(), hasLength(1));
+
+    serverSays();
+    await service.refreshDownloads();
+    await service.syncNow();
+
+    expect(downloads.findByIssueId(7)!.notOnServer, isFalse);
+    expect(sentIds(), [7]);
+  });
+
+  test('a server that cannot be reached sends nothing', () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    api.onGetIssue = (_) async => throw Exception('offline');
+
+    final outcome = await service.syncNow();
+
+    expect(outcome.failed, 1);
+    expect(api.syncPayloads, isEmpty);
+    expect(downloads.findByIssueId(7)!.notOnServer, isFalse);
+  });
+
+  test("opening sends unsent progress before taking the server's", () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    serverSays(currentPage: 1, readStatus: 'reading');
+    applyEverything();
+
+    await service.openCheck(7);
+
+    expect(sentIds(), [7]);
+    expect(store.find(7)!.currentPage, 2);
+    expect(store.dirtyItems(), isEmpty);
+  });
+
+  test("opening takes the server's page when nothing is unsent", () async {
+    store.saveFromServer(7, currentPage: 0, status: 'unread');
+    serverSays(currentPage: 2, readStatus: 'reading');
+
+    final outcome = await service.openCheck(7);
+
+    expect(outcome.reached, isTrue);
+    expect(store.find(7)!.currentPage, 2);
+    expect(store.find(7)!.status, 'reading');
+    expect(store.dirtyItems(), isEmpty);
+    expect(api.syncPayloads, isEmpty);
+  });
+
+  test('a late answer does not replace a page read and sent meanwhile', () async {
+    store.saveFromServer(7, currentPage: 0, status: 'unread');
+    final answer = Completer<void>();
+    api.onGetIssue = (id) async {
+      await answer.future;
+      return serverIssue(id, currentPage: 1, readStatus: 'reading');
+    };
+
+    final opening = service.openCheck(7);
+    await Future<void>.delayed(const Duration(milliseconds: 2));
+    store.recordProgress(7, currentPage: 2, status: 'read');
+    store.markSent(store.find(7)!, syncedAt: DateTime.now().toUtc());
+    answer.complete();
+    await opening;
+
+    expect(store.find(7)!.currentPage, 2);
+  });
+
+  test('a failed send keeps the device page', () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    serverSays(currentPage: 1, readStatus: 'reading');
+    api.onSync = (_) async => throw Exception('offline');
+
+    await service.openCheck(7);
+
+    expect(store.find(7)!.currentPage, 2);
+    expect(store.dirtyItems(), hasLength(1));
+  });
+
+  test('opening without a server changes nothing', () async {
+    store.saveFromServer(7, currentPage: 2, status: 'reading');
+    api.onGetIssue = (_) async => throw Exception('offline');
+
+    final outcome = await service.openCheck(7);
+
+    expect(outcome.reached, isFalse);
+    expect(store.find(7)!.currentPage, 2);
+  });
+
+  test('an offline server stops the refresh at the first download', () async {
+    api.onGetIssue = (_) async => throw Exception('offline');
+
+    await service.refreshDownloads();
+
+    expect(api.issueCalls, [7]);
+  });
+
+  test('refreshing updates every download without touching progress', () async {
+    api.onGetIssue =
+        (id) async => serverIssue(id, series: 'Renamed', currentPage: 2);
+
+    await service.refreshDownloads();
+
+    expect(downloads.list().map((d) => d.series), ['Renamed', 'Renamed']);
+    expect(store.find(7), isNull);
+  });
+
+  test('sync and refresh sends, then checks every download', () async {
+    store.recordProgress(99, currentPage: 1, status: 'reading');
+    applyEverything();
+
+    await Future.wait([service.syncAndRefresh(), service.syncAndRefresh()]);
+
+    expect(sentIds(), [99]);
+    expect(api.issueCalls, [7, 8]);
+  });
+
+  test('replacing discards progress only after the download succeeds', () async {
+    await useTempDocumentsDir();
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    api.downloadBytes = [1, 2, 3];
+
+    await expectLater(
+        service.redownload(7, discardProgress: true), throwsA(anything));
+    expect(store.find(7)!.currentPage, 2);
+
+    api.downloadBytes = cbzBytes();
+    serverSays(series: 'Other');
+    await service.redownload(7, discardProgress: true);
+
+    expect(store.find(7), isNull);
+    expect(downloads.findByIssueId(7)!.series, 'Other');
+  });
+
+  test('downloading again keeps progress unless asked to discard it', () async {
+    await useTempDocumentsDir();
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+
+    await service.redownload(7, discardProgress: false);
+
+    expect(store.find(7)!.currentPage, 2);
+  });
+
+  test('discarding removes the download and its unsent progress', () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+
+    await service.discard(7);
+
+    expect(downloads.findByIssueId(7), isNull);
+    expect(store.find(7), isNull);
   });
 
   for (final read in [true, false]) {

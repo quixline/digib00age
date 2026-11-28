@@ -5,6 +5,13 @@ import 'zip_reader.dart';
 
 const _imageExts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
 
+/// Whether an archive entry is junk left by a Mac or a hidden file, not a page.
+/// The same rule as the server's (backend/archive_formats.py, BUG-028).
+bool isJunkEntry(String name) =>
+    p.url.basename(name).startsWith('.') ||
+    name.startsWith('__MACOSX/') ||
+    name.contains('/__MACOSX/');
+
 const _localFilePickerChannel = MethodChannel('digib00age/local_file_picker');
 
 class LocalCbzService {
@@ -51,7 +58,9 @@ class LocalCbzService {
 
   static Map<String, ZipEntry> _imageEntries(String filePath) => {
         for (final e in readZipEntries(filePath))
-          if (e.isFile && _imageExts.contains(p.extension(e.name).toLowerCase()))
+          if (e.isFile &&
+              !isJunkEntry(e.name) &&
+              _imageExts.contains(p.extension(e.name).toLowerCase()))
             e.name: e,
       };
 
