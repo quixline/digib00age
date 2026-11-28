@@ -22,9 +22,9 @@ class FakeApi extends ApiService {
   Future<Map<String, dynamic>> Function(Map<String, dynamic> payload)? onSync;
 
   @override
-  Future<(List<int> bytes, String extension)> downloadIssue(int issueId) async {
+  Future<(Stream<List<int>> bytes, String extension)> downloadIssue(int issueId) async {
     downloadCalls.add(issueId);
-    return (downloadBytes, downloadExtension);
+    return (Stream.value(downloadBytes), downloadExtension);
   }
 
   @override

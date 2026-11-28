@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'zip_reader.dart';
 
 const _imageExts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
 
@@ -37,55 +37,60 @@ class LocalCbzService {
     return _localFilePickerChannel.invokeMethod<String>('resolveSharedUri', uriString);
   }
 
-  // listPages()/readPage() are both called once per page while a comic is
-  // open (LocalReaderScreen._load()). Without caching, each call re-read and
-  // re-decoded the entire archive from disk — for a 40-page, 346MB issue,
-  // that's 40 full reads/decodes of the whole file, not 40 reads of one page
-  // each. That was cheap to miss while file_selector's own OOM crash (see
-  // above) killed the app before any of this ever ran; fixing that surfaced
-  // this as a second bug — the repeated decoding built up enough memory/CPU
-  // pressure that Android's low-memory killer terminated the app ~45s in,
-  // instead of the same file_selector-level instant crash. One decode per
-  // file, reused for every page, fixes both the redundant I/O and the
-  // pressure it caused.
+  // The archive is read from storage as it's needed, never loaded whole: a large
+  // one doesn't fit in memory (BUG-066). Its list of pages is read once and kept,
+  // along with the most recently read pages.
+  static const _pageCacheBytes = 64 * 1024 * 1024;
+
   String? _cachedPath;
-  Archive? _cachedArchive;
-  List<String>? _cachedNames;
+  Map<String, ZipEntry> _entries = const {};
+  List<String> _names = const [];
+  // Oldest first.
+  final _pages = <int, Uint8List>{};
+  int _heldBytes = 0;
 
-  Archive _archiveFor(String filePath) {
-    if (_cachedPath == filePath && _cachedArchive != null) return _cachedArchive!;
-    final bytes = File(filePath).readAsBytesSync();
-    _cachedArchive = ZipDecoder().decodeBytes(bytes);
+  static Map<String, ZipEntry> _imageEntries(String filePath) => {
+        for (final e in readZipEntries(filePath))
+          if (e.isFile && _imageExts.contains(p.extension(e.name).toLowerCase()))
+            e.name: e,
+      };
+
+  void _open(String filePath) {
+    if (_cachedPath == filePath) return;
+    clear();
+    _entries = _imageEntries(filePath);
+    _names = _entries.keys.toList()..sort();
     _cachedPath = filePath;
-    _cachedNames = null;
-    return _cachedArchive!;
-  }
-
-  List<String> _namesFor(String filePath) {
-    final archive = _archiveFor(filePath);
-    final cached = _cachedNames;
-    if (cached != null) return cached;
-    final names = archive.files
-        .where((f) => f.isFile && _imageExts.contains(p.extension(f.name).toLowerCase()))
-        .map((f) => f.name)
-        .toList()
-      ..sort();
-    _cachedNames = names;
-    return names;
   }
 
   // Returns sorted list of image file names inside the CBZ
-  List<String> listPages(String filePath) => _namesFor(filePath);
+  List<String> listPages(String filePath) {
+    _open(filePath);
+    return _names;
+  }
 
-  // Extract a single page image by index; returns raw bytes
+  // The number of pages in a file that isn't being opened for reading. Nothing
+  // about it is kept, so a file replaced later is read afresh.
+  int countPages(String filePath) => _imageEntries(filePath).length;
+
+  // Extract a single page image by index; returns raw bytes. A page still held
+  // comes back as the same object, which lets the viewer reuse the picture it
+  // has already decoded.
   Uint8List readPage(String filePath, int index) {
-    final archive = _archiveFor(filePath);
-    final names = _namesFor(filePath);
-    if (index < 0 || index >= names.length) {
-      throw RangeError.index(index, names, 'page');
+    _open(filePath);
+    if (index < 0 || index >= _names.length) {
+      throw RangeError.index(index, _names, 'page');
     }
-    final file = archive.findFile(names[index])!;
-    return file.content as Uint8List;
+    var page = _pages.remove(index);
+    if (page == null) {
+      page = readZipEntry(filePath, _entries[_names[index]]!);
+      _heldBytes += page.length;
+    }
+    _pages[index] = page;
+    while (_heldBytes > _pageCacheBytes && _pages.length > 1) {
+      _heldBytes -= _pages.remove(_pages.keys.first)!.length;
+    }
+    return page;
   }
 
   // Extract cover thumbnail bytes (first page)
@@ -97,16 +102,16 @@ class LocalCbzService {
     }
   }
 
-  // Releases the cached archive (the decoded page directory, plus whichever
-  // pages have been decompressed and cached so far) once a comic is closed.
-  // LocalCbzService is a single long-lived instance for the app's whole
-  // session, so without this the archive for a large CBZ would stay
-  // resident in memory for as long as the app runs, not just while it's
-  // open (part of BUG-020 — see archive/bugs-fixed-archive.md).
+  // Forgets the open comic's page list and held pages once it is closed.
+  // LocalCbzService lives as long as the app does, so without this they would
+  // stay in memory after reading (part of BUG-020 — see
+  // archive/bugs-fixed-archive.md).
   void clear() {
     _cachedPath = null;
-    _cachedArchive = null;
-    _cachedNames = null;
+    _entries = const {};
+    _names = const [];
+    _pages.clear();
+    _heldBytes = 0;
   }
 
   String titleFromPath(String filePath) => p.basenameWithoutExtension(filePath);

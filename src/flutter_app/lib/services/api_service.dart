@@ -167,15 +167,36 @@ class ApiService {
   }
 
   // Fetches the whole CBZ/CBR file for offline download (v2.5 Item 3).
-  // Returns the raw bytes plus the real extension (from Content-Type, which
+  // Returns the file's bytes plus the real extension (from Content-Type, which
   // backend/routers/reader.py's download_issue() sets per the actual file —
   // ".cbz" or ".cbr") so the caller never mislabels a CBR download as a CBZ.
-  Future<(List<int> bytes, String extension)> downloadIssue(int issueId) async {
-    final res = await http.get(Uri.parse('$apiBase/issue/$issueId/download'));
-    _assertOk(res);
-    final contentType = res.headers['content-type'] ?? '';
-    final ext = contentType.contains('cbr') ? '.cbr' : '.cbz';
-    return (res.bodyBytes, ext);
+  // The file is handed over as it arrives: a large issue doesn't fit in memory
+  // (BUG-066). The caller must read [bytes] to the end or cancel it.
+  Future<(Stream<List<int>> bytes, String extension)> downloadIssue(int issueId) async {
+    final client = http.Client();
+    try {
+      final res = await client.send(
+          http.Request('GET', Uri.parse('$apiBase/issue/$issueId/download')));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw ApiException(res.statusCode, await res.stream.bytesToString());
+      }
+      final contentType = res.headers['content-type'] ?? '';
+      final ext = contentType.contains('cbr') ? '.cbr' : '.cbz';
+      return (_closingAfter(res.stream, client), ext);
+    } catch (_) {
+      client.close();
+      rethrow;
+    }
+  }
+
+  Stream<List<int>> _closingAfter(Stream<List<int>> bytes, http.Client client) async* {
+    try {
+      await for (final chunk in bytes) {
+        yield chunk;
+      }
+    } finally {
+      client.close();
+    }
   }
 
   // Batch-reconciles offline-captured progress against the server

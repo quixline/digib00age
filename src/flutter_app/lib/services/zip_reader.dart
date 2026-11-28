@@ -1,0 +1,179 @@
+// Reads a zip straight from storage, a piece at a time (BUG-066): the list of
+// entries from the end of the file, then one entry when it is asked for. The
+// file is never loaded whole, and is only open while being read.
+//
+// The archive package parses the same format, but either takes the whole file
+// into memory or, reading from storage, is far too slow at refusing a file that
+// isn't a zip (over 90 s for 20 MB).
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart' show BZip2Decoder;
+
+const _endSignature = 0x06054b50;
+const _zip64LocatorSignature = 0x07064b50;
+const _zip64EndSignature = 0x06064b50;
+const _listingSignature = 0x02014b50;
+const _entrySignature = 0x04034b50;
+
+const _endSize = 22;
+const _maxCommentSize = 0xFFFF;
+// "Too big for this field, see the zip64 record."
+const _in16 = 0xFFFF;
+const _in32 = 0xFFFFFFFF;
+
+class ZipEntry {
+  final String name;
+  final int _flags;
+  final int _method;
+  final int _compressedSize;
+  final int _offset;
+
+  const ZipEntry._(
+      this.name, this._flags, this._method, this._compressedSize, this._offset);
+
+  bool get isFile => !name.endsWith('/');
+}
+
+/// The entries of the zip at [path]. Throws [FormatException] if it isn't one.
+List<ZipEntry> readZipEntries(String path) => _withFile(path, (file) {
+      final length = file.lengthSync();
+      final tailSize = math.min(length, _endSize + _maxCommentSize);
+      final tail = _read(file, length - tailSize, tailSize);
+      final end = _findEnd(tail);
+      var count = tail.getUint16(end + 10, Endian.little);
+      var size = tail.getUint32(end + 12, Endian.little);
+      var offset = tail.getUint32(end + 16, Endian.little);
+
+      if (count == _in16 || size == _in32 || offset == _in32) {
+        final locator = _read(file, length - tailSize + end - 20, 20);
+        _expect(locator, 0, _zip64LocatorSignature);
+        final record = _read(file, locator.getUint64(8, Endian.little), 56);
+        _expect(record, 0, _zip64EndSignature);
+        count = record.getUint64(32, Endian.little);
+        size = record.getUint64(40, Endian.little);
+        offset = record.getUint64(48, Endian.little);
+      }
+
+      return _parseListing(_read(file, offset, size), count);
+    });
+
+/// The unpacked contents of [entry] in the zip at [path].
+Uint8List readZipEntry(String path, ZipEntry entry) => _withFile(path, (file) {
+      if (entry._flags & 0x1 != 0) {
+        throw const FormatException('Password-protected archives aren\'t supported');
+      }
+      final header = _read(file, entry._offset, 30);
+      _expect(header, 0, _entrySignature);
+      final dataStart = entry._offset +
+          30 +
+          header.getUint16(26, Endian.little) +
+          header.getUint16(28, Endian.little);
+      final data = Uint8List.sublistView(
+          _read(file, dataStart, entry._compressedSize));
+
+      switch (entry._method) {
+        case 0:
+          return data;
+        case 8:
+          return _bytes(ZLibDecoder(raw: true).convert(data));
+        case 12:
+          return _bytes(BZip2Decoder().decodeBytes(data));
+        default:
+          throw FormatException(
+              'Unsupported compression method ${entry._method}');
+      }
+    });
+
+T _withFile<T>(String path, T Function(RandomAccessFile file) body) {
+  final file = File(path).openSync();
+  try {
+    return body(file);
+  } finally {
+    file.closeSync();
+  }
+}
+
+ByteData _read(RandomAccessFile file, int start, int count) {
+  if (start < 0 || count < 0 || start + count > file.lengthSync()) {
+    throw const FormatException('Not a zip file, or the file is incomplete');
+  }
+  file.setPositionSync(start);
+  final bytes = file.readSync(count);
+  if (bytes.length != count) {
+    throw const FormatException('Not a zip file, or the file is incomplete');
+  }
+  return ByteData.sublistView(bytes);
+}
+
+Uint8List _bytes(List<int> data) =>
+    data is Uint8List ? data : Uint8List.fromList(data);
+
+void _expect(ByteData data, int at, int signature) {
+  if (data.getUint32(at, Endian.little) != signature) {
+    throw const FormatException('Not a zip file, or the file is damaged');
+  }
+}
+
+/// Where the end record starts in [tail]. It is followed only by the comment.
+int _findEnd(ByteData tail) {
+  for (var i = tail.lengthInBytes - _endSize; i >= 0; i--) {
+    if (tail.getUint32(i, Endian.little) == _endSignature) return i;
+  }
+  throw const FormatException('Not a zip file, or the file is incomplete');
+}
+
+List<ZipEntry> _parseListing(ByteData listing, int count) {
+  final entries = <ZipEntry>[];
+  var at = 0;
+  for (var i = 0; i < count; i++) {
+    if (at + 46 > listing.lengthInBytes) {
+      throw const FormatException('The archive\'s file list is damaged');
+    }
+    _expect(listing, at, _listingSignature);
+    final flags = listing.getUint16(at + 8, Endian.little);
+    final method = listing.getUint16(at + 10, Endian.little);
+    var compressedSize = listing.getUint32(at + 20, Endian.little);
+    final size = listing.getUint32(at + 24, Endian.little);
+    final nameLength = listing.getUint16(at + 28, Endian.little);
+    final extraLength = listing.getUint16(at + 30, Endian.little);
+    final commentLength = listing.getUint16(at + 32, Endian.little);
+    var offset = listing.getUint32(at + 42, Endian.little);
+    final extraStart = at + 46 + nameLength;
+    final next = extraStart + extraLength + commentLength;
+    if (next > listing.lengthInBytes) {
+      throw const FormatException('The archive\'s file list is damaged');
+    }
+    final name = utf8
+        .decode(Uint8List.sublistView(listing, at + 46, extraStart),
+            allowMalformed: true)
+        .replaceAll('\\', '/');
+
+    // The zip64 extra field holds, in this order, only the values that didn't
+    // fit above.
+    var field = extraStart;
+    while (field + 4 <= extraStart + extraLength) {
+      final id = listing.getUint16(field, Endian.little);
+      final fieldSize = listing.getUint16(field + 2, Endian.little);
+      if (id == 0x0001) {
+        var value = field + 4;
+        int next64() {
+          final v = listing.getUint64(value, Endian.little);
+          value += 8;
+          return v;
+        }
+
+        if (size == _in32) next64();
+        if (compressedSize == _in32) compressedSize = next64();
+        if (offset == _in32) offset = next64();
+      }
+      field += 4 + fieldSize;
+    }
+
+    entries.add(ZipEntry._(name, flags, method, compressedSize, offset));
+    at = next;
+  }
+  return entries;
+}

@@ -40,27 +40,25 @@ class DownloadService {
     String? number,
     String? title,
   }) async {
-    final (bytes, ext) = await api.downloadIssue(issueId);
     final dir = await getApplicationDocumentsDirectory();
-    final path = p.join(dir.path, 'downloads', '$issueId$ext');
-    await Directory(p.dirname(path)).create(recursive: true);
-    await File(path).writeAsBytes(bytes);
+    final downloadsDir = p.join(dir.path, 'downloads');
+    await Directory(downloadsDir).create(recursive: true);
 
-    int pageCount;
+    final (bytes, ext) = await api.downloadIssue(issueId);
+    final path = p.join(downloadsDir, '$issueId$ext');
+    // Written under another name until it has arrived whole and opens, so a
+    // failed download leaves any copy already saved as it was.
+    final part = File('$path.part');
+
+    final int pageCount;
     try {
-      pageCount = localCbz.listPages(path).length;
-    } catch (e) {
-      // CBR isn't decodable locally — LocalCbzService only supports
-      // ZipDecoder (see its own docstring / SPEC.md's "Flutter local/offline
-      // mode is a known, accepted gap"). Don't leave an unreadable file +
-      // manifest entry behind; surface a clear reason instead of the raw
-      // archive-decode exception.
+      await _write(bytes, part);
+      pageCount = _countPages(part.path, ext);
+      await part.rename(path);
+    } catch (_) {
       try {
-        await File(path).delete();
+        await part.delete();
       } catch (_) {}
-      if (ext == '.cbr') {
-        throw Exception('CBR issues can\'t be read offline yet — only CBZ is supported.');
-      }
       rethrow;
     }
 
@@ -75,6 +73,29 @@ class DownloadService {
     );
     _save(entry);
     return entry;
+  }
+
+  Future<void> _write(Stream<List<int>> bytes, File file) async {
+    final sink = file.openWrite();
+    try {
+      await sink.addStream(bytes);
+    } finally {
+      await sink.close();
+    }
+  }
+
+  int _countPages(String path, String ext) {
+    try {
+      return localCbz.countPages(path);
+    } catch (_) {
+      // CBR isn't decodable locally — LocalCbzService only reads zip files
+      // (see SPEC.md's "Flutter local/offline mode is a known, accepted
+      // gap"). Surface a clear reason instead of the raw archive error.
+      if (ext == '.cbr') {
+        throw Exception('CBR issues can\'t be read offline yet — only CBZ is supported.');
+      }
+      rethrow;
+    }
   }
 
   void _save(DownloadedIssue entry) {
