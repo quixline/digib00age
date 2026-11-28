@@ -1,6 +1,7 @@
 // Opening a downloaded issue: the device copy, the server's place if it answers
 // quickly, and nothing recorded just by looking (v2.7 Item 4).
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -75,7 +76,12 @@ void main() {
     tester.view.physicalSize = const Size(600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(home: screen));
+    await tester.pumpWidget(MaterialApp(
+      home: screen,
+      onGenerateRoute: (route) => MaterialPageRoute(
+          builder: (_) => Scaffold(
+              body: Text('opened ${route.name} ${route.arguments}'))),
+    ));
     await settle(tester);
   }
 
@@ -303,5 +309,145 @@ void main() {
 
     expect(api.progressCalls, [(1, 2, 'read')]);
     await leave(tester);
+  });
+
+  group('past the last page', () {
+    DownloadedIssue held(
+      int id, {
+      int? next,
+      String? nextNumber,
+      bool checked = true,
+    }) =>
+        DownloadedIssue(
+          issueId: id,
+          series: 'The Foundry',
+          number: '${id - 6}',
+          localFilePath: '/nowhere/$id.cbz',
+          pageCount: 3,
+          downloadedAt: DateTime.utc(2026),
+          serverPageCount: 3,
+          nextIssueId: next,
+          nextNumber: nextNumber,
+          nextChecked: checked,
+        );
+
+    /// Issue 7 is #1; the downloads are what is saved on the device.
+    Future<void> atTheEnd(
+        WidgetTester tester, List<DownloadedIssue> all) async {
+      settings.prefs.setStringList('downloaded_issues',
+          [for (final d in all) jsonEncode(d.toJson())]);
+      store.saveFromServer(7, currentPage: 2, status: 'read');
+      await show(tester, reader());
+    }
+
+    Future<void> goOn(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+    }
+
+    Future<void> press(WidgetTester tester, String button) async {
+      await tester.tap(find.text(button));
+      await settle(tester);
+    }
+
+    testWidgets('offers the next issue when it is downloaded', (tester) async {
+      await atTheEnd(
+          tester, [held(7, next: 8, nextNumber: '2'), held(8)]);
+
+      await goOn(tester);
+
+      expect(find.text('Up next: The Foundry #2'), findsOneWidget);
+      await press(tester, 'Next issue');
+      expect(find.text('opened /reader 8'), findsOneWidget);
+      await leave(tester);
+    });
+
+    testWidgets('says the next issue is missing and offers a later one',
+        (tester) async {
+      await atTheEnd(
+          tester, [held(7, next: 8, nextNumber: '2'), held(11)]);
+
+      await goOn(tester);
+
+      expect(find.text("#2 isn't downloaded"), findsOneWidget);
+      expect(find.text('Next issue'), findsNothing);
+      await press(tester, 'Open #5');
+      expect(find.text('opened /reader 11'), findsOneWidget);
+      await leave(tester);
+    });
+
+    testWidgets('with nothing later there is only "Stay here"', (tester) async {
+      await atTheEnd(tester, [held(7, next: 8)]);
+
+      await goOn(tester);
+
+      expect(find.text("The next issue isn't downloaded"), findsOneWidget);
+      expect(find.textContaining('Open #'), findsNothing);
+      await press(tester, 'Stay here');
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('3 / 3'), findsOneWidget);
+      await leave(tester);
+    });
+
+    testWidgets('no next issue means no prompt', (tester) async {
+      await atTheEnd(tester, [held(7), held(11)]);
+
+      await goOn(tester);
+
+      expect(find.byType(Dialog), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('with the server it offers the real next issue',
+        (tester) async {
+      api.onGetIssue = (id) async => id == 7
+          ? serverIssue(7, currentPage: 2, readStatus: 'read', nextIssueId: 8)
+          : serverIssue(id, number: '2');
+      await atTheEnd(tester, [held(7, checked: false), held(11)]);
+
+      await goOn(tester);
+
+      expect(find.text('Up next: The Foundry #2'), findsOneWidget);
+      await press(tester, 'Next issue');
+      expect(find.text('opened /reader 8'), findsOneWidget);
+      await leave(tester);
+    });
+
+    testWidgets('two overscrolls show one prompt', (tester) async {
+      await atTheEnd(
+          tester, [held(7, next: 8, nextNumber: '2'), held(8)]);
+      final answer = Completer<Issue>();
+      api.onGetIssue = (_) => answer.future;
+
+      await tester.drag(find.byType(PageView), const Offset(-400, 0));
+      await settle(tester);
+      await tester.drag(find.byType(PageView), const Offset(-400, 0));
+      await settle(tester);
+      expect(find.byType(Dialog), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+
+      expect(find.byType(Dialog), findsOneWidget);
+      await press(tester, 'Stay here');
+      expect(find.byType(Dialog), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('no prompt if the last page was left while asking',
+        (tester) async {
+      await atTheEnd(
+          tester, [held(7, next: 8, nextNumber: '2'), held(8)]);
+      api.onGetIssue = (_) => Completer<Issue>().future;
+
+      await goOn(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('2 / 3'), findsOneWidget);
+      await leave(tester);
+    });
   });
 }

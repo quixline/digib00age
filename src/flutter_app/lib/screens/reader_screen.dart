@@ -13,6 +13,7 @@ import '../services/download_service.dart';
 import '../services/sync_service.dart';
 import '../models/downloaded_issue.dart';
 import '../services/issue_check.dart';
+import '../services/next_issue.dart';
 import '../widgets/comic_page_view.dart';
 import '../widgets/download_notices.dart';
 import '../widgets/toolbar_overlay.dart';
@@ -280,22 +281,6 @@ Widget readerForIssue(
       issueId: issueId, api: api, settings: settings, sync: sync);
 }
 
-// Adjacency order for downloaded issues of one series — the offline
-// equivalent of the backend's _find_adjacent_issue sort_key
-// (src/backend/routers/library.py), since there's no server to ask offline.
-// Numeric-parseable numbers sort first by value; anything else falls back to
-// issueId so the order is at least stable.
-int _compareDownloaded(DownloadedIssue a, DownloadedIssue b) {
-  int rank(DownloadedIssue d) => double.tryParse(d.number ?? '') != null ? 0 : 1;
-  final ra = rank(a), rb = rank(b);
-  if (ra != rb) return ra.compareTo(rb);
-  if (ra == 0) {
-    final cmp = double.parse(a.number!).compareTo(double.parse(b.number!));
-    if (cmp != 0) return cmp;
-  }
-  return a.issueId.compareTo(b.issueId);
-}
-
 class LocalReaderScreen extends StatefulWidget {
   final String filePath;
   final SettingsService settings;
@@ -333,7 +318,6 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   late ReadingMode _mode;
   bool _zoomed = false;
   bool _downloading = false;
-  DownloadedIssue? _nextDownloaded;
 
   @override
   void initState() {
@@ -375,7 +359,6 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         _pageCount = pageCount;
         _currentPage = _resumePage(pageCount);
         _loading = false;
-        _nextDownloaded = _findNextDownloaded();
       });
       // A one-page comic has no page to turn: opening it is reading it.
       if (issueId != null &&
@@ -472,23 +455,6 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         : download.series;
   }
 
-  // Offline counterpart of the server's next_issue_id: since there's no
-  // network to ask "what's next in this series", the only issues it can ever
-  // offer are ones already downloaded to this device — never issues that
-  // exist in the library but haven't been downloaded yet.
-  DownloadedIssue? _findNextDownloaded() {
-    if (widget.issueId == null || widget.downloads == null) return null;
-    final current = widget.downloads!.findByIssueId(widget.issueId!);
-    if (current == null) return null;
-    final siblings = widget.downloads!.list()
-        .where((d) => d.series == current.series)
-        .toList()
-      ..sort(_compareDownloaded);
-    final idx = siblings.indexWhere((d) => d.issueId == current.issueId);
-    if (idx == -1 || idx + 1 >= siblings.length) return null;
-    return siblings[idx + 1];
-  }
-
   void _onPageChanged(int page) {
     setState(() => _currentPage = page);
     if (widget.issueId == null) {
@@ -527,7 +493,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   // next issue on a deliberate advance attempt, never automatically on
   // arrival at the last page.
   void _onNextPage() {
-    if (_currentPage == _pageCount - 1 && _nextDownloaded != null) {
+    if (_currentPage == _pageCount - 1) {
       _showNextIssuePrompt();
       return;
     }
@@ -542,24 +508,55 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
 
   bool _nextPromptOpen = false;
 
-  void _showNextIssuePrompt() {
-    final next = _nextDownloaded;
-    if (_nextPromptOpen || next == null) return;
+  // What comes next is asked at the time, so the prompt is one at a time from
+  // the question until it is closed.
+  Future<void> _showNextIssuePrompt() async {
+    final issueId = widget.issueId;
+    if (_nextPromptOpen || issueId == null) return;
     _nextPromptOpen = true;
-    showDialog<void>(
-      context: context,
-      builder: (_) => _NextIssueDialog(
-        series: next.series,
-        number: next.number,
-        onOpen: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacementNamed(
-            '/reader/local',
-            arguments: LocalReaderArgs(next.localFilePath, issueId: next.issueId),
-          );
-        },
-      ),
-    ).whenComplete(() => _nextPromptOpen = false);
+    try {
+      final step = await widget.syncService!.nextAfter(issueId);
+      // The answer may take a moment: not if the reader has moved on, or
+      // something else is now in front.
+      if (!mounted ||
+          _downloading ||
+          _currentPage != _pageCount - 1 ||
+          !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        return;
+      }
+      final String message;
+      var openLabel = 'Next issue';
+      final int? openId;
+      switch (step) {
+        case NoNext():
+          return;
+        case OfferIssue():
+          message = _upNext(step.series, step.number);
+          openId = step.issueId;
+        case NotDownloaded():
+          message = step.number != null
+              ? "#${step.number} isn't downloaded"
+              : "The next issue isn't downloaded";
+          openLabel = 'Open #${step.later?.number}';
+          openId = step.later?.issueId;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _NextIssueDialog(
+          message: message,
+          openLabel: openLabel,
+          onOpen: openId == null
+              ? null
+              : () {
+                  Navigator.of(context).pop();
+                  Navigator.of(context)
+                      .pushReplacementNamed('/reader', arguments: openId);
+                },
+        ),
+      );
+    } finally {
+      _nextPromptOpen = false;
+    }
   }
 
   @override
@@ -824,58 +821,52 @@ class _ModeButton extends StatelessWidget {
 // Next issue prompt
 // ─────────────────────────────────────────────────────────────────────────────
 
+String _upNext(String series, String? number) =>
+    number != null ? 'Up next: $series #$number' : 'Up next: $series';
+
 class _NextIssueDialog extends StatefulWidget {
-  // Online (ReaderScreen) passes nextIssueId + api and lets this widget fetch
-  // the next issue's series/number itself. Offline (LocalReaderScreen)
-  // already has that data locally (no network available to fetch with), so
-  // it passes series/number directly and skips the fetch entirely.
+  // A streamed issue passes nextIssueId and api, and this widget fetches the
+  // next issue's series and number for its message. A download has already
+  // worked out what to say, and passes the message.
   final int? nextIssueId;
   final ApiService? api;
-  final String? series;
-  final String? number;
-  final VoidCallback onOpen;
+  final String? message;
+  final String openLabel;
+  // Null when there is nothing to open.
+  final VoidCallback? onOpen;
 
   const _NextIssueDialog({
     this.nextIssueId,
     this.api,
-    this.series,
-    this.number,
+    this.message,
+    this.openLabel = 'Next issue',
     required this.onOpen,
-  }) : assert(series != null || (nextIssueId != null && api != null));
+  }) : assert(message != null || (nextIssueId != null && api != null));
 
   @override
   State<_NextIssueDialog> createState() => _NextIssueDialogState();
 }
 
 class _NextIssueDialogState extends State<_NextIssueDialog> {
-  Map<String, dynamic>? _issueData;
+  late String _message = widget.message ?? _upNext('…', null);
 
   @override
   void initState() {
     super.initState();
-    if (widget.series != null) {
-      _issueData = {'series': widget.series, 'number': widget.number};
-    } else {
-      _loadNext();
-    }
+    if (widget.message == null) _loadNext();
   }
 
   Future<void> _loadNext() async {
     try {
       final issue = await widget.api!.getIssue(widget.nextIssueId!);
       if (mounted) {
-        setState(() => _issueData = {
-          'series': issue.series,
-          'number': issue.number,
-        });
+        setState(() => _message = _upNext(issue.series, issue.number));
       }
     } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final series = _issueData?['series'] as String? ?? '…';
-    final number = _issueData?['number'] as String?;
     final colors = AppColors.of(context);
     // Centered rather than pinned to the bottom: a bottom sheet's buttons can
     // end up underneath a device's own system UI (status bar, or on some OEM
@@ -900,7 +891,7 @@ class _NextIssueDialogState extends State<_NextIssueDialog> {
             ),
             const SizedBox(height: 8),
             Text(
-              number != null ? 'Up next: $series #$number' : 'Up next: $series',
+              _message,
               style: TextStyle(color: colors.textSecondary),
             ),
             const SizedBox(height: 20),
@@ -911,11 +902,12 @@ class _NextIssueDialogState extends State<_NextIssueDialog> {
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Stay here'),
                 ),
-                FilledButton.icon(
-                  onPressed: widget.onOpen,
-                  icon: const Icon(Icons.arrow_forward),
-                  label: const Text('Next issue'),
-                ),
+                if (widget.onOpen != null)
+                  FilledButton.icon(
+                    onPressed: widget.onOpen,
+                    icon: const Icon(Icons.arrow_forward),
+                    label: Text(widget.openLabel),
+                  ),
               ],
             ),
           ],
