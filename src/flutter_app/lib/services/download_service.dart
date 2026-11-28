@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../models/downloaded_issue.dart';
 import 'api_service.dart';
+import 'issue_check.dart';
 import 'local_cbz_service.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
@@ -93,8 +94,9 @@ class DownloadService {
         volume: server.volume,
         serverPageCount: server.pageCount,
       );
-      update(described);
-      return described;
+      final noted = await withNextFrom(api, described, server);
+      update(noted);
+      return noted;
     } catch (_) {
       return entry;
     }

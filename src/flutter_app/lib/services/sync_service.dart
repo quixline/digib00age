@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import '../models/issue.dart';
 import 'api_service.dart';
 import 'download_service.dart';
 import 'issue_check.dart';
+import 'next_issue.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
 
@@ -105,7 +108,7 @@ class SyncService {
           _checkedRecently(issueId)) {
         continue;
       }
-      if (!(await check(issueId)).reached) {
+      if (!(await _compare(issueId)).reached) {
         return (
           SyncResult(pushed: 0, serverWon: 0, failed: _waiting().length),
           false,
@@ -201,9 +204,33 @@ class SyncService {
     return at != null && DateTime.now().difference(at) < checkedFor;
   }
 
-  /// Asks the server about a downloaded issue and brings its record up to date.
-  /// Never throws.
+  /// Asks the server about a downloaded issue and brings its record up to date,
+  /// including what follows it. Never throws.
   Future<IssueCheck> check(int issueId) async {
+    final checked = await _compare(issueId);
+    await _noteNext(issueId, checked);
+    return checked;
+  }
+
+  // Notes on a download what follows it, if [checked] found it to be the same
+  // comic. Never throws.
+  Future<void> _noteNext(int issueId, IssueCheck checked) async {
+    final server = checked.server;
+    final download = downloads.findByIssueId(issueId);
+    if (server == null ||
+        download == null ||
+        checked.change == IssueChange.differentComic) {
+      return;
+    }
+    final noted = await withNextFrom(api, download, server);
+    // Read again: the record may have changed while the answer was coming.
+    final latest = downloads.findByIssueId(issueId);
+    if (latest == null) return;
+    downloads.update(latest.withNext(noted.nextIssueId, noted.nextNumber,
+        checked: noted.nextChecked));
+  }
+
+  Future<IssueCheck> _compare(int issueId) async {
     final key = _checkKey(issueId);
     final Issue server;
     try {
@@ -235,7 +262,7 @@ class SyncService {
   /// otherwise the server's progress is saved here.
   Future<IssueCheck> openCheck(int issueId) async {
     final before = store.find(issueId);
-    final checked = await check(issueId);
+    final checked = await _compare(issueId);
     final server = checked.server;
     if (server == null || checked.change == IssueChange.differentComic) {
       return checked;
@@ -249,7 +276,34 @@ class SyncService {
       store.saveFromServer(issueId,
           currentPage: server.currentPage, status: server.readStatus);
     }
+    // Not waited for: opening only needs the place.
+    unawaited(_noteNext(issueId, checked));
     return checked;
+  }
+
+  /// What to offer after a downloaded issue: the server's answer if it comes
+  /// within [limit], otherwise what is saved on the device.
+  Future<NextStep> nextAfter(int issueId,
+      {Duration limit = const Duration(seconds: 2)}) async {
+    Issue? answer;
+    Future<void> ask() async {
+      final checked = await _compare(issueId);
+      if (checked.change == IssueChange.differentComic) return;
+      answer = checked.server;
+      await _noteNext(issueId, checked);
+    }
+
+    await ask().timeout(limit, onTimeout: () {});
+    final download = downloads.findByIssueId(issueId);
+    if (download == null) return const NoNext();
+    final server = answer;
+    if (server == null) return nextFromDownloads(download, downloads.list());
+
+    final nextId = server.nextIssueId;
+    if (nextId == null) return const NoNext();
+    // The number is missing if it couldn't be asked for in time.
+    return OfferIssue(nextId, server.series,
+        download.nextIssueId == nextId ? download.nextNumber : null);
   }
 
   /// Checks every download, one at a time, while the server answers.

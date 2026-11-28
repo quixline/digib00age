@@ -15,6 +15,11 @@ class DownloadedIssue {
   // is the server's own, which can differ from [pageCount].
   final int? volume;
   final int? serverPageCount;
+  // The issue that follows this one on the server. [nextChecked] is false until
+  // that is known; true with no id means nothing follows.
+  final int? nextIssueId;
+  final String? nextNumber;
+  final bool nextChecked;
 
   DownloadedIssue({
     required this.issueId,
@@ -27,6 +32,9 @@ class DownloadedIssue {
     this.notOnServer = false,
     this.volume,
     this.serverPageCount,
+    this.nextIssueId,
+    this.nextNumber,
+    this.nextChecked = false,
   });
 
   DownloadedIssue withNotOnServer(bool value) => DownloadedIssue(
@@ -40,6 +48,28 @@ class DownloadedIssue {
         notOnServer: value,
         volume: volume,
         serverPageCount: serverPageCount,
+        nextIssueId: nextIssueId,
+        nextNumber: nextNumber,
+        nextChecked: nextChecked,
+      );
+
+  /// This record with what follows it: [id] null means nothing does, and
+  /// [checked] false means it isn't known.
+  DownloadedIssue withNext(int? id, String? number, {bool checked = true}) =>
+      DownloadedIssue(
+        issueId: issueId,
+        series: series,
+        number: this.number,
+        title: title,
+        localFilePath: localFilePath,
+        pageCount: pageCount,
+        downloadedAt: downloadedAt,
+        notOnServer: notOnServer,
+        volume: volume,
+        serverPageCount: serverPageCount,
+        nextIssueId: id,
+        nextNumber: number,
+        nextChecked: checked,
       );
 
   /// This record brought up to date with the server's issue. Not used when it
@@ -58,6 +88,9 @@ class DownloadedIssue {
         serverPageCount: change == IssueChange.pages
             ? serverPageCount
             : server.pageCount ?? serverPageCount,
+        nextIssueId: nextIssueId,
+        nextNumber: nextNumber,
+        nextChecked: nextChecked,
       );
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +105,9 @@ class DownloadedIssue {
         if (notOnServer) 'notOnServer': true,
         'volume': ?volume,
         'serverPageCount': ?serverPageCount,
+        'nextIssueId': ?nextIssueId,
+        'nextNumber': ?nextNumber,
+        if (nextChecked) 'nextChecked': true,
       };
 
   factory DownloadedIssue.fromJson(Map<String, dynamic> j) => DownloadedIssue(
@@ -85,5 +121,8 @@ class DownloadedIssue {
         notOnServer: j['notOnServer'] as bool? ?? false,
         volume: j['volume'] as int?,
         serverPageCount: j['serverPageCount'] as int?,
+        nextIssueId: j['nextIssueId'] as int?,
+        nextNumber: j['nextNumber'] as String?,
+        nextChecked: j['nextChecked'] as bool? ?? false,
       );
 }

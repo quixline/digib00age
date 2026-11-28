@@ -1,5 +1,6 @@
 import '../models/downloaded_issue.dart';
 import '../models/issue.dart';
+import 'api_service.dart';
 
 /// How the server's issue differs from the one that was downloaded.
 enum IssueChange {
@@ -28,4 +29,20 @@ IssueChange compareWithServer(DownloadedIssue download, Issue server) {
 
   if (names) return pages ? IssueChange.differentComic : IssueChange.labels;
   return pages && stored != null ? IssueChange.pages : IssueChange.none;
+}
+
+/// [download] with what follows it, taken from the server's [server] issue. The
+/// next issue is asked for its number; if that fails, what was already known is
+/// kept only if it is about the same issue.
+Future<DownloadedIssue> withNextFrom(
+    ApiService api, DownloadedIssue download, Issue server) async {
+  final nextId = server.nextIssueId;
+  if (nextId == null) return download.withNext(null, null);
+  try {
+    return download.withNext(nextId, (await api.getIssue(nextId)).number);
+  } catch (_) {
+    return download.nextIssueId == nextId
+        ? download
+        : download.withNext(null, null, checked: false);
+  }
 }
