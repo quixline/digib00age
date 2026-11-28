@@ -59,7 +59,7 @@ class LocalCbzService {
   int _heldBytes = 0;
 
   static Map<String, ZipEntry> _imageEntries(String filePath) => {
-        for (final e in readZipEntries(filePath))
+        for (final e in readZipEntries(FileZipSource(filePath)))
           if (e.isFile &&
               !isJunkEntry(e.name) &&
               _imageExts.contains(p.extension(e.name).toLowerCase()))
@@ -110,7 +110,7 @@ class LocalCbzService {
     }
     var page = _pages.remove(index);
     if (page == null) {
-      page = readZipEntry(filePath, _entries[_names[index]]!);
+      page = readZipEntry(FileZipSource(filePath), _entries[_names[index]]!);
       _heldBytes += page.length;
     }
     _pages[index] = page;
