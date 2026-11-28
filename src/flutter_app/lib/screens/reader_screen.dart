@@ -98,6 +98,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   void _onModeChanged(ReadingMode m) {
     setState(() => _mode = m);
+    // Remembered for the next issue opened. The enum names are the stored values.
+    widget.settings.readingMode = m.name;
     _pageViewKey.currentState?.resetZoom();
   }
 
@@ -347,6 +349,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
 
   void _onModeChanged(ReadingMode m) {
     setState(() => _mode = m);
+    widget.settings.readingMode = m.name; // see ReaderScreen._onModeChanged
     _pageViewKey.currentState?.resetZoom();
   }
 
