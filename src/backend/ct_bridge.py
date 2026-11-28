@@ -313,8 +313,6 @@ def metadata_to_field_dict(md: GenericMetadata) -> dict:
         fields["Language"] = md.language
     if md.web_links:
         fields["Web"] = " ".join(u.url for u in md.web_links)
-    if md.manga:
-        fields["Manga"] = md.manga
     if md.characters:
         fields["Characters"] = ", ".join(sorted(md.characters))
     if md.teams:

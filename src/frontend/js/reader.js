@@ -97,8 +97,8 @@
     const zoneLeft = el('div', 'reader-zone reader-zone--left');
     const zoneMiddle = el('div', 'reader-zone reader-zone--middle');
     const zoneRight = el('div', 'reader-zone reader-zone--right');
-    zoneLeft.addEventListener('click', () => { leftAction(); flashArrow('left'); });
-    zoneRight.addEventListener('click', () => { rightAction(); flashArrow('right'); });
+    zoneLeft.addEventListener('click', () => { goPrev(); flashArrow('left'); });
+    zoneRight.addEventListener('click', () => { goNext(); flashArrow('right'); });
     zoneMiddle.addEventListener('click', toggleToolbar);
     zonesEl.append(zoneLeft, zoneMiddle, zoneRight);
     root.appendChild(zonesEl);
@@ -153,9 +153,7 @@
     root.appendChild(toolbarBottom);
   }
 
-  // ── Manga-aware navigation ──────────────────────────────────────────────
-  // Right-to-left titles reverse which tap zone / arrow key means "forward",
-  // same as Flutter's ComicPageView(reversePages: issue.isManga).
+  // ── Page navigation ─────────────────────────────────────────────────────
 
   function goNext() {
     if (state.currentPage >= state.pageUrls.length - 1) {
@@ -168,12 +166,6 @@
     if (state.currentPage <= 0) return;
     showPage(state.currentPage - 1);
   }
-  // manga is a ComicInfo-style string ("No"/"Yes"/"YesAndRightToLeft"), not a
-  // bool — only the right-to-left value reverses direction, matching
-  // Issue.isManga in flutter_app/lib/models/issue.dart ("Yes" alone doesn't).
-  function isRightToLeft() { return state.issue.manga === 'YesAndRightToLeft'; }
-  function leftAction() { (isRightToLeft() ? goNext : goPrev)(); }
-  function rightAction() { (isRightToLeft() ? goPrev : goNext)(); }
 
   function showPage(n, opts) {
     opts = opts || {};
@@ -321,12 +313,12 @@
       switch (e.key) {
         case 'ArrowLeft':
         case 'ArrowUp':
-          leftAction(); flashArrow('left'); showToolbar();
+          goPrev(); flashArrow('left'); showToolbar();
           break;
         case 'ArrowRight':
         case 'ArrowDown':
         case ' ':
-          rightAction(); flashArrow('right'); showToolbar();
+          goNext(); flashArrow('right'); showToolbar();
           e.preventDefault();
           break;
         case 'Home':

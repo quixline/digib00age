@@ -49,7 +49,6 @@ class IssueOut(BaseModel):
     age_rating: str | None
     language: str | None
     black_and_white: bool
-    manga: str
     favorites: bool
     flagged_for_review: bool
     queued_for_reading: bool

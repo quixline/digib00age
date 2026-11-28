@@ -53,7 +53,6 @@ class Issue(Base):
     age_rating      = Column(Text, nullable=True)
     language        = Column(Text, nullable=True)
     black_and_white = Column(Boolean, default=False, nullable=False)
-    manga           = Column(Text, default="No", nullable=False)  # "No"/"Yes"/"YesAndRightToLeft"
 
     # Personal engagement — user-set, independent of file metadata
     favorites       = Column(Boolean, default=False, nullable=False)

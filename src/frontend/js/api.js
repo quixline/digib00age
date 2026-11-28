@@ -53,7 +53,6 @@ const API_BASE = '/api';
  * @property {string|null} age_rating
  * @property {string|null} language
  * @property {boolean} black_and_white
- * @property {string} manga
  * @property {boolean} favorites
  * @property {boolean} flagged_for_review
  * @property {boolean} queued_for_reading

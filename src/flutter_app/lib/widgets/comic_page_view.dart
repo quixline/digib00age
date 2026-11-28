@@ -15,7 +15,6 @@ enum ReadingMode { scroll, page }
 class ComicPageView extends StatefulWidget {
   final List<String> pageUrls;
   final ReadingMode mode;
-  final bool reversePages;
   final int initialPage;
   final ValueChanged<int> onPageChanged;
   // Fired when the reader tries to go past the last page — a forward swipe
@@ -34,7 +33,6 @@ class ComicPageView extends StatefulWidget {
     super.key,
     required this.pageUrls,
     required this.mode,
-    required this.reversePages,
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
@@ -144,16 +142,8 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
     if (list == null) return null;
     final middle = zoomController.toScene(list.size.center(Offset.zero)).dy;
     final index = _listKey.currentState!.indexAt(middle);
-    return index == null ? _sharpUrl : _scrollUrls[index];
+    return index == null ? _sharpUrl : widget.pageUrls[index];
   }
-
-  List<String> get _scrollUrls =>
-      widget.reversePages ? widget.pageUrls.reversed.toList() : widget.pageUrls;
-
-  // A page's place in the scroll list, and back again: manga is listed in
-  // reverse, unlike PageView which only flips the swipe direction.
-  int _mirrored(int page) =>
-      widget.reversePages ? widget.pageUrls.length - 1 - page : page;
 
   // Page mode starts at the current page, not the one the issue opened on.
   PageController _newPageController() =>
@@ -216,7 +206,7 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
     if (widget.mode == ReadingMode.page) {
       _pageController.jumpToPage(page);
     } else {
-      _listKey.currentState?.jumpTo(_mirrored(page));
+      _listKey.currentState?.jumpTo(page);
     }
   }
 
@@ -254,7 +244,7 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
   }
 
   Widget _buildScrollMode() {
-    final urls = _scrollUrls;
+    final urls = widget.pageUrls;
     return InteractiveViewer(
       transformationController: zoomController,
       maxScale: ReaderZoom.maxZoom,
@@ -266,8 +256,8 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
         controller: _scrollController,
         physics: pinching ? const NeverScrollableScrollPhysics() : null,
         itemCount: urls.length,
-        initialIndex: _mirrored(widget.initialPage),
-        onIndexChanged: (i) => widget.onPageChanged(_mirrored(i)),
+        initialIndex: widget.initialPage,
+        onIndexChanged: (i) => widget.onPageChanged(i),
         itemBuilder: (context, i) => ComicPageImage(
           key: ValueKey(urls[i]),
           image: _pageImage(urls[i]),
@@ -285,7 +275,6 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
       controller: _pageController,
       // Zoomed, a drag moves around the page rather than turning it.
       physics: zoomed || pinching ? const NeverScrollableScrollPhysics() : null,
-      reverse: widget.reversePages,
       itemCount: widget.pageUrls.length,
       onPageChanged: (p) {
         _page = p;
@@ -350,7 +339,6 @@ class LocalComicPageView extends StatefulWidget {
   final LocalCbzService localCbz;
   final int pageCount;
   final ReadingMode mode;
-  final bool reversePages;
   final int initialPage;
   final ValueChanged<int> onPageChanged;
   // See ComicPageView.onOverscrollNext — same meaning, same detection.
@@ -365,7 +353,6 @@ class LocalComicPageView extends StatefulWidget {
     required this.localCbz,
     required this.pageCount,
     required this.mode,
-    required this.reversePages,
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
@@ -390,9 +377,7 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
     _scrollController = ScrollController(keepScrollOffset: false);
   }
 
-  // See ComicPageViewState._mirrored() and _newPageController().
-  int _mirrored(int page) => widget.reversePages ? widget.pageCount - 1 - page : page;
-
+  // See ComicPageViewState._newPageController().
   PageController _newPageController() =>
       PageController(initialPage: widget.initialPage);
 
@@ -457,7 +442,7 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
     if (widget.mode == ReadingMode.page) {
       _pageController.jumpToPage(page);
     } else {
-      _listKey.currentState?.jumpTo(_mirrored(page));
+      _listKey.currentState?.jumpTo(page);
     }
   }
 
@@ -522,12 +507,12 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
           controller: _scrollController,
           physics: pinching ? const NeverScrollableScrollPhysics() : null,
           itemCount: widget.pageCount,
-          initialIndex: _mirrored(widget.initialPage),
-          onIndexChanged: (i) => widget.onPageChanged(_mirrored(i)),
+          initialIndex: widget.initialPage,
+          onIndexChanged: (i) => widget.onPageChanged(i),
           // A page takes up room before it is decoded; at no height the list
           // would build, and decode, far more pages than are on screen.
           itemBuilder: (context, i) => ComicPageImage(
-            image: ResizeImage(MemoryImage(_pageAt(_mirrored(i))), width: cacheWidth),
+            image: ResizeImage(MemoryImage(_pageAt(i)), width: cacheWidth),
             fit: BoxFit.fitWidth,
             width: double.infinity,
             placeholder: const _ScrollPlaceholder(),
@@ -540,7 +525,6 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
     return PageView.builder(
       controller: _pageController,
       physics: zoomed || pinching ? const NeverScrollableScrollPhysics() : null,
-      reverse: widget.reversePages,
       itemCount: widget.pageCount,
       onPageChanged: (p) {
         resetZoom();

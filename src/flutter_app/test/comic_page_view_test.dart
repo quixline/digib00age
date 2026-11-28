@@ -67,7 +67,6 @@ void main() {
     Size screen = portrait,
     ReadingMode mode = ReadingMode.page,
     int initialPage = 0,
-    bool reverse = false,
   }) async {
     tester.view.display.size = screen;
     tester.view.physicalSize = screen;
@@ -81,7 +80,6 @@ void main() {
           key: key,
           pageUrls: urls,
           mode: mode,
-          reversePages: reverse,
           initialPage: initialPage,
           onPageChanged: (_) {},
           pageSource: FakePage.new,
@@ -188,13 +186,6 @@ void main() {
 
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(requested(), ['p0', 'p1', 'p2']);
-    });
-
-    testWidgets('manga order loads the next page number too', (tester) async {
-      await open(tester, reverse: true, initialPage: 1);
-      await finishLoads(tester);
-
-      expect(requested(), ['p1', 'p2']);
     });
 
     testWidgets('nothing is requested past the last page', (tester) async {
