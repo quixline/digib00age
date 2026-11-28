@@ -1,5 +1,17 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// A device file opened lately.
+class RecentFile {
+  const RecentFile(this.location, {this.name});
+
+  /// A content link, or a path.
+  final String location;
+  /// Missing for an entry saved as a path, before files were read in place.
+  final String? name;
+}
 
 class SettingsService {
   static const _keyServerUrl = 'server_url';
@@ -116,14 +128,52 @@ class SettingsService {
   void removeLocalProgress(String filePath) =>
       _prefs.remove(_progressKey(filePath));
 
-  // Recently opened local files (file paths)
-  List<String> get recentLocalFiles =>
-      _prefs.getStringList('recent_local_files') ?? [];
+  // Recently opened device files, newest first. An entry with a name is saved
+  // as JSON; one without is the path itself, as all once were.
+  static const _keyRecentFiles = 'recent_local_files';
+  static const _recentLimit = 10;
 
-  void addRecentLocalFile(String path) {
-    final list = recentLocalFiles.toList();
-    list.remove(path);
-    list.insert(0, path);
-    _prefs.setStringList('recent_local_files', list.take(10).toList());
+  List<RecentFile> get recentFiles => [
+        for (final entry in _prefs.getStringList(_keyRecentFiles) ?? <String>[])
+          _recentFrom(entry),
+      ];
+
+  static RecentFile _recentFrom(String entry) {
+    if (!entry.startsWith('{')) return RecentFile(entry);
+    final json = jsonDecode(entry) as Map<String, dynamic>;
+    return RecentFile(json['location'] as String, name: json['name'] as String?);
   }
+
+  void _saveRecentFiles(List<RecentFile> files) => _prefs.setStringList(
+        _keyRecentFiles,
+        [
+          for (final f in files)
+            f.name == null
+                ? f.location
+                : jsonEncode({'location': f.location, 'name': f.name}),
+        ],
+      );
+
+  /// Lists a file first, in place of [replaces] if that is listed. Returns the
+  /// entries no longer listed, so that access to them can be given up.
+  List<RecentFile> addRecentFile(String location,
+      {String? name, String? replaces}) {
+    final files = recentFiles;
+    final dropped = [
+      for (final f in files)
+        if (f.location == replaces && f.location != location) f,
+    ];
+    files.removeWhere(
+        (f) => f.location == location || f.location == replaces);
+    files.insert(0, RecentFile(location, name: name));
+    if (files.length > _recentLimit) {
+      dropped.addAll(files.sublist(_recentLimit));
+      files.removeRange(_recentLimit, files.length);
+    }
+    _saveRecentFiles(files);
+    return dropped;
+  }
+
+  void removeRecentFile(String location) => _saveRecentFiles(
+      recentFiles..removeWhere((f) => f.location == location));
 }

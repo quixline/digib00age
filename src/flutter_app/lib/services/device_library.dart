@@ -145,7 +145,8 @@ class SqliteDeviceLibrary implements DeviceLibrary {
 
 /// The record for a comic being opened, saved with its current name and
 /// location. A comic not seen before takes the place saved the old way, by
-/// location, if that was for the same number of pages.
+/// location or by [oldLocation] (where its cache copy was), if that was for the
+/// same number of pages.
 Future<DeviceComic> openDeviceComic(
   DeviceLibrary library,
   SettingsService settings, {
@@ -153,16 +154,20 @@ Future<DeviceComic> openDeviceComic(
   required String name,
   required String location,
   required int pageCount,
+  String? oldLocation,
 }) async {
   final known = await library.find(fingerprint);
   var comic = known?.copyWith(name: name, location: location);
-  var carried = false;
+  String? carried;
   if (comic == null) {
-    final old = settings.getLocalProgress(location);
-    carried = old != null && old.totalPages == pageCount;
-    final int page = carried
-        ? old.currentPage.clamp(0, math.max<int>(pageCount - 1, 0))
-        : 0;
+    var page = 0;
+    for (final key in [location, ?oldLocation]) {
+      final old = settings.getLocalProgress(key);
+      if (old == null || old.totalPages != pageCount) continue;
+      page = old.currentPage.clamp(0, math.max<int>(pageCount - 1, 0));
+      carried = key;
+      break;
+    }
     comic = DeviceComic(
       fingerprint: fingerprint,
       name: name,
@@ -180,6 +185,6 @@ Future<DeviceComic> openDeviceComic(
   if (pageCount == 1) comic = comic.copyWith(status: 'read');
   await library.save(comic);
   // Only once the place is safely saved.
-  if (carried) settings.removeLocalProgress(location);
+  if (carried != null) settings.removeLocalProgress(carried);
   return comic;
 }

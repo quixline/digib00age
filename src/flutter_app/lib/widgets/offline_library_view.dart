@@ -1,7 +1,6 @@
 // Shown by ShellScreen in place of the rail UI when the server is
 // unreachable — rail navigation depends on live nav-config/library data that
 // isn't available offline. Extracted from the old LibraryScreen unchanged.
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../services/settings_service.dart';
 import '../services/local_cbz_service.dart';
@@ -10,6 +9,7 @@ import '../services/sync_service.dart';
 import '../screens/reader_screen.dart' show LocalReaderArgs;
 import '../theme/tokens.dart';
 import 'empty_library_notice.dart';
+import 'pick_device_comic.dart';
 
 class OfflineLibraryView extends StatelessWidget {
   final SettingsService settings;
@@ -33,12 +33,12 @@ class OfflineLibraryView extends StatelessWidget {
   // (which only ever gets entries via that picker) are hidden there rather
   // than left as dead/crashing affordances; the "Downloaded" section below
   // is unaffected since it reads paths from DownloadService, not the picker.
-  bool get _localFilePickingSupported => Platform.isAndroid;
+  bool get _localFilePickingSupported => localCbz.canPickFiles;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final recentFiles = settings.recentLocalFiles;
+    final recentFiles = settings.recentFiles;
     final downloaded = downloads.list();
     final isEmpty = downloaded.isEmpty && (!_localFilePickingSupported || recentFiles.isEmpty);
     return Column(
@@ -130,13 +130,19 @@ class OfflineLibraryView extends StatelessWidget {
                       child: Text('Recent files', style: TextStyle(color: colors.textSecondary)),
                     ),
                   ),
-                  ...recentFiles.map((path) => ListTile(
+                  ...recentFiles.map((file) => ListTile(
                         leading: const Icon(Icons.book),
-                        title: Text(localCbz.titleFromPath(path), style: const TextStyle(fontSize: 14)),
-                        subtitle: Text(path, style: TextStyle(fontSize: 11, color: colors.textMuted)),
+                        title: Text(
+                            localCbz.titleFromPath(file.name ?? file.location),
+                            style: const TextStyle(fontSize: 14)),
+                        // A link means nothing to read.
+                        subtitle: Text(
+                            file.name == null ? file.location : 'On this device',
+                            style: TextStyle(fontSize: 11, color: colors.textMuted)),
                         onTap: () => Navigator.of(context).pushNamed(
                           '/reader/local',
-                          arguments: LocalReaderArgs(path),
+                          arguments:
+                              LocalReaderArgs(file.location, name: file.name),
                         ),
                       )),
                 ],
@@ -149,10 +155,9 @@ class OfflineLibraryView extends StatelessWidget {
   }
 
   Future<void> _openLocalFile(BuildContext context) async {
-    final path = await localCbz.pickFile();
-    if (path == null || !context.mounted) return;
-    settings.addRecentLocalFile(path);
-    Navigator.of(context).pushNamed('/reader/local', arguments: LocalReaderArgs(path));
+    final args = await pickDeviceComic(settings, localCbz);
+    if (args == null || !context.mounted) return;
+    Navigator.of(context).pushNamed('/reader/local', arguments: args);
   }
 
   String _formatAgo(DateTime when) {

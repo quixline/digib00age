@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'fd_source.dart';
 import 'zip_reader.dart';
 
 const _imageExts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
@@ -16,7 +17,50 @@ bool isJunkEntry(String name) =>
 
 const _localFilePickerChannel = MethodChannel('digib00age/local_file_picker');
 
+/// Whether a comic's location is a link Android hands over, which has to be
+/// opened before it is read, rather than a path.
+bool isContentLink(String location) => location.startsWith('content://');
+
+/// A comic chosen from the device's own storage.
+class DeviceFile {
+  const DeviceFile({
+    required this.location,
+    required this.name,
+    required this.lasting,
+    this.oldPath,
+  });
+
+  /// A content link, or the path of a copy.
+  final String location;
+  /// The file's own name, which a link doesn't show.
+  final String name;
+  /// Whether it can be opened again later, and so listed in Recent.
+  final bool lasting;
+  /// Where this file's cache copy was kept, when every file was copied.
+  final String? oldPath;
+}
+
+// A descriptor and how many readers are using it.
+class _Held {
+  _Held(this.pending);
+  final Future<FdSource> pending;
+  FdSource? source;
+  var count = 0;
+}
+
 class LocalCbzService {
+  /// The app uses the defaults; tests pass their own descriptors.
+  LocalCbzService(
+      {this._descriptors = const LibcDescriptors(), bool? onAndroid})
+      : _android = onAndroid ?? Platform.isAndroid;
+
+  final Descriptors _descriptors;
+  final bool _android;
+  final _held = <String, _Held>{};
+
+  /// Whether this platform has a picker for device files.
+  bool get canPickFiles => _android;
+
   // Pick a CBZ from device storage. Returns null if cancelled or unsupported
   // on this platform.
   //
@@ -25,25 +69,115 @@ class LocalCbzService {
   // for why: file_selector loads the whole picked file into memory before
   // returning it, which crashes on comic archives over ~250MB, and its
   // MIME-type filtering silently hides valid .cbz files whose OS-assigned
-  // MIME type doesn't match. The native side streams to a cache file and
-  // accepts any file type, leaving validation to this class's own archive
-  // read below. That channel has no Windows-side implementation — desktop
-  // is expected to be on the same LAN as the server (server mode), so local
-  // file picking is out of scope there rather than ported; callers
-  // (OfflineLibraryView) hide the affordance on Windows instead of calling
-  // this.
-  Future<String?> pickFile() async {
-    if (!Platform.isAndroid) return null;
-    return _localFilePickerChannel.invokeMethod<String>('pickCbz');
+  // MIME type doesn't match. The native side accepts any file type, leaving
+  // validation to this class's own archive read below, and hands back a link
+  // that is read in place (v2.7 Item 5). That channel has no Windows-side
+  // implementation — desktop is expected to be on the same LAN as the server
+  // (server mode), so local file picking is out of scope there rather than
+  // ported; callers (OfflineLibraryView) hide the affordance on Windows
+  // instead of calling this.
+  Future<DeviceFile?> pickFile() async {
+    if (!_android) return null;
+    final picked = await _localFilePickerChannel
+        .invokeMapMethod<String, Object?>('pickCbz');
+    return picked == null ? null : _deviceFile(picked);
+  }
+
+  // A file that can't be read where it is gets copied to the cache, as every
+  // file once was.
+  Future<DeviceFile> _deviceFile(Map<String, Object?> picked) async {
+    final link = picked['uri'] as String;
+    final lasting = picked['lasting'] as bool;
+    DeviceFile at(String location, {required bool lasting}) => DeviceFile(
+          location: location,
+          name: picked['name'] as String,
+          lasting: lasting,
+          oldPath: picked['oldPath'] as String?,
+        );
+
+    if (await _readableInPlace(link)) return at(link, lasting: lasting);
+    String? copy;
+    try {
+      copy = await _localFilePickerChannel.invokeMethod<String>(
+          'copyToCache', link);
+    } on PlatformException {
+      // Nothing can be done with it: the reader says it can't be opened.
+    }
+    if (lasting) await release(link);
+    return copy == null ? at(link, lasting: false) : at(copy, lasting: true);
+  }
+
+  Future<bool> _readableInPlace(String link) async {
+    try {
+      (await _openLink(link)).close();
+      return true;
+    } on PlatformException {
+      return false;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<FdSource> _openLink(String link) async {
+    final fd = await _localFilePickerChannel.invokeMethod<int>(
+        'openForReading', link);
+    final source = FdSource(fd!, _descriptors);
+    if (source.isSeekable) return source;
+    source.close();
+    throw FileSystemException("The file can't be read where it is", link);
+  }
+
+  /// Gets a comic ready to be read. A path needs nothing. Each opening that
+  /// succeeds is matched by a call to [close].
+  Future<void> open(String location) async {
+    if (!isContentLink(location)) return;
+    final held = _held[location] ??= _Held(_openLink(location));
+    held.count++;
+    try {
+      held.source = await held.pending;
+    } catch (_) {
+      if (identical(_held[location], held)) _held.remove(location);
+      rethrow;
+    }
+  }
+
+  /// Lets go of a comic. It stays open while another reader has it.
+  void close(String location) {
+    final held = _held[location];
+    if (held == null || --held.count > 0) return;
+    _held.remove(location);
+    if (_cachedPath == location) clear();
+    // It may still be on its way.
+    held.pending.then((source) => source.close(), onError: (Object _) {});
+  }
+
+  /// Gives up lasting access to a link that is no longer needed. Never throws.
+  Future<void> release(String location) async {
+    if (!isContentLink(location)) return;
+    try {
+      await _localFilePickerChannel.invokeMethod<void>(
+          'releaseAccess', location);
+    } catch (_) {
+      // Kept access does no harm.
+    }
   }
 
   // Resolves a content://|file:// URI (from a .cbz opened externally via
-  // "Open With" — see BUG-017) to a local cache path, using the same native
-  // copy-to-cache logic pickFile()'s picker result goes through. Android-only,
-  // same reasoning as pickFile() above.
+  // "Open With" — see BUG-017) to a local cache path, by copying it.
+  // Android-only, same reasoning as pickFile() above.
   Future<String?> resolveSharedUri(String uriString) async {
-    if (!Platform.isAndroid) return null;
-    return _localFilePickerChannel.invokeMethod<String>('resolveSharedUri', uriString);
+    if (!_android) return null;
+    return _localFilePickerChannel.invokeMethod<String>(
+        'resolveSharedUri', uriString);
+  }
+
+  ZipSource _source(String location) {
+    if (!isContentLink(location)) return FileZipSource(location);
+    final source = _held[location]?.source;
+    if (source == null) {
+      throw FileSystemException("The file isn't open", location);
+    }
+    return source;
   }
 
   // The archive is read from storage as it's needed, never loaded whole: a large
@@ -58,15 +192,15 @@ class LocalCbzService {
   final _pages = <int, Uint8List>{};
   int _heldBytes = 0;
 
-  static Map<String, ZipEntry> _imageEntries(String filePath) => {
-        for (final e in readZipEntries(FileZipSource(filePath)))
+  Map<String, ZipEntry> _imageEntries(String filePath) => {
+        for (final e in readZipEntries(_source(filePath)))
           if (e.isFile &&
               !isJunkEntry(e.name) &&
               _imageExts.contains(p.extension(e.name).toLowerCase()))
             e.name: e,
       };
 
-  void _open(String filePath) {
+  void _loadList(String filePath) {
     if (_cachedPath == filePath) return;
     clear();
     _entries = _imageEntries(filePath);
@@ -76,7 +210,7 @@ class LocalCbzService {
 
   // Returns sorted list of image file names inside the CBZ
   List<String> listPages(String filePath) {
-    _open(filePath);
+    _loadList(filePath);
     return _names;
   }
 
@@ -104,13 +238,13 @@ class LocalCbzService {
   // comes back as the same object, which lets the viewer reuse the picture it
   // has already decoded.
   Uint8List readPage(String filePath, int index) {
-    _open(filePath);
+    _loadList(filePath);
     if (index < 0 || index >= _names.length) {
       throw RangeError.index(index, _names, 'page');
     }
     var page = _pages.remove(index);
     if (page == null) {
-      page = readZipEntry(FileZipSource(filePath), _entries[_names[index]]!);
+      page = readZipEntry(_source(filePath), _entries[_names[index]]!);
       _heldBytes += page.length;
     }
     _pages[index] = page;

@@ -7,7 +7,7 @@ import '../services/settings_service.dart';
 import '../services/local_cbz_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/connect_or_browse_actions.dart';
-import 'reader_screen.dart' show LocalReaderArgs;
+import '../widgets/pick_device_comic.dart';
 
 class WelcomeScreen extends StatefulWidget {
   final SettingsService settings;
@@ -45,12 +45,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Future<void> _goLocal() async {
-    final path = await widget.localCbz.pickFile();
-    if (path == null || !mounted) return;
-    widget.settings.addRecentLocalFile(path);
+    final args = await pickDeviceComic(widget.settings, widget.localCbz);
+    if (args == null || !mounted) return;
     _finish();
     if (!mounted) return;
-    Navigator.of(context).pushNamed('/reader/local', arguments: LocalReaderArgs(path));
+    Navigator.of(context).pushNamed('/reader/local', arguments: args);
   }
 
   @override

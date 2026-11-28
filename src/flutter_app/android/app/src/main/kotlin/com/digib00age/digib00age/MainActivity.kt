@@ -13,9 +13,11 @@ import java.io.FileOutputStream
 // Handles local CBZ picking natively instead of via file_selector, which loads
 // the entire picked document into a single Java byte array before returning
 // it to Dart — comic archives commonly run 300+ MB and blow past Android's
-// default 256 MB per-app heap ceiling (BUG-020). This streams the picked
-// document straight to a cache file in fixed-size chunks, so memory use stays
-// flat regardless of file size. Uses a broad "*/*" filter rather than a
+// default 256 MB per-app heap ceiling (BUG-020). The picked document is not
+// copied: the app is given its link, and reads it where it is through a file
+// descriptor (v2.7 Item 5). One that can't be read that way is copied to a
+// cache file in fixed-size chunks, so memory use stays flat regardless of file
+// size. Uses a broad "*/*" filter rather than a
 // cbz-specific MIME type — Android's MIME mapping for .cbz has drifted across
 // files depending on when each was indexed (some application/x-cbz, some
 // application/vnd.comicbook+zip), and filtering on either one silently hides
@@ -39,35 +41,55 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
-            if (call.method == "pickCbz") {
-                pendingResult = result
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = "*/*"
-                    addCategory(Intent.CATEGORY_OPENABLE)
+            // Every call but pickCbz is about one link.
+            fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
+            when (call.method) {
+                "pickCbz" -> {
+                    pendingResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        type = "*/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                    startActivityForResult(intent, pickCbzRequestCode)
                 }
-                startActivityForResult(intent, pickCbzRequestCode)
-            } else if (call.method == "resolveSharedUri") {
+                // The descriptor is detached: the app reads it and closes it.
+                "openForReading" -> inBackground(result, "OPEN_FAILED") {
+                    requireNotNull(contentResolver.openFileDescriptor(uri(), "r")) {
+                        "Unable to open the file"
+                    }.detachFd()
+                }
+                "copyToCache" -> inBackground(result, "COPY_FAILED") { copyToCache(uri()) }
+                "releaseAccess" -> inBackground(result, "RELEASE_FAILED") {
+                    try {
+                        contentResolver.releasePersistableUriPermission(
+                            uri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (e: SecurityException) {
+                        // It was never held.
+                    }
+                    null
+                }
                 // BUG-017: a .cbz opened from outside the app (file manager
                 // "Open With") arrives as a content:// URI via the intent
-                // filter in AndroidManifest.xml; this resolves it to a local
-                // cache path the same way pickCbz does, reusing copyToCache.
-                val uriString = call.arguments as? String
-                if (uriString == null) {
-                    result.error("RESOLVE_SHARED_URI_FAILED", "No URI provided", null)
-                } else {
-                    Thread {
-                        try {
-                            val path = copyToCache(Uri.parse(uriString))
-                            runOnUiThread { result.success(path) }
-                        } catch (e: Exception) {
-                            runOnUiThread { result.error("RESOLVE_SHARED_URI_FAILED", e.message, null) }
-                        }
-                    }.start()
+                // filter in AndroidManifest.xml; this copies it to a local
+                // cache path.
+                "resolveSharedUri" -> inBackground(result, "RESOLVE_SHARED_URI_FAILED") {
+                    copyToCache(uri())
                 }
-            } else {
-                result.notImplemented()
+                else -> result.notImplemented()
             }
         }
+    }
+
+    // Reading a file's details can be slow, so none of it holds up the screen.
+    private fun inBackground(result: MethodChannel.Result, errorCode: String, work: () -> Any?) {
+        Thread {
+            try {
+                val value = work()
+                runOnUiThread { result.success(value) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error(errorCode, e.message, null) }
+            }
+        }.start()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -82,14 +104,27 @@ class MainActivity : FlutterActivity() {
             result?.success(null)
             return
         }
-        Thread {
-            try {
-                val path = copyToCache(uri)
-                runOnUiThread { result?.success(path) }
-            } catch (e: Exception) {
-                runOnUiThread { result?.error("PICK_CBZ_FAILED", e.message, null) }
-            }
-        }.start()
+        if (result == null) return
+        inBackground(result, "PICK_CBZ_FAILED") { describe(uri) }
+    }
+
+    // What the app needs to read a picked file where it is. Access is made
+    // lasting where Android allows, so that it can be opened again later.
+    private fun describe(uri: Uri): Map<String, Any?> {
+        val lasting = try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        } catch (e: SecurityException) {
+            false
+        }
+        val displayName = queryDisplayName(uri)
+        return mapOf(
+            "uri" to uri.toString(),
+            "name" to (displayName ?: "Comic"),
+            "lasting" to lasting,
+            // Where copyToCache put this file before it was read in place.
+            "oldPath" to displayName?.let { File(cacheDir, it).absolutePath },
+        )
     }
 
     private fun copyToCache(uri: Uri): String {

@@ -81,7 +81,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     try {
       final path = await _localCbz.resolveSharedUri(uri.toString());
       if (path == null) return;
-      widget.settings.addRecentLocalFile(path);
+      widget.settings.addRecentFile(path);
       _navigatorKey.currentState?.pushNamed('/reader/local', arguments: LocalReaderArgs(path));
     } catch (_) {
       // Resolution failed (revoked permission, unreadable stream, etc.) —
@@ -157,6 +157,8 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             settings: widget.settings,
             localCbz: _localCbz,
             issueId: args.issueId,
+            name: args.name,
+            oldPath: args.oldPath,
             syncStore: args.issueId != null ? _syncStore : null,
             downloads: args.issueId != null ? _downloads : null,
             syncService: args.issueId != null ? _syncService : null,

@@ -1,12 +1,15 @@
 // Shared test helpers. Only the network calls and the platform channels are
 // faked — storage, archive decoding and the services themselves are real.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:archive/archive.dart';
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/device_library.dart';
+import 'package:digib00age/services/fd_source.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,6 +128,97 @@ String manifestEntry(int id, {String series = 'The Foundry', String? number = '1
       'pageCount': 3,
       'downloadedAt': DateTime.utc(2026).toIso8601String(),
     });
+
+/// Descriptors over files held in memory.
+class FakeDescriptors implements Descriptors {
+  final _files = <int, List<int>>{};
+  var _next = 100;
+
+  /// The most one read gives back.
+  int? atMost;
+
+  /// Reads find nothing from here on, as if the file had been cut short.
+  int? endsAt;
+  var seekable = true;
+  var fails = false;
+  var reads = 0;
+  final closed = <int>[];
+
+  /// Those handed out and not yet closed.
+  Set<int> get open => _files.keys.toSet().difference(closed.toSet());
+
+  int add(List<int> bytes) {
+    final fd = _next++;
+    _files[fd] = bytes;
+    return fd;
+  }
+
+  @override
+  int length(int fd) => seekable ? _files[fd]!.length : -1;
+
+  @override
+  Uint8List read(int fd, int start, int count) {
+    expect(closed, isNot(contains(fd)), reason: 'read after close');
+    reads++;
+    if (fails) throw const FileSystemException('read failed');
+    final bytes = _files[fd]!;
+    int end = math.min(start + math.min(count, atMost ?? count), bytes.length);
+    if (endsAt != null) end = math.min(end, endsAt!);
+    return Uint8List.fromList(bytes.sublist(start, math.max(start, end)));
+  }
+
+  @override
+  void close(int fd) => closed.add(fd);
+}
+
+/// The Android side of the file channel: links, their bytes, and what the app
+/// asked for.
+class FakeDeviceChannel {
+  FakeDeviceChannel(this.io) {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_channel, _handle);
+    addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+  }
+
+  static const _channel = MethodChannel('digib00age/local_file_picker');
+
+  final FakeDescriptors io;
+
+  /// What each link holds. Opening one that isn't here fails.
+  final files = <String, List<int>>{};
+  final calls = <(String, Object?)>[];
+
+  /// What the picker answers.
+  Map<String, Object?>? picks;
+  String? copiesTo = '/cache/comic.cbz';
+
+  /// Holds up opening until completed.
+  Completer<void>? hold;
+
+  List<Object?> argumentsOf(String method) =>
+      [for (final (name, argument) in calls) if (name == method) argument];
+
+  Future<Object?> _handle(MethodCall call) async {
+    calls.add((call.method, call.arguments));
+    switch (call.method) {
+      case 'pickCbz':
+        return picks;
+      case 'openForReading':
+        await hold?.future;
+        final bytes = files[call.arguments];
+        if (bytes == null) throw PlatformException(code: 'OPEN_FAILED');
+        return io.add(bytes);
+      case 'copyToCache':
+        if (copiesTo == null) throw PlatformException(code: 'COPY_FAILED');
+        return copiesTo;
+      case 'releaseAccess':
+        return null;
+      default:
+        throw MissingPluginException(call.method);
+    }
+  }
+}
 
 /// A real (tiny) CBZ with [pages] image entries.
 List<int> cbzBytes({int pages = 3}) {
