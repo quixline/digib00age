@@ -38,7 +38,8 @@ void main() {
           settings: settings,
           localCbz: localCbz,
           downloads: DownloadService(api, settings, localCbz),
-          syncService: SyncService(api, store, settings),
+          syncService: SyncService(
+              api, store, settings, DownloadService(api, settings, localCbz)),
           onRetry: () {},
         ),
       ),

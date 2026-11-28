@@ -54,36 +54,84 @@ class SyncStore {
     _prefs.setStringList(_key, map.values.map((p) => jsonEncode(p.toJson())).toList());
   }
 
-  // Called on every page turn / status change for a DOWNLOADED issue only
-  // (LocalReaderScreen only calls this when issueId != null). Always
-  // captures the current moment in UTC — see backend/routers/sync.py's
-  // _parse_client_ts docstring for why local time here would silently
-  // corrupt the last-write-wins comparison.
-  void recordProgress(int issueId, {required int currentPage, required String status}) {
+  PendingProgress? find(int issueId) => _load()[issueId];
+
+  // Called on every page turn / status change for a DOWNLOADED issue, and for
+  // a streamed one whose post failed. Times are in UTC — see
+  // backend/routers/sync.py's _parse_client_ts docstring for why local time
+  // here would silently corrupt the last-write-wins comparison.
+  //
+  // [readAt] is only given for a reading queued after the fact: it is dropped
+  // if something newer is already held, and otherwise counts as unsent.
+  void recordProgress(
+    int issueId, {
+    required int currentPage,
+    required String status,
+    DateTime? readAt,
+  }) {
+    final map = _load();
+    final held = map[issueId];
+    if (readAt != null && held != null && held.updatedAt.isAfter(readAt)) return;
+    map[issueId] = PendingProgress(
+      issueId: issueId,
+      currentPage: currentPage,
+      status: status,
+      updatedAt: readAt ?? DateTime.now().toUtc(),
+      syncedAt: readAt != null ? null : held?.syncedAt,
+    );
+    _saveAll(map);
+  }
+
+  /// Keeps progress that came from the server: nothing about it needs sending.
+  void saveFromServer(int issueId, {required int currentPage, required String status}) {
+    final now = DateTime.now().toUtc();
     final map = _load();
     map[issueId] = PendingProgress(
       issueId: issueId,
       currentPage: currentPage,
       status: status,
-      updatedAt: DateTime.now().toUtc(),
-      syncedAt: map[issueId]?.syncedAt,
+      updatedAt: now,
+      syncedAt: now,
     );
     _saveAll(map);
   }
 
   List<PendingProgress> dirtyItems() => _load().values.where((p) => p.isDirty).toList();
 
-  void markSynced(int issueId, {required DateTime syncedAt, int? serverPage, String? serverStatus}) {
+  /// Applies the server's reply to the record as it was [sent]. Returns false,
+  /// changing nothing, if more has been read since: that is still to be sent
+  /// (BUG-060).
+  bool markSent(
+    PendingProgress sent, {
+    required DateTime syncedAt,
+    int? serverPage,
+    String? serverStatus,
+  }) {
     final map = _load();
-    final existing = map[issueId];
-    if (existing == null) return;
-    map[issueId] = PendingProgress(
-      issueId: issueId,
-      currentPage: serverPage ?? existing.currentPage,
-      status: serverStatus ?? existing.status,
-      updatedAt: existing.updatedAt,
+    final held = map[sent.issueId];
+    if (held == null ||
+        !held.updatedAt.isAtSameMomentAs(sent.updatedAt) ||
+        held.currentPage != sent.currentPage ||
+        held.status != sent.status) {
+      return false;
+    }
+    map[sent.issueId] = PendingProgress(
+      issueId: sent.issueId,
+      currentPage: serverPage ?? held.currentPage,
+      status: serverStatus ?? held.status,
+      updatedAt: held.updatedAt,
       syncedAt: syncedAt,
     );
     _saveAll(map);
+    return true;
+  }
+
+  void remove(int issueId) {
+    final map = _load();
+    if (map.remove(issueId) != null) _saveAll(map);
+  }
+
+  void removeIfSent(int issueId) {
+    if (find(issueId)?.isDirty == false) remove(issueId);
   }
 }

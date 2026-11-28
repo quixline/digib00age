@@ -40,12 +40,14 @@ void main() {
     expect(items[7]!.status, 'read');
   });
 
-  test('marking synced clears dirty, and new progress dirties it again', () async {
+  test('a sent record is clean, and new progress dirties it again', () async {
     final settings = await loadSettings();
     final store = SyncStore(settings.prefs)
       ..recordProgress(7, currentPage: 4, status: 'reading');
 
-    store.markSynced(7, syncedAt: DateTime.now().toUtc().add(const Duration(seconds: 1)));
+    final applied = store.markSent(store.find(7)!,
+        syncedAt: DateTime.now().toUtc().add(const Duration(seconds: 1)));
+    expect(applied, isTrue);
     expect(store.dirtyItems(), isEmpty);
 
     await Future<void>.delayed(const Duration(milliseconds: 1100));
@@ -54,10 +56,85 @@ void main() {
     expect(store.dirtyItems().single.syncedAt, isNotNull);
   });
 
-  test('marking an unknown issue synced creates nothing', () async {
+  test('a reply for a record that has gone creates nothing', () async {
     final settings = await loadSettings();
-    SyncStore(settings.prefs).markSynced(99, syncedAt: DateTime.now().toUtc());
+    final store = SyncStore(settings.prefs)
+      ..recordProgress(7, currentPage: 4, status: 'reading');
+    final sent = store.find(7)!;
+    store.remove(7);
 
-    expect(settings.prefs.getStringList('pending_progress'), isNull);
+    expect(store.markSent(sent, syncedAt: DateTime.now().toUtc()), isFalse);
+    expect(store.find(7), isNull);
+  });
+
+  test('a reply is ignored when the record has changed', () async {
+    final settings = await loadSettings();
+    final store = SyncStore(settings.prefs)
+      ..recordProgress(7, currentPage: 3, status: 'reading');
+    final sent = store.find(7)!;
+    store.recordProgress(7, currentPage: 5, status: 'reading');
+
+    final applied =
+        store.markSent(sent, syncedAt: DateTime.now().toUtc(), serverPage: 3);
+
+    expect(applied, isFalse);
+    expect(store.find(7)!.currentPage, 5);
+    expect(store.find(7)!.isDirty, isTrue);
+  });
+
+  DateTime aMinuteAgo() =>
+      DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+
+  test('an older queued reading does not replace a newer one', () async {
+    final settings = await loadSettings();
+    final store = SyncStore(settings.prefs)
+      ..recordProgress(7, currentPage: 5, status: 'reading')
+      ..recordProgress(7, currentPage: 2, status: 'reading', readAt: aMinuteAgo());
+
+    expect(store.find(7)!.currentPage, 5);
+  });
+
+  test('a queued reading keeps the time it was read', () async {
+    final settings = await loadSettings();
+    final readAt = aMinuteAgo();
+    final store = SyncStore(settings.prefs)
+      ..recordProgress(7, currentPage: 2, status: 'reading', readAt: readAt);
+
+    expect(store.find(7)!.updatedAt, readAt);
+  });
+
+  test('a queued reading is unsent even after an earlier send', () async {
+    final settings = await loadSettings();
+    final store = SyncStore(settings.prefs)
+      ..saveFromServer(7, currentPage: 1, status: 'reading')
+      ..recordProgress(7,
+          currentPage: 4,
+          status: 'reading',
+          readAt: DateTime.now().toUtc().add(const Duration(seconds: 1)));
+
+    expect(store.dirtyItems().single.currentPage, 4);
+  });
+
+  test("the server's progress saves as sent", () async {
+    final settings = await loadSettings();
+    final store = SyncStore(settings.prefs)
+      ..recordProgress(7, currentPage: 2, status: 'reading')
+      ..saveFromServer(7, currentPage: 9, status: 'read');
+
+    expect(store.dirtyItems(), isEmpty);
+    expect(store.find(7)!.currentPage, 9);
+    expect(store.find(7)!.status, 'read');
+  });
+
+  test('removing only sent records keeps unsent progress', () async {
+    final settings = await loadSettings();
+    final store = SyncStore(settings.prefs)
+      ..saveFromServer(7, currentPage: 1, status: 'reading')
+      ..recordProgress(8, currentPage: 2, status: 'reading')
+      ..removeIfSent(7)
+      ..removeIfSent(8);
+
+    expect(store.find(7), isNull);
+    expect(store.find(8), isNotNull);
   });
 }

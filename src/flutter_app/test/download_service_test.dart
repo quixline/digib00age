@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -93,6 +94,40 @@ void main() {
     );
 
     expect(File(p.join(docs.path, 'downloads', '7.cbr')).existsSync(), isFalse);
+    expect(downloads.list(), isEmpty);
+  });
+
+  test('deleting a download removes sent progress and keeps unsent', () async {
+    await downloads.download(7, series: 'A');
+    await downloads.download(8, series: 'B');
+    final store = SyncStore(settings.prefs)
+      ..saveFromServer(7, currentPage: 1, status: 'reading')
+      ..recordProgress(8, currentPage: 2, status: 'reading');
+
+    await downloads.delete(7);
+    await downloads.delete(8);
+
+    expect(store.find(7), isNull);
+    expect(store.find(8), isNotNull);
+  });
+
+  test('not on server is stored, and the list keeps its order', () async {
+    final seven = await downloads.download(7, series: 'A');
+    await downloads.download(8, series: 'B');
+
+    downloads.update(seven.withNotOnServer(true));
+
+    expect(downloads.findByIssueId(7)!.notOnServer, isTrue);
+    expect(downloads.findByIssueId(8)!.notOnServer, isFalse);
+    expect(downloads.list().map((d) => d.issueId), [7, 8]);
+  });
+
+  test('updating a removed download does not bring it back', () async {
+    final seven = await downloads.download(7, series: 'A');
+    await downloads.delete(7);
+
+    downloads.update(seven);
+
     expect(downloads.list(), isEmpty);
   });
 }
