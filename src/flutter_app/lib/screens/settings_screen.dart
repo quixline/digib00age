@@ -271,7 +271,7 @@ class _ReadingModeTileState extends State<_ReadingModeTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Default reading mode'),
+        const Text('Reading mode'),
         const SizedBox(height: 6),
         SegmentedButton<String>(
           segments: const [
