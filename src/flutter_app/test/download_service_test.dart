@@ -130,4 +130,20 @@ void main() {
 
     expect(downloads.list(), isEmpty);
   });
+
+  test('a download stores volume and server page count', () async {
+    api.onGetIssue = (id) async => serverIssue(id, volume: 2, pageCount: 4);
+
+    final entry = await downloads.download(7, series: 'The Foundry', number: '1');
+
+    expect((entry.volume, entry.serverPageCount), (2, 4));
+    expect(downloads.findByIssueId(7)!.serverPageCount, 4);
+  });
+
+  test("a download still works when the issue can't be read", () async {
+    await downloads.download(7, series: 'A');
+
+    expect(api.issueCalls, [7]);
+    expect(downloads.findByIssueId(7)!.serverPageCount, isNull);
+  });
 }

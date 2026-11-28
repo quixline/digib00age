@@ -116,6 +116,9 @@ class SettingsService {
     return (currentPage: page, totalPages: total);
   }
 
+  void removeLocalProgress(String filePath) =>
+      _prefs.remove(_progressKey(filePath));
+
   // Recently opened local files (file paths)
   List<String> get recentLocalFiles =>
       _prefs.getStringList('recent_local_files') ?? [];

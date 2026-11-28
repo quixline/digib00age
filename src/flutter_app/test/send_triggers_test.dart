@@ -148,8 +148,9 @@ void main() {
     final reader = streamed ? 'streamed' : 'downloaded';
 
     testWidgets('leaving the $reader reader sends what is unsent', (tester) async {
-      store.recordProgress(7, currentPage: 2, status: 'reading');
       await show(tester, streamed ? streamedReader() : downloadedReader());
+      // Left unsent while reading: opening a download sends what was already so.
+      store.recordProgress(7, currentPage: 2, status: 'reading');
       expect(api.syncPayloads, isEmpty);
 
       await leave(tester);

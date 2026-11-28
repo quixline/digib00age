@@ -91,7 +91,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
-    widget.syncService.syncNow(); // best-effort, fire-and-forget
+    widget.syncService.syncAndRefresh(); // best-effort, fire-and-forget
   }
 
   bool _railCollapsed(BuildContext context) {

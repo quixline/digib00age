@@ -1,5 +1,7 @@
+import '../models/issue.dart';
 import 'api_service.dart';
 import 'download_service.dart';
+import 'issue_check.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
 
@@ -18,9 +20,31 @@ class SyncResult {
       );
 }
 
+/// What asking the server about a downloaded issue found.
+class IssueCheck {
+  /// False if the server couldn't be asked.
+  final bool reached;
+  final IssueChange change;
+  final bool notOnServer;
+  final Issue? server;
+
+  const IssueCheck({
+    this.change = IssueChange.none,
+    this.notOnServer = false,
+    this.server,
+  }) : reached = true;
+
+  const IssueCheck.unreached()
+      : reached = false,
+        change = IssueChange.none,
+        notOnServer = false,
+        server = null;
+}
+
 // The one place reading progress leaves the device: the queue of unsent
 // progress (SyncStore), a streamed issue's page turns, and marking read or
-// unread. What the server replies is reconciled here.
+// unread. What the server replies is reconciled here, and downloads are checked
+// against the server's issues.
 class SyncService {
   final ApiService api;
   final SyncStore store;
@@ -65,13 +89,34 @@ class SyncService {
     return total;
   }
 
+  // Unsent progress, leaving out downloads the server no longer has.
+  Map<int, PendingProgress> _waiting() => {
+        for (final p in store.dirtyItems())
+          if (downloads.findByIssueId(p.issueId)?.notOnServer != true)
+            p.issueId: p,
+      };
+
   /// One send of everything waiting. The flag is false if the server couldn't
   /// be talked to.
   Future<(SyncResult, bool)> _send() async {
-    final waiting = {
-      for (final p in store.dirtyItems())
-        if (downloads.findByIssueId(p.issueId)?.notOnServer != true) p.issueId: p,
-    };
+    // Downloads are checked first: progress must never go to another comic.
+    for (final issueId in _waiting().keys.toList()) {
+      if (downloads.findByIssueId(issueId) == null ||
+          _checkedRecently(issueId)) {
+        continue;
+      }
+      if (!(await check(issueId)).reached) {
+        return (
+          SyncResult(pushed: 0, serverWon: 0, failed: _waiting().length),
+          false,
+        );
+      }
+    }
+    // Read after the checks, so what was read during them goes too.
+    final waiting = _waiting()
+      ..removeWhere((issueId, _) =>
+          downloads.findByIssueId(issueId) != null &&
+          !_checkedRecently(issueId));
     if (waiting.isEmpty) {
       _stamp(DateTime.now().toUtc());
       return (SyncResult(pushed: 0, serverWon: 0, failed: 0), true);
@@ -142,6 +187,109 @@ class SyncService {
     }
     _stamp(now);
     return (SyncResult(pushed: applied, serverWon: serverWon, failed: notFound), true);
+  }
+
+  // How long a download found to be the same comic is sent without asking
+  // again, so that reading doesn't fetch the issue at every page turn.
+  static const checkedFor = Duration(seconds: 60);
+  final _checked = <String, DateTime>{};
+
+  String _checkKey(int issueId) => '${api.baseUrl}/$issueId';
+
+  bool _checkedRecently(int issueId) {
+    final at = _checked[_checkKey(issueId)];
+    return at != null && DateTime.now().difference(at) < checkedFor;
+  }
+
+  /// Asks the server about a downloaded issue and brings its record up to date.
+  /// Never throws.
+  Future<IssueCheck> check(int issueId) async {
+    final key = _checkKey(issueId);
+    final Issue server;
+    try {
+      server = await api.getIssue(issueId);
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) return const IssueCheck.unreached();
+      _checked.remove(key);
+      final download = downloads.findByIssueId(issueId);
+      if (download != null) downloads.update(download.withNotOnServer(true));
+      return const IssueCheck(notOnServer: true);
+    } catch (_) {
+      return const IssueCheck.unreached();
+    }
+    // Read now: it may have been removed while the answer was coming.
+    final download = downloads.findByIssueId(issueId);
+    if (download == null) return IssueCheck(server: server);
+    final change = compareWithServer(download, server);
+    if (change == IssueChange.differentComic) {
+      _checked.remove(key);
+      downloads.update(download.withNotOnServer(false));
+    } else {
+      _checked[key] = DateTime.now();
+      downloads.update(download.updatedFrom(server, change));
+    }
+    return IssueCheck(change: change, server: server);
+  }
+
+  /// The check made when a download is opened: unsent progress goes first, and
+  /// otherwise the server's progress is saved here.
+  Future<IssueCheck> openCheck(int issueId) async {
+    final before = store.find(issueId);
+    final checked = await check(issueId);
+    final server = checked.server;
+    if (server == null || checked.change == IssueChange.differentComic) {
+      return checked;
+    }
+    final held = store.find(issueId);
+    if (held != null && held.isDirty) {
+      await syncNow();
+    } else if (held?.updatedAt == before?.updatedAt) {
+      // Unchanged since the question was asked. If something has been read and
+      // sent since, this answer is older than that.
+      store.saveFromServer(issueId,
+          currentPage: server.currentPage, status: server.readStatus);
+    }
+    return checked;
+  }
+
+  /// Checks every download, one at a time, while the server answers.
+  Future<void> refreshDownloads() async {
+    for (final download in downloads.list()) {
+      if (!(await check(download.issueId)).reached) return;
+    }
+  }
+
+  Future<void>? _refreshing;
+
+  /// What the app does when it loads and when it comes back to the front.
+  Future<void> syncAndRefresh() => _refreshing ??= _syncAndRefresh();
+
+  Future<void> _syncAndRefresh() async {
+    try {
+      await syncNow();
+      await refreshDownloads();
+    } finally {
+      _refreshing = null;
+    }
+  }
+
+  /// Replaces a download with the server's current copy. Progress is discarded,
+  /// if asked, only once the new copy has arrived.
+  Future<void> redownload(int issueId, {required bool discardProgress}) async {
+    final server = await api.getIssue(issueId);
+    await downloads.download(
+      issueId,
+      series: server.series,
+      number: server.number,
+      title: server.title,
+    );
+    if (discardProgress) store.remove(issueId);
+  }
+
+  /// Removes a download together with its progress, sent or not.
+  Future<void> discard(int issueId) async {
+    store.remove(issueId);
+    await downloads.delete(issueId);
   }
 
   void _stamp(DateTime when) =>

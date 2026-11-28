@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/issue.dart';
@@ -8,7 +12,9 @@ import '../services/sync_store.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
 import '../models/downloaded_issue.dart';
+import '../services/issue_check.dart';
 import '../widgets/comic_page_view.dart';
+import '../widgets/download_notices.dart';
 import '../widgets/toolbar_overlay.dart';
 import '../theme/tokens.dart';
 
@@ -98,6 +104,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
       currentPage: page,
       status: page == _pageUrls.length - 1 ? 'read' : null,
     );
+  }
+
+  bool _sliderMoved = false;
+
+  // Page mode reports the page as the slider moves; scroll mode doesn't report
+  // a jump, so the page is recorded when the slider is let go (BUG-068).
+  void _onSliderReleased() {
+    if (_sliderMoved && _mode == ReadingMode.scroll) {
+      _onPageChanged(_currentPage);
+    }
+    _sliderMoved = false;
   }
 
   void _onModeChanged(ReadingMode m) {
@@ -193,9 +210,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
             mode: _mode,
             onModeChanged: _onModeChanged,
             onSliderChanged: (v) {
+              _sliderMoved = true;
               setState(() => _currentPage = v);
               _pageViewKey.currentState?.jumpToPage(v);
             },
+            onSliderReleased: _onSliderReleased,
           ),
           child: ComicPageView(
             key: _pageViewKey,
@@ -231,6 +250,34 @@ class LocalReaderArgs {
   final String filePath;
   final int? issueId;
   const LocalReaderArgs(this.filePath, {this.issueId});
+}
+
+/// The reader for a server issue: the copy on this device if there is one,
+/// otherwise streamed. Call it once per route, not from a route's builder, so
+/// that removing a download doesn't swap the screen being read.
+Widget readerForIssue(
+  int issueId, {
+  required ApiService api,
+  required SettingsService settings,
+  required LocalCbzService localCbz,
+  required DownloadService downloads,
+  required SyncStore syncStore,
+  required SyncService sync,
+}) {
+  final download = downloads.findByIssueId(issueId);
+  if (download != null && File(download.localFilePath).existsSync()) {
+    return LocalReaderScreen(
+      filePath: download.localFilePath,
+      settings: settings,
+      localCbz: localCbz,
+      issueId: issueId,
+      syncStore: syncStore,
+      downloads: downloads,
+      syncService: sync,
+    );
+  }
+  return ReaderScreen(
+      issueId: issueId, api: api, settings: settings, sync: sync);
 }
 
 // Adjacency order for downloaded issues of one series — the offline
@@ -269,6 +316,9 @@ class LocalReaderScreen extends StatefulWidget {
     this.syncService,
   });
 
+  /// How long opening a download waits to hear the server's place.
+  static const openTimeout = Duration(seconds: 2);
+
   @override
   State<LocalReaderScreen> createState() => _LocalReaderScreenState();
 }
@@ -282,6 +332,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   int _currentPage = 0;
   late ReadingMode _mode;
   bool _zoomed = false;
+  bool _downloading = false;
   DownloadedIssue? _nextDownloaded;
 
   @override
@@ -310,17 +361,115 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   Future<void> _load() async {
     try {
       final pageCount = widget.localCbz.listPages(widget.filePath).length;
-      final saved = widget.settings.getLocalProgress(widget.filePath);
+      final issueId = widget.issueId;
+      final checking =
+          issueId == null ? null : widget.syncService!.openCheck(issueId);
+      // A short wait for the server's place. After that the copy opens from
+      // the saved page, and a later answer doesn't move it.
+      await checking?.timeout(
+        LocalReaderScreen.openTimeout,
+        onTimeout: () => const IssueCheck.unreached(),
+      );
       if (!mounted) return;
       setState(() {
         _pageCount = pageCount;
-        _currentPage = saved?.currentPage ?? 0;
+        _currentPage = _resumePage(pageCount);
         _loading = false;
         _nextDownloaded = _findNextDownloaded();
       });
+      // A one-page comic has no page to turn: opening it is reading it.
+      if (issueId != null &&
+          pageCount == 1 &&
+          widget.syncStore!.find(issueId)?.status != 'read') {
+        _onPageChanged(0);
+      }
+      // Notices wait for the answer, however late it is.
+      if (checking != null) unawaited(checking.then(_showNotices));
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
+  }
+
+  Future<void> _showNotices(IssueCheck check) async {
+    if (!mounted) return;
+    // The labels may have just been updated.
+    setState(() {});
+    // Also true when it was found missing earlier and can't be asked about now.
+    if (_download?.notOnServer ?? false) {
+      _say('This issue is no longer on your server. Your copy and your place '
+          'are kept.');
+      return;
+    }
+    switch (check.change) {
+      case IssueChange.pages:
+        final choice = await showChangedCopyNotice(context, _title);
+        if (choice == ChangedChoice.downloadAgain && mounted) {
+          await _redownload(discardProgress: false);
+        }
+      case IssueChange.differentComic:
+        final choice = await showDifferentComicNotice(context);
+        if (!mounted) return;
+        if (choice == DifferentChoice.replace) {
+          await _redownload(discardProgress: true);
+        } else if (choice == DifferentChoice.remove) {
+          final navigator = Navigator.of(context);
+          await widget.syncService!.discard(widget.issueId!);
+          navigator.pop();
+        }
+      case IssueChange.none:
+      case IssueChange.labels:
+        break;
+    }
+  }
+
+  void _say(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
+
+  // No pages are shown meanwhile: the file is replaced under the reader.
+  Future<void> _redownload({required bool discardProgress}) async {
+    final issueId = widget.issueId!;
+    setState(() => _downloading = true);
+    try {
+      await widget.syncService!
+          .redownload(issueId, discardProgress: discardProgress);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _downloading = false);
+      _say('Download failed: $e');
+      return;
+    }
+    if (!mounted) return;
+    widget.localCbz.clear();
+    Navigator.of(context).pushReplacementNamed('/reader', arguments: issueId);
+  }
+
+  // A download's place is its sync record; a picked file's is kept by path.
+  int _resumePage(int pageCount) {
+    final byPath = widget.settings.getLocalProgress(widget.filePath);
+    var page = byPath?.currentPage;
+    if (widget.issueId != null) {
+      final record = widget.syncStore!.find(widget.issueId!);
+      if (record != null) {
+        page = record.currentPage;
+        // Left over from when downloads were kept by path too. It stays until
+        // there is a record, so that just looking doesn't lose the place.
+        widget.settings.removeLocalProgress(widget.filePath);
+      }
+    }
+    return (page ?? 0).clamp(0, math.max(pageCount - 1, 0));
+  }
+
+  // The file name of a download is its issue id (BUG-065).
+  DownloadedIssue? get _download => widget.issueId == null
+      ? null
+      : widget.downloads?.findByIssueId(widget.issueId!);
+
+  String get _title {
+    final download = _download;
+    if (download == null) return widget.localCbz.titleFromPath(widget.filePath);
+    return download.number != null
+        ? '${download.series} #${download.number}'
+        : download.series;
   }
 
   // Offline counterpart of the server's next_issue_id: since there's no
@@ -342,8 +491,9 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
 
   void _onPageChanged(int page) {
     setState(() => _currentPage = page);
-    widget.settings.saveLocalProgress(widget.filePath, page, _pageCount);
-    if (widget.issueId != null) {
+    if (widget.issueId == null) {
+      widget.settings.saveLocalProgress(widget.filePath, page, _pageCount);
+    } else {
       widget.syncStore!.recordProgress(
         widget.issueId!,
         currentPage: page,
@@ -352,6 +502,17 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       // Saved first, then sent straight away.
       widget.syncService!.syncNow();
     }
+  }
+
+  bool _sliderMoved = false;
+
+  // Page mode reports the page as the slider moves; scroll mode doesn't report
+  // a jump, so the page is recorded when the slider is let go (BUG-068).
+  void _onSliderReleased() {
+    if (_sliderMoved && _mode == ReadingMode.scroll) {
+      _onPageChanged(_currentPage);
+    }
+    _sliderMoved = false;
   }
 
   void _onModeChanged(ReadingMode m) {
@@ -403,10 +564,10 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.localCbz.titleFromPath(widget.filePath);
+    final title = _title;
     final Widget body;
 
-    if (_loading) {
+    if (_loading || _downloading) {
       body = Scaffold(
         backgroundColor: Colors.black,
         body: Center(
@@ -415,7 +576,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             children: [
               const CircularProgressIndicator(),
               const SizedBox(height: 12),
-              Text(title, style: const TextStyle(color: Colors.white54)),
+              Text(_downloading ? 'Downloading…' : title,
+                  style: const TextStyle(color: Colors.white54)),
             ],
           ),
         ),
@@ -448,9 +610,11 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             mode: _mode,
             onModeChanged: _onModeChanged,
             onSliderChanged: (v) {
+              _sliderMoved = true;
               setState(() => _currentPage = v);
               _pageViewKey.currentState?.jumpToPage(v);
             },
+            onSliderReleased: _onSliderReleased,
           ),
           child: LocalComicPageView(
             key: _pageViewKey,
@@ -537,6 +701,7 @@ class _BottomBar extends StatelessWidget {
   final ReadingMode mode;
   final ValueChanged<ReadingMode> onModeChanged;
   final ValueChanged<int> onSliderChanged;
+  final VoidCallback onSliderReleased;
 
   const _BottomBar({
     required this.currentPage,
@@ -544,6 +709,7 @@ class _BottomBar extends StatelessWidget {
     required this.mode,
     required this.onModeChanged,
     required this.onSliderChanged,
+    required this.onSliderReleased,
   });
 
   @override
@@ -572,6 +738,7 @@ class _BottomBar extends StatelessWidget {
               max: (pageCount - 1).toDouble(),
               divisions: pageCount > 1 ? pageCount - 1 : null,
               onChanged: (v) => onSliderChanged(v.round()),
+              onChangeEnd: (_) => onSliderReleased(),
             ),
           const SizedBox(height: 4),
           // Mode toggle — segmented pill control

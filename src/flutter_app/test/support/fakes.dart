@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:flutter/services.dart';
@@ -42,6 +43,16 @@ class FakeApi extends ApiService {
     await onUpdateProgress?.call();
   }
 
+  final issueCalls = <int>[];
+  Future<Issue> Function(int id)? onGetIssue;
+
+  @override
+  Future<Issue> getIssue(int id) async {
+    issueCalls.add(id);
+    if (onGetIssue == null) throw ApiException(500, '');
+    return onGetIssue!(id);
+  }
+
   final markCalls = <(int, bool)>[];
   bool markSucceeds = true;
 
@@ -57,6 +68,30 @@ class FakeApi extends ApiService {
     return markSucceeds;
   }
 }
+
+/// The server's issue, matching [manifestEntry] unless told otherwise.
+Issue serverIssue(
+  int id, {
+  String series = 'The Foundry',
+  String? number = '1',
+  String? title,
+  int? volume,
+  int? pageCount = 3,
+  int currentPage = 0,
+  String readStatus = 'unread',
+  int? nextIssueId,
+}) =>
+    Issue.fromJson({
+      'id': id,
+      'series': series,
+      'number': number,
+      'title': title,
+      'volume': volume,
+      'page_count': pageCount,
+      'current_page': currentPage,
+      'read_status': readStatus,
+      'next_issue_id': nextIssueId,
+    });
 
 /// A saved download manifest entry.
 String manifestEntry(int id, {String series = 'The Foundry', String? number = '1'}) =>
