@@ -1,6 +1,6 @@
 // Reads a zip straight from storage, a piece at a time (BUG-066): the list of
 // entries from the end of the file, then one entry when it is asked for. The
-// file is never loaded whole, and is only open while being read.
+// file is never loaded whole. The bytes come from a [ZipSource].
 //
 // The archive package parses the same format, but either takes the whole file
 // into memory or, reading from storage, is far too slow at refusing a file that
@@ -40,9 +40,53 @@ class ZipEntry {
   bool get isFile => !name.endsWith('/');
 }
 
-/// The entries of the zip at [path]. Throws [FormatException] if it isn't one.
-List<ZipEntry> readZipEntries(String path) => _withFile(path, (file) {
-      final length = file.lengthSync();
+/// Where a zip's bytes come from.
+abstract interface class ZipSource {
+  /// Runs [body] with the file's bytes ready to be read.
+  T withBytes<T>(T Function(ZipBytes bytes) body);
+}
+
+/// A file's bytes, readable at any position.
+abstract interface class ZipBytes {
+  int get length;
+
+  /// Up to [count] bytes from [start]; fewer only if the file is shorter.
+  Uint8List read(int start, int count);
+}
+
+/// A file with an ordinary path, held open only while being read.
+class FileZipSource implements ZipSource {
+  FileZipSource(this.path);
+  final String path;
+
+  @override
+  T withBytes<T>(T Function(ZipBytes bytes) body) {
+    final file = File(path).openSync();
+    try {
+      return body(_OpenFile(file));
+    } finally {
+      file.closeSync();
+    }
+  }
+}
+
+class _OpenFile implements ZipBytes {
+  _OpenFile(this._file);
+  final RandomAccessFile _file;
+
+  @override
+  int get length => _file.lengthSync();
+
+  @override
+  Uint8List read(int start, int count) {
+    _file.setPositionSync(start);
+    return _file.readSync(count);
+  }
+}
+
+/// The entries of the zip in [source]. Throws [FormatException] if it isn't one.
+List<ZipEntry> readZipEntries(ZipSource source) => source.withBytes((file) {
+      final length = file.length;
       final tailSize = math.min(length, _endSize + _maxCommentSize);
       final tail = _read(file, length - tailSize, tailSize);
       final end = _findEnd(tail);
@@ -63,8 +107,9 @@ List<ZipEntry> readZipEntries(String path) => _withFile(path, (file) {
       return _parseListing(_read(file, offset, size), count);
     });
 
-/// The unpacked contents of [entry] in the zip at [path].
-Uint8List readZipEntry(String path, ZipEntry entry) => _withFile(path, (file) {
+/// The unpacked contents of [entry] in the zip in [source].
+Uint8List readZipEntry(ZipSource source, ZipEntry entry) =>
+    source.withBytes((file) {
       if (entry._flags & 0x1 != 0) {
         throw const FormatException('Password-protected archives aren\'t supported');
       }
@@ -90,21 +135,11 @@ Uint8List readZipEntry(String path, ZipEntry entry) => _withFile(path, (file) {
       }
     });
 
-T _withFile<T>(String path, T Function(RandomAccessFile file) body) {
-  final file = File(path).openSync();
-  try {
-    return body(file);
-  } finally {
-    file.closeSync();
-  }
-}
-
-ByteData _read(RandomAccessFile file, int start, int count) {
-  if (start < 0 || count < 0 || start + count > file.lengthSync()) {
+ByteData _read(ZipBytes file, int start, int count) {
+  if (start < 0 || count < 0 || start + count > file.length) {
     throw const FormatException('Not a zip file, or the file is incomplete');
   }
-  file.setPositionSync(start);
-  final bytes = file.readSync(count);
+  final bytes = file.read(start, count);
   if (bytes.length != count) {
     throw const FormatException('Not a zip file, or the file is incomplete');
   }
