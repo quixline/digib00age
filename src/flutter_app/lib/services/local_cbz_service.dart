@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'zip_reader.dart';
@@ -81,6 +83,22 @@ class LocalCbzService {
   // The number of pages in a file that isn't being opened for reading. Nothing
   // about it is kept, so a file replaced later is read afresh.
   int countPages(String filePath) => _imageEntries(filePath).length;
+
+  /// What identifies a comic on this device, whatever it is called or wherever
+  /// it is: a hash of each page's checksum and unpacked size, in page order.
+  /// Taken from the file list, so nothing is unpacked. Stored with the saved
+  /// place, so it must not change.
+  String fingerprint(String filePath) {
+    final entries = _imageEntries(filePath);
+    final names = entries.keys.toList()..sort();
+    final data = ByteData(names.length * 12);
+    for (var i = 0; i < names.length; i++) {
+      final entry = entries[names[i]]!;
+      data.setUint32(i * 12, entry.crc32, Endian.little);
+      data.setUint64(i * 12 + 4, entry.size, Endian.little);
+    }
+    return sha256.convert(data.buffer.asUint8List()).toString();
+  }
 
   // Extract a single page image by index; returns raw bytes. A page still held
   // comes back as the same object, which lets the viewer reuse the picture it

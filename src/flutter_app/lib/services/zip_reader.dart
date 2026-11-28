@@ -26,13 +26,16 @@ const _in32 = 0xFFFFFFFF;
 
 class ZipEntry {
   final String name;
+  /// The checksum and size of the unpacked contents, from the file list.
+  final int crc32;
+  final int size;
   final int _flags;
   final int _method;
   final int _compressedSize;
   final int _offset;
 
-  const ZipEntry._(
-      this.name, this._flags, this._method, this._compressedSize, this._offset);
+  const ZipEntry._(this.name, this.crc32, this.size, this._flags, this._method,
+      this._compressedSize, this._offset);
 
   bool get isFile => !name.endsWith('/');
 }
@@ -135,8 +138,9 @@ List<ZipEntry> _parseListing(ByteData listing, int count) {
     _expect(listing, at, _listingSignature);
     final flags = listing.getUint16(at + 8, Endian.little);
     final method = listing.getUint16(at + 10, Endian.little);
+    final crc32 = listing.getUint32(at + 16, Endian.little);
     var compressedSize = listing.getUint32(at + 20, Endian.little);
-    final size = listing.getUint32(at + 24, Endian.little);
+    var size = listing.getUint32(at + 24, Endian.little);
     final nameLength = listing.getUint16(at + 28, Endian.little);
     final extraLength = listing.getUint16(at + 30, Endian.little);
     final commentLength = listing.getUint16(at + 32, Endian.little);
@@ -165,14 +169,15 @@ List<ZipEntry> _parseListing(ByteData listing, int count) {
           return v;
         }
 
-        if (size == _in32) next64();
+        if (size == _in32) size = next64();
         if (compressedSize == _in32) compressedSize = next64();
         if (offset == _in32) offset = next64();
       }
       field += 4 + fieldSize;
     }
 
-    entries.add(ZipEntry._(name, flags, method, compressedSize, offset));
+    entries.add(
+        ZipEntry._(name, crc32, size, flags, method, compressedSize, offset));
     at = next;
   }
   return entries;

@@ -98,12 +98,9 @@ class SettingsService {
   bool get suppressWelcome => _prefs.getBool(_keySuppressWelcome) ?? false;
   set suppressWelcome(bool v) => _prefs.setBool(_keySuppressWelcome, v);
 
-  // Local progress for travel/offline mode — keyed by file path
+  // Places saved by file path, before the device library. Only read now, to
+  // carry them over.
   String _progressKey(String filePath) => 'local_progress:$filePath';
-
-  void saveLocalProgress(String filePath, int currentPage, int totalPages) {
-    _prefs.setString(_progressKey(filePath), '$currentPage/$totalPages');
-  }
 
   ({int currentPage, int totalPages})? getLocalProgress(String filePath) {
     final raw = _prefs.getString(_progressKey(filePath));

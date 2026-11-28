@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/services/api_service.dart';
+import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +67,26 @@ class FakeApi extends ApiService {
   Future<bool> markUnread(int issueId) async {
     markCalls.add((issueId, false));
     return markSucceeds;
+  }
+}
+
+/// Saved places held in memory; the database is covered in
+/// device_library_test.dart.
+class MemoryDeviceLibrary implements DeviceLibrary {
+  final comics = <String, DeviceComic>{};
+  bool failsToFind = false;
+  bool failsToSave = false;
+
+  @override
+  Future<DeviceComic?> find(String fingerprint) async {
+    if (failsToFind) throw Exception('unreadable');
+    return comics[fingerprint];
+  }
+
+  @override
+  Future<void> save(DeviceComic comic) async {
+    if (failsToSave) throw Exception('full');
+    comics[comic.fingerprint] = comic;
   }
 }
 
