@@ -20,7 +20,7 @@ import java.io.FileOutputStream
 // files depending on when each was indexed (some application/x-cbz, some
 // application/vnd.comicbook+zip), and filtering on either one silently hides
 // files with the other from being selectable (also BUG-020). The app's own
-// ZipDecoder already validates the picked file's actual content afterward.
+// zip reading validates the picked file's actual content afterward.
 class MainActivity : FlutterActivity() {
     private val channelName = "digib00age/local_file_picker"
     private val pickCbzRequestCode = 4242
