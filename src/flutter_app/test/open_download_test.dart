@@ -30,6 +30,9 @@ class _Pages extends LocalCbzService {
 
   @override
   Uint8List readPage(String filePath, int index) => png;
+
+  @override
+  String fingerprint(String filePath) => 'these pages';
 }
 
 class _Api extends FakeApi {
@@ -195,7 +198,7 @@ void main() {
 
   testWidgets('an old saved place is used until there is a record',
       (tester) async {
-    settings.saveLocalProgress('/nowhere/7.cbz', 2, 3);
+    settings.prefs.setString('local_progress:/nowhere/7.cbz', '2/3');
 
     await show(tester, reader());
     expect(find.text('3 / 3'), findsOneWidget);
@@ -209,7 +212,7 @@ void main() {
 
   testWidgets('once there is a record the old saved place is removed',
       (tester) async {
-    settings.saveLocalProgress('/nowhere/7.cbz', 2, 3);
+    settings.prefs.setString('local_progress:/nowhere/7.cbz', '2/3');
     store.recordProgress(7, currentPage: 1, status: 'reading');
 
     await show(tester, reader());
@@ -309,6 +312,128 @@ void main() {
 
     expect(api.progressCalls, [(1, 2, 'read')]);
     await leave(tester);
+  });
+
+  group('a file on this device', () {
+    late MemoryDeviceLibrary library;
+
+    setUp(() => library = MemoryDeviceLibrary());
+
+    Widget fileReader([String path = '/books/a.cbz']) => LocalReaderScreen(
+          filePath: path,
+          settings: settings,
+          localCbz: pages,
+          library: library,
+        );
+
+    Future<void> turn(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+    }
+
+    testWidgets('a renamed file resumes its page', (tester) async {
+      await show(tester, fileReader());
+      await turn(tester);
+      await leave(tester);
+
+      await show(tester, fileReader('/books/renamed.cbz'));
+
+      expect(find.text('2 / 3'), findsOneWidget);
+      expect(find.text('renamed'), findsOneWidget);
+      expect(library.comics.values.single.location, '/books/renamed.cbz');
+      await leave(tester);
+    });
+
+    testWidgets('a page turn saves the place', (tester) async {
+      await show(tester, fileReader());
+
+      await turn(tester);
+      await turn(tester);
+
+      final saved = library.comics.values.single;
+      expect(saved.currentPage, 2);
+      expect(saved.status, 'read');
+      expect(saved.lastReadAt, isNotNull);
+      await leave(tester);
+    });
+
+    testWidgets('opening records no reading time', (tester) async {
+      await show(tester, fileReader());
+
+      expect(library.comics.values.single.status, 'unread');
+      expect(library.comics.values.single.lastReadAt, isNull);
+      await leave(tester);
+    });
+
+    testWidgets('a place saved the old way is resumed', (tester) async {
+      settings.prefs.setString('local_progress:/books/a.cbz', '2/3');
+
+      await show(tester, fileReader());
+
+      expect(find.text('3 / 3'), findsOneWidget);
+      await leave(tester);
+    });
+
+    testWidgets('releasing the slider in scroll mode saves the page',
+        (tester) async {
+      settings.readingMode = 'scroll';
+      await show(tester, fileReader());
+
+      await tester.drag(find.byType(Slider), const Offset(600, 0));
+      await settle(tester);
+
+      expect(library.comics.values.single.currentPage, 2);
+      await leave(tester);
+    });
+
+    testWidgets('a device file sends nothing', (tester) async {
+      await show(tester, fileReader());
+
+      await turn(tester);
+      await leave(tester);
+
+      expect(store.dirtyItems(), isEmpty);
+      expect(settings.prefs.getString('local_progress:/books/a.cbz'), isNull);
+      expect(api.issueCalls, isEmpty);
+      expect(api.progressCalls, isEmpty);
+      expect(api.syncPayloads, isEmpty);
+    });
+
+    testWidgets('going past the last page offers nothing', (tester) async {
+      await show(tester, fileReader());
+
+      await turn(tester);
+      await turn(tester);
+      await turn(tester);
+
+      expect(find.byType(Dialog), findsNothing);
+      await leave(tester);
+    });
+
+    testWidgets('a library failure still opens the comic', (tester) async {
+      library.failsToFind = true;
+
+      await show(tester, fileReader());
+
+      expect(find.text('1 / 3'), findsOneWidget);
+      expect(find.text("Couldn't load your saved place for this file."),
+          findsOneWidget);
+      // The record that couldn't be read is not written over.
+      await turn(tester);
+      expect(library.comics, isEmpty);
+      await leave(tester);
+    });
+
+    testWidgets('a failed save does not interrupt reading', (tester) async {
+      await show(tester, fileReader());
+      library.failsToSave = true;
+
+      await turn(tester);
+
+      expect(find.text('2 / 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await leave(tester);
+    });
   });
 
   group('past the last page', () {

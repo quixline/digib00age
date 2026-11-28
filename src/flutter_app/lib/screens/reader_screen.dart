@@ -11,6 +11,7 @@ import '../services/local_cbz_service.dart';
 import '../services/sync_store.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
+import '../services/device_library.dart';
 import '../models/downloaded_issue.dart';
 import '../services/issue_check.dart';
 import '../services/next_issue.dart';
@@ -289,6 +290,7 @@ class LocalReaderScreen extends StatefulWidget {
   final SyncStore? syncStore; // required iff issueId != null
   final DownloadService? downloads; // required iff issueId != null
   final SyncService? syncService; // required iff issueId != null
+  final DeviceLibrary? library; // required iff issueId == null
 
   const LocalReaderScreen({
     super.key,
@@ -299,7 +301,8 @@ class LocalReaderScreen extends StatefulWidget {
     this.syncStore,
     this.downloads,
     this.syncService,
-  });
+    this.library,
+  }) : assert(issueId != null || library != null);
 
   /// How long opening a download waits to hear the server's place.
   static const openTimeout = Duration(seconds: 2);
@@ -318,6 +321,9 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   late ReadingMode _mode;
   bool _zoomed = false;
   bool _downloading = false;
+  // The saved place of a file that isn't a download; null if it couldn't be
+  // read, and then nothing is saved over it.
+  DeviceComic? _comic;
 
   @override
   void initState() {
@@ -354,6 +360,21 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         LocalReaderScreen.openTimeout,
         onTimeout: () => const IssueCheck.unreached(),
       );
+      var placeUnread = false;
+      if (issueId == null) {
+        try {
+          _comic = await openDeviceComic(
+            widget.library!,
+            widget.settings,
+            fingerprint: widget.localCbz.fingerprint(widget.filePath),
+            name: widget.localCbz.titleFromPath(widget.filePath),
+            location: widget.filePath,
+            pageCount: pageCount,
+          );
+        } catch (_) {
+          placeUnread = true;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _pageCount = pageCount;
@@ -366,6 +387,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
           widget.syncStore!.find(issueId)?.status != 'read') {
         _onPageChanged(0);
       }
+      if (placeUnread) _say("Couldn't load your saved place for this file.");
       // Notices wait for the answer, however late it is.
       if (checking != null) unawaited(checking.then(_showNotices));
     } catch (e) {
@@ -426,16 +448,21 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     Navigator.of(context).pushReplacementNamed('/reader', arguments: issueId);
   }
 
-  // A download's place is its sync record; a picked file's is kept by path.
+  // A download's place is its sync record; a picked file's is in the device
+  // library.
   int _resumePage(int pageCount) {
-    final byPath = widget.settings.getLocalProgress(widget.filePath);
-    var page = byPath?.currentPage;
-    if (widget.issueId != null) {
-      final record = widget.syncStore!.find(widget.issueId!);
-      if (record != null) {
+    int? page;
+    final issueId = widget.issueId;
+    if (issueId == null) {
+      page = _comic?.currentPage;
+    } else {
+      final record = widget.syncStore!.find(issueId);
+      // Downloads were once kept by path too. That place stays until there is
+      // a record, so that just looking doesn't lose it.
+      if (record == null) {
+        page = widget.settings.getLocalProgress(widget.filePath)?.currentPage;
+      } else {
         page = record.currentPage;
-        // Left over from when downloads were kept by path too. It stays until
-        // there is a record, so that just looking doesn't lose the place.
         widget.settings.removeLocalProgress(widget.filePath);
       }
     }
@@ -458,7 +485,13 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   void _onPageChanged(int page) {
     setState(() => _currentPage = page);
     if (widget.issueId == null) {
-      widget.settings.saveLocalProgress(widget.filePath, page, _pageCount);
+      final comic = _comic?.turnedTo(page, DateTime.now().toUtc());
+      if (comic != null) {
+        _comic = comic;
+        // A save that fails must not interrupt reading; the next page turn
+        // saves again.
+        widget.library!.save(comic).catchError((Object _) {});
+      }
     } else {
       widget.syncStore!.recordProgress(
         widget.issueId!,

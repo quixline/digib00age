@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -215,6 +216,77 @@ void main() {
     expect(File(path).existsSync(), isFalse);
   });
 
+  group('fingerprint', () {
+    final pages = {'a/001.jpg': _one, 'b/002.png': _two};
+
+    String of(List<int> bytes, [String name = 'comic.cbz']) =>
+        service.fingerprint(write(bytes, name));
+
+    // The stored identity of every device comic: it must not change by accident.
+    test("is a hash of each page's CRC-32 and unpacked size, in page order", () {
+      final data = ByteData(24);
+      for (final (i, page) in [_one, _two].indexed) {
+        data.setUint32(i * 12, getCrc32(page), Endian.little);
+        data.setUint64(i * 12 + 4, page.length, Endian.little);
+      }
+
+      expect(of(_zipOf(pages)),
+          sha256.convert(data.buffer.asUint8List()).toString());
+    });
+
+    test('does not depend on how the file is packed', () {
+      expect({for (final bytes in layouts.values) of(bytes)}, hasLength(1));
+    });
+
+    test('survives a rename, a metadata edit and added Mac files', () {
+      final plain = of(_zipOf(pages));
+
+      expect(of(_zipOf(pages), 'renamed.cbz'), plain);
+      expect(
+          of(_zipOf({...pages, 'ComicInfo.xml': utf8.encode('<ComicInfo/>')})),
+          plain);
+      expect(
+          of(_zipOf({
+            '__MACOSX/a/001.jpg': [1],
+            'a/._001.jpg': [2],
+            ...pages,
+          })),
+          plain);
+    });
+
+    test('differs when a page changes, is added or removed', () {
+      final seen = {
+        of(_zipOf(pages)),
+        of(_zipOf({...pages, 'b/002.png': utf8.encode('changed')})),
+        of(_zipOf({...pages, 'c/003.png': _one})),
+        of(_zipOf({'a/001.jpg': _one})),
+      };
+
+      expect(seen, hasLength(4));
+    });
+
+    test('does not unpack any page', () {
+      final path = write(_encoded(compress: false));
+      final before = service.fingerprint(path);
+      final bytes = File(path).readAsBytesSync();
+      bytes.setAll(String.fromCharCodes(bytes).indexOf('one one'),
+          utf8.encode('ONE'));
+      File(path).writeAsBytesSync(bytes);
+
+      expect(service.fingerprint(path), before);
+    });
+
+    test('reads the file as it is now', () {
+      final path = write(_zipOf(pages));
+      service.listPages(path);
+      final before = service.fingerprint(path);
+
+      write(_zipOf({'a/001.jpg': _two}));
+
+      expect(service.fingerprint(path), isNot(before));
+    });
+  });
+
   test('counting pages does not leave an old copy of the file remembered', () {
     final path = write(_encoded(compress: true));
     expect(service.countPages(path), 2);
@@ -223,6 +295,17 @@ void main() {
 
     expect(service.listPages(path), ['only.jpg']);
   });
+}
+
+/// A zip of stored entries, in the order given.
+List<int> _zipOf(Map<String, List<int>> entries) {
+  final archive = Archive();
+  for (final MapEntry(key: name, value: data) in entries.entries) {
+    // The encoder needs bytes, not a plain list, for a stored entry.
+    archive.addFile(ArchiveFile.noCompress(
+        name, data.length, Uint8List.fromList(data)));
+  }
+  return ZipEncoder().encode(archive)!;
 }
 
 List<int> cbzWith(List<int> page) => ZipEncoder()

@@ -148,6 +148,9 @@ class _Pages extends LocalCbzService {
   List<String> listPages(String filePath) => ['a', 'b', 'c'];
 
   @override
+  String fingerprint(String filePath) => 'these pages';
+
+  @override
   Uint8List readPage(String filePath, int index) => _pages[index];
 }
 
@@ -453,7 +456,10 @@ void main() {
       final settings = await loadSettings({'reading_mode': 'page'});
       await tester.pumpWidget(MaterialApp(
         home: LocalReaderScreen(
-            filePath: '/x.cbz', settings: settings, localCbz: _Pages(png)),
+            filePath: '/x.cbz',
+            settings: settings,
+            localCbz: _Pages(png),
+            library: MemoryDeviceLibrary()),
       ));
       await decode(tester);
 

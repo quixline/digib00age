@@ -6,6 +6,7 @@ import 'services/local_cbz_service.dart';
 import 'services/download_service.dart';
 import 'services/sync_store.dart';
 import 'services/sync_service.dart';
+import 'services/device_library.dart';
 import 'route_observer.dart';
 import 'theme/tokens.dart';
 import 'widgets/on_app_resume.dart';
@@ -34,6 +35,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   late final DownloadService _downloads;
   late final SyncStore _syncStore;
   late final SyncService _syncService;
+  final _deviceLibrary = SqliteDeviceLibrary();
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final AppLinks _appLinks;
 
@@ -158,6 +160,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             syncStore: args.issueId != null ? _syncStore : null,
             downloads: args.issueId != null ? _downloads : null,
             syncService: args.issueId != null ? _syncService : null,
+            library: args.issueId == null ? _deviceLibrary : null,
           ),
         );
       case '/settings':
