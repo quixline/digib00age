@@ -10,6 +10,7 @@ import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/fd_source.dart';
+import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,49 @@ class MemoryDeviceLibrary implements DeviceLibrary {
     if (failsToSave) throw Exception('full');
     comics[comic.fingerprint] = comic;
   }
+}
+
+/// Listed files held in memory; the database is covered in
+/// file_catalogue_test.dart.
+class MemoryFileCatalogue implements FileCatalogue {
+  /// Newest first.
+  final listed = <OpenedFile>[];
+  final known = <String, FileDetails>{};
+  bool failsToAdd = false;
+
+  @override
+  Future<List<OpenedFile>> opened() async => List.of(listed);
+
+  @override
+  Future<List<OpenedFile>> addOpened(OpenedFile file,
+      {String? replaces}) async {
+    if (failsToAdd) throw Exception('full');
+    final dropped = [
+      for (final f in listed)
+        if (f.location == replaces && f.location != file.location) f,
+    ];
+    listed.removeWhere(
+        (f) => f.location == replaces || f.location == file.location);
+    listed.insert(0, file);
+    if (listed.length > openedFileLimit) {
+      dropped.addAll(listed.sublist(openedFileLimit));
+      listed.removeRange(openedFileLimit, listed.length);
+    }
+    return dropped;
+  }
+
+  @override
+  Future<void> removeOpened(String location) async {
+    listed.removeWhere((f) => f.location == location);
+    known.remove(location);
+  }
+
+  @override
+  Future<FileDetails?> details(String location) async => known[location];
+
+  @override
+  Future<void> saveDetails(FileDetails details) async =>
+      known[details.location] = details;
 }
 
 /// The server's issue, matching [manifestEntry] unless told otherwise.

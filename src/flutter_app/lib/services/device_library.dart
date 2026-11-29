@@ -1,10 +1,12 @@
 // Saved places for comics that exist only on this device, kept in their own
-// database by the fingerprint of their pages. Nothing here is ever synced.
+// database by the fingerprint of their pages, along with what is listed about
+// device files (file_catalogue.dart). Nothing here is ever synced.
 import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'file_catalogue.dart';
 import 'settings_service.dart';
 
 class DeviceComic {
@@ -62,7 +64,7 @@ abstract class DeviceLibrary {
   Future<void> save(DeviceComic comic);
 }
 
-class SqliteDeviceLibrary implements DeviceLibrary {
+class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
   /// The app uses the defaults; tests pass a desktop factory and a path.
   SqliteDeviceLibrary({this._factory, this._path});
 
@@ -71,6 +73,8 @@ class SqliteDeviceLibrary implements DeviceLibrary {
   Future<Database>? _database;
 
   static const _table = 'comics';
+  static const _openedTable = 'opened_files';
+  static const _detailsTable = 'file_details';
 
   // Opened on first use. A failure isn't remembered, so a later call tries
   // again.
@@ -86,18 +90,131 @@ class SqliteDeviceLibrary implements DeviceLibrary {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, _) => db.execute('''
-          CREATE TABLE $_table (
-            fingerprint TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            location TEXT NOT NULL,
-            page_count INTEGER NOT NULL,
-            current_page INTEGER NOT NULL,
-            status TEXT NOT NULL,
-            last_read_at TEXT
-          )'''),
+        version: 2,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE $_table (
+              fingerprint TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              location TEXT NOT NULL,
+              page_count INTEGER NOT NULL,
+              current_page INTEGER NOT NULL,
+              status TEXT NOT NULL,
+              last_read_at TEXT
+            )''');
+          await _createFileTables(db);
+        },
+        // Version 1 held only the comics, which are left as they are.
+        onUpgrade: (db, _, _) => _createFileTables(db),
       ),
+    );
+  }
+
+  static Future<void> _createFileTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE $_openedTable (
+        location TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        provider TEXT,
+        added_at INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE $_detailsTable (
+        location TEXT PRIMARY KEY,
+        size INTEGER,
+        stamp INTEGER,
+        page_count INTEGER,
+        fingerprint TEXT,
+        cover_path TEXT
+      )''');
+  }
+
+  @override
+  Future<List<OpenedFile>> opened() async =>
+      _openedRows(await _open());
+
+  static Future<List<OpenedFile>> _openedRows(DatabaseExecutor db) async => [
+        for (final row in await db.query(_openedTable,
+            orderBy: 'added_at DESC, rowid DESC'))
+          OpenedFile(
+            location: row['location'] as String,
+            name: row['name'] as String,
+            provider: row['provider'] as String?,
+            addedAt: DateTime.fromMicrosecondsSinceEpoch(
+                row['added_at'] as int,
+                isUtc: true),
+          ),
+      ];
+
+  @override
+  Future<List<OpenedFile>> addOpened(OpenedFile file,
+      {String? replaces}) async {
+    return (await _open()).transaction((db) async {
+      final dropped = [
+        for (final f in await _openedRows(db))
+          if (f.location == replaces && f.location != file.location) f,
+      ];
+      for (final f in dropped) {
+        await _forget(db, f.location);
+      }
+      await db.insert(
+        _openedTable,
+        {
+          'location': file.location,
+          'name': file.name,
+          'provider': file.provider,
+          'added_at': file.addedAt.microsecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      final listed = await _openedRows(db);
+      for (final f in listed.skip(openedFileLimit)) {
+        await _forget(db, f.location);
+        dropped.add(f);
+      }
+      return dropped;
+    });
+  }
+
+  static Future<void> _forget(DatabaseExecutor db, String location) async {
+    for (final table in [_openedTable, _detailsTable]) {
+      await db.delete(table, where: 'location = ?', whereArgs: [location]);
+    }
+  }
+
+  @override
+  Future<void> removeOpened(String location) async =>
+      (await _open()).transaction((db) => _forget(db, location));
+
+  @override
+  Future<FileDetails?> details(String location) async {
+    final rows = await (await _open())
+        .query(_detailsTable, where: 'location = ?', whereArgs: [location]);
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return FileDetails(
+      location: location,
+      sizeBytes: row['size'] as int?,
+      stamp: row['stamp'] as int?,
+      pageCount: row['page_count'] as int?,
+      fingerprint: row['fingerprint'] as String?,
+      coverPath: row['cover_path'] as String?,
+    );
+  }
+
+  @override
+  Future<void> saveDetails(FileDetails details) async {
+    await (await _open()).insert(
+      _detailsTable,
+      {
+        'location': details.location,
+        'size': details.sizeBytes,
+        'stamp': details.stamp,
+        'page_count': details.pageCount,
+        'fingerprint': details.fingerprint,
+        'cover_path': details.coverPath,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
