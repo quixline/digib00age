@@ -176,4 +176,6 @@ class SettingsService {
 
   void removeRecentFile(String location) => _saveRecentFiles(
       recentFiles..removeWhere((f) => f.location == location));
+
+  void clearRecentFiles() => _prefs.remove(_keyRecentFiles);
 }
