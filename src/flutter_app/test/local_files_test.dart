@@ -239,6 +239,13 @@ void main() {
     expect(await service.file('content://x/unlisted'), isNull);
   });
 
+  test("downloads list even if the opened files can't be read", () async {
+    await start(downloaded([7]));
+    files.failsToList = true;
+
+    expect((await only()).issueId, 7);
+  });
+
   test('each filter keeps only its status; All keeps everything', () async {
     await start({
       'downloaded_issues': [

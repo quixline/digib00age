@@ -1,0 +1,414 @@
+// The Local files page (v2.8 Item 2).
+import 'package:digib00age/models/local_file.dart';
+import 'package:digib00age/screens/local_files_screen.dart';
+import 'package:digib00age/services/device_library.dart';
+import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/file_catalogue.dart';
+import 'package:digib00age/services/file_details.dart';
+import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/local_files.dart';
+import 'package:digib00age/services/sync_service.dart';
+import 'package:digib00age/services/sync_store.dart';
+import 'package:digib00age/theme/tokens.dart';
+import 'package:digib00age/widgets/local_file_card.dart';
+import 'package:digib00age/widgets/local_file_panel.dart';
+import 'package:digib00age/widgets/status_badge.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fakes.dart';
+
+const _link = 'content://com.android.externalstorage.documents/document/'
+    'primary%3ADownload%2FComics%2FMoons.cbz';
+
+/// Gives each location the details set for it, and none otherwise.
+class _FakeReader extends FileDetailsReader {
+  _FakeReader(super.localCbz, super.files);
+
+  final found = <String, FileDetails>{};
+  final asked = <String>[];
+
+  @override
+  Future<FileDetails?> read(String location, {int? stamp}) async {
+    asked.add(location);
+    final details = found[location];
+    if (details != null) await files.saveDetails(details);
+    return details;
+  }
+}
+
+class _Page {
+  final opened = <int>[];
+  final read = <LocalFile>[];
+  var picks = 0;
+  final online = ValueNotifier(true);
+  final refresh = ValueNotifier(0);
+  late final MemoryFileCatalogue files;
+  late final MemoryDeviceLibrary library;
+  late final DownloadService downloads;
+  late final SyncStore store;
+  late final _FakeReader reader;
+  late final FakeDeviceChannel android;
+}
+
+void main() {
+  Future<_Page> show(
+    WidgetTester tester, {
+    List<int> downloaded = const [],
+    List<(String, String)> openedFiles = const [],
+    List<FileDetails> details = const [],
+    bool online = true,
+    bool canPick = true,
+    void Function(_Page page)? prepare,
+  }) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = await loadSettings({
+      'downloaded_issues': [for (final id in downloaded) manifestEntry(id)],
+    });
+    final api = FakeApi();
+    final io = FakeDescriptors();
+    final page = _Page();
+    page.android = FakeDeviceChannel(io);
+    final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
+    page
+      ..files = MemoryFileCatalogue()
+      ..library = MemoryDeviceLibrary()
+      ..downloads = DownloadService(api, settings, localCbz)
+      ..store = SyncStore(settings.prefs)
+      ..online.value = online;
+    page.reader = _FakeReader(localCbz, page.files);
+    var added = 0;
+    for (final (location, name) in openedFiles) {
+      await page.files.addOpened(OpenedFile(
+          location: location,
+          name: name,
+          addedAt: DateTime.utc(2026, 1, ++added)));
+    }
+    for (final d in details) {
+      await page.files.saveDetails(d);
+    }
+    prepare?.call(page);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildDarkTheme(),
+      home: Scaffold(
+        body: LocalFilesScreen(
+          service: LocalFilesService(
+            settings: settings,
+            downloads: page.downloads,
+            syncStore: page.store,
+            library: page.library,
+            files: page.files,
+            localCbz: localCbz,
+          ),
+          details: page.reader,
+          online: page.online,
+          sync: SyncService(api, page.store, settings, page.downloads),
+          refresh: page.refresh,
+          onOpenIssue: page.opened.add,
+          onRead: page.read.add,
+          onOpenFile: canPick ? () => page.picks++ : null,
+          onSettingsReturn: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    return page;
+  }
+
+  const moons = FileDetails(
+      location: _link, fingerprint: 'abc', pageCount: 10, sizeBytes: 2048);
+
+  Finder card(String title) => find.ancestor(
+      of: find.text(title), matching: find.byType(LocalFileCard));
+
+  LocalStatus badgeOn(WidgetTester tester, String title) => tester
+      .widget<StatusBadge>(find.descendant(
+          of: card(title), matching: find.byType(StatusBadge)))
+      .status;
+
+  // A pill's words also appear in the panel, so look for the pill itself.
+  Future<void> choose(WidgetTester tester, LocalFilter filter) async {
+    await tester.tap(find.byKey(ValueKey(filter)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder what) async {
+    await tester.tap(what);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows a card per file with its badge, title and location',
+      (tester) async {
+    await show(tester,
+        downloaded: [7], openedFiles: [(_link, 'Moons.cbz')]);
+
+    expect(find.text('LOCAL FILES'), findsOneWidget);
+    expect(find.text('2 Files'), findsOneWidget);
+    expect(find.byType(LocalFileCard), findsNWidgets(2));
+    expect(badgeOn(tester, 'The Foundry #1'), LocalStatus.serverAndDevice);
+    expect(badgeOn(tester, 'Moons'), LocalStatus.notChecked);
+    expect(find.text('Moons.cbz'), findsOneWidget);
+    expect(find.text('Download/Comics'), findsOneWidget);
+    expect(find.text('In app'), findsOneWidget);
+  });
+
+  testWidgets('choosing a pill filters the cards and the count',
+      (tester) async {
+    await show(tester,
+        downloaded: [7], openedFiles: [(_link, 'Moons.cbz')]);
+
+    await choose(tester, LocalFilter.notChecked);
+
+    expect(find.text('1 File'), findsOneWidget);
+    expect(find.text('Moons'), findsOneWidget);
+    expect(find.text('The Foundry #1'), findsNothing);
+
+    await choose(tester, LocalFilter.all);
+    expect(find.text('2 Files'), findsOneWidget);
+  });
+
+  testWidgets('Not checked yet with nothing waiting says so', (tester) async {
+    await show(tester, downloaded: [7]);
+
+    await choose(tester, LocalFilter.notChecked);
+    expect(find.text('Nothing waiting. Every file has been checked.'),
+        findsOneWidget);
+
+    await choose(tester, LocalFilter.deviceOnly);
+    expect(find.text('No files match this filter.'), findsOneWidget);
+    expect(find.text('0 Files'), findsOneWidget);
+  });
+
+  testWidgets('Server + Device opens the issue while online, the panel offline',
+      (tester) async {
+    final page = await show(tester, downloaded: [7]);
+
+    await tap(tester, find.text('The Foundry #1'));
+    expect(page.opened, [7]);
+    expect(find.byType(LocalFilePanel), findsNothing);
+
+    page.online.value = false;
+    await tap(tester, find.text('The Foundry #1'));
+    expect(page.opened, [7]);
+    expect(find.byType(LocalFilePanel), findsOneWidget);
+  });
+
+  testWidgets('a device file opens the panel with its details and actions',
+      (tester) async {
+    final page = await show(tester,
+        openedFiles: [(_link, 'Moons.cbz')], details: [moons]);
+
+    await tap(tester, find.text('Moons'));
+
+    final panel = find.byType(LocalFilePanel);
+    for (final words in [
+      'Moons.cbz',
+      'Internal storage / Download / Comics',
+      '2 KB · 10 pages',
+      'Mark as read',
+      'Remove from list (the file is kept)',
+    ]) {
+      expect(find.descendant(of: panel, matching: find.text(words)),
+          findsOneWidget,
+          reason: words);
+    }
+    expect(find.text('Delete download'), findsNothing);
+
+    await tap(tester, find.text('Start reading'));
+    expect(page.read.single.location, _link);
+    expect(panel, findsNothing);
+  });
+
+  testWidgets('deleting a download asks first, then removes the card',
+      (tester) async {
+    final page = await show(tester, downloaded: [7], online: false);
+
+    await tap(tester, find.text('The Foundry #1'));
+    await tap(tester, find.text('Delete download'));
+    expect(find.text('Remove download?'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    expect(page.downloads.list(), hasLength(1));
+
+    await tap(tester, find.text('The Foundry #1'));
+    await tap(tester, find.text('Delete download'));
+    await tap(tester, find.text('Remove'));
+    // Deleting the file is real storage work, outside the test's clock.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
+
+    expect(page.downloads.list(), isEmpty);
+    expect(find.byType(LocalFileCard), findsNothing);
+  });
+
+  testWidgets('removing a file takes its card away', (tester) async {
+    final page = await show(tester, openedFiles: [(_link, 'Moons.cbz')]);
+
+    await tap(tester, find.text('Moons'));
+    await tap(tester, find.text('Remove from list (the file is kept)'));
+
+    expect(find.byType(LocalFileCard), findsNothing);
+    expect(page.files.listed, isEmpty);
+    expect(page.android.argumentsOf('releaseAccess'), [_link]);
+  });
+
+  testWidgets('marking as read changes the card', (tester) async {
+    final page = await show(tester,
+        openedFiles: [(_link, 'Moons.cbz')], details: [moons]);
+    expect(find.byKey(const Key('read-mark')), findsNothing);
+
+    await tap(tester, find.text('Moons'));
+    await tap(tester, find.text('Mark as read'));
+
+    expect(find.byKey(const Key('read-mark')), findsOneWidget);
+    expect(page.library.comics['abc']!.status, 'read');
+
+    await tap(tester, find.text('Moons'));
+    expect(find.text('Read again'), findsOneWidget);
+    await tap(tester, find.text('Mark as unread'));
+    expect(find.byKey(const Key('read-mark')), findsNothing);
+  });
+
+  testWidgets('a part-read download says so and can be continued',
+      (tester) async {
+    await show(tester,
+        downloaded: [7],
+        online: false,
+        prepare: (page) => page.store
+            .recordProgress(7, currentPage: 2, status: 'reading'));
+
+    expect(find.text('67% Read'), findsOneWidget);
+    expect(find.text('Not synced'), findsOneWidget);
+    await tap(tester, find.text('The Foundry #1'));
+    expect(find.text('Continue reading'), findsOneWidget);
+  });
+
+  testWidgets("a file that couldn't be read offers no mark", (tester) async {
+    await show(tester, openedFiles: [(_link, 'Moons.cbz')]);
+
+    await tap(tester, find.text('Moons'));
+
+    expect(find.text('Start reading'), findsOneWidget);
+    expect(find.text('Mark as read'), findsNothing);
+  });
+
+  testWidgets('list view shows the same files', (tester) async {
+    await show(tester, downloaded: [7], openedFiles: [(_link, 'Moons.cbz')]);
+
+    await tap(tester, find.byTooltip('List view'));
+
+    expect(find.byType(LocalFileCard), findsNothing);
+    expect(find.byType(LocalFileRow), findsNWidgets(2));
+    expect(find.text('Moons'), findsOneWidget);
+    expect(find.text('The Foundry #1'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Grid view'));
+    expect(find.byType(LocalFileCard), findsNWidgets(2));
+  });
+
+  testWidgets('with nothing listed, says so and offers Open a file',
+      (tester) async {
+    final page = await show(tester);
+
+    expect(find.text('No files on this tablet yet'), findsOneWidget);
+    expect(
+        find.text('Open a comic from this tablet, or download one from your '
+            'server, and it appears here.'),
+        findsOneWidget);
+    expect(find.text('0 Files'), findsOneWidget);
+
+    // The one in the empty state.
+    await tap(tester, find.text('Open a file').last);
+    expect(page.picks, 1);
+  });
+
+  testWidgets("no Open a file button when the platform can't pick",
+      (tester) async {
+    await show(tester, canPick: false);
+
+    expect(find.text('Open a file'), findsNothing);
+  });
+
+  testWidgets('search finds a file by name', (tester) async {
+    await show(tester, downloaded: [7], openedFiles: [(_link, 'Moons.cbz')]);
+
+    await tap(tester, find.byTooltip('Search'));
+    await tester.enterText(find.byType(TextField), 'moon');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ListTile), findsOneWidget);
+    expect(find.descendant(of: find.byType(ListTile), matching: find.text('Moons')),
+        findsOneWidget);
+
+    await tap(tester, find.byType(ListTile));
+    expect(find.byType(LocalFilePanel), findsOneWidget);
+  });
+
+  testWidgets('covers arrive after the list, and a failed one leaves its card',
+      (tester) async {
+    final page = await show(
+      tester,
+      downloaded: [7],
+      openedFiles: [(_link, 'Moons.cbz')],
+      prepare: (page) => page.reader.found[_link] = const FileDetails(
+          location: _link,
+          fingerprint: 'abc',
+          pageCount: 10,
+          coverPath: '/covers/abc.png'),
+    );
+
+    expect(page.reader.asked, containsAll([_link, '/nowhere/7.cbz']));
+    expect(find.byType(LocalFileCard), findsNWidgets(2));
+    expect(tester.widget<LocalFileCard>(card('Moons')).file.coverPath,
+        '/covers/abc.png');
+  });
+
+  testWidgets('details can bring a saved place with them, which reorders',
+      (tester) async {
+    await show(
+      tester,
+      openedFiles: [('content://x/a', 'Alpha.cbz'), (_link, 'Moons.cbz')],
+      prepare: (page) {
+        page.reader.found[_link] = moons;
+        page.library.comics['abc'] = DeviceComic(
+            fingerprint: 'abc',
+            name: 'Moons.cbz',
+            location: _link,
+            pageCount: 10,
+            currentPage: 5,
+            status: 'reading',
+            lastReadAt: DateTime.utc(2026));
+      },
+    );
+
+    expect(find.text('50% Read'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Moons')).dx,
+        lessThan(tester.getTopLeft(find.text('Alpha')).dx));
+  });
+
+  testWidgets('reloads when asked', (tester) async {
+    final page = await show(tester);
+
+    await page.files.addOpened(OpenedFile(
+        location: _link, name: 'Moons.cbz', addedAt: DateTime.utc(2026)));
+    page.refresh.value++;
+    await tester.pumpAndSettle();
+
+    expect(find.text('Moons'), findsOneWidget);
+  });
+
+  testWidgets('fits a portrait tablet and large text', (tester) async {
+    await show(tester, downloaded: [7], openedFiles: [(_link, 'Moons.cbz')]);
+
+    tester.view.physicalSize = const Size(736, 1280);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(LocalFileCard), findsNWidgets(2));
+  });
+}
