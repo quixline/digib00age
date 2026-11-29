@@ -247,6 +247,14 @@ class FakeDeviceChannel {
   /// Holds up opening until completed.
   Completer<void>? hold;
 
+  /// What the folder picker answers.
+  Map<String, Object?>? picksFolder;
+  /// What each added folder holds. Listing one that isn't here fails.
+  final folders = <String, List<Map<String, Object?>>>{};
+  /// Holds up listing until completed.
+  Completer<void>? holdListing;
+  bool failsToRelease = false;
+
   List<Object?> argumentsOf(String method) =>
       [for (final (name, argument) in calls) if (name == method) argument];
 
@@ -267,11 +275,32 @@ class FakeDeviceChannel {
         return copiesTo;
       case 'releaseAccess':
         return null;
+      case 'pickFolder':
+        return picksFolder;
+      case 'listFolder':
+        await holdListing?.future;
+        final found = folders[call.arguments];
+        if (found == null) throw PlatformException(code: 'LIST_FAILED');
+        return found;
+      case 'releaseFolder':
+        if (failsToRelease) throw PlatformException(code: 'RELEASE_FAILED');
+        return null;
       default:
         throw MissingPluginException(call.method);
     }
   }
 }
+
+/// One comic in a folder listing.
+Map<String, Object?> foundEntry(String location, String name,
+        {String path = '', int size = 100, int modified = 1}) =>
+    {
+      'uri': location,
+      'name': name,
+      'path': path,
+      'size': size,
+      'modified': modified,
+    };
 
 /// A real (tiny) CBZ with [pages] image entries.
 List<int> cbzBytes({int pages = 3}) {
