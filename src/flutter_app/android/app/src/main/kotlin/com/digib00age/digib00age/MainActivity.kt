@@ -124,7 +124,15 @@ class MainActivity : FlutterActivity() {
             "lasting" to lasting,
             // Where copyToCache put this file before files were read in place.
             "oldPath" to displayName?.let { File(cacheDir, it).absolutePath },
+            "provider" to providerName(uri),
         )
+    }
+
+    // The name of the app providing a link, where Android says.
+    private fun providerName(uri: Uri): String? {
+        val authority = uri.authority ?: return null
+        val provider = packageManager.resolveContentProvider(authority, 0) ?: return null
+        return provider.loadLabel(packageManager).toString()
     }
 
     private fun copyToCache(uri: Uri): String {
