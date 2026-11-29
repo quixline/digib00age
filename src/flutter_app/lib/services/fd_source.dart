@@ -70,6 +70,9 @@ class FdSource implements ZipSource {
 
   bool get isSeekable => _io.length(_fd) >= 0;
 
+  /// For reading on another thread while this one keeps it open.
+  int get descriptor => _fd;
+
   @override
   T withBytes<T>(T Function(ZipBytes bytes) body) {
     // Once closed, the number may be given to another file.

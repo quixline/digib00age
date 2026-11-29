@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,78 @@ bool isJunkEntry(String name) =>
     name.contains('/__MACOSX/');
 
 const _localFilePickerChannel = MethodChannel('digib00age/local_file_picker');
+
+/// Runs [work] away from the screen's thread.
+typedef Background = Future<R> Function<R>(R Function() work);
+
+Future<R> _isolate<R>(R Function() work) => Isolate.run(work);
+
+/// What a file's card shows, read from the file itself.
+class ComicFacts {
+  const ComicFacts({
+    required this.sizeBytes,
+    required this.pageCount,
+    required this.fingerprint,
+    this.cover,
+  });
+
+  final int sizeBytes;
+  final int pageCount;
+  /// See LocalCbzService.fingerprint.
+  final String fingerprint;
+  /// The first page, if there is one that can be read.
+  final Uint8List? cover;
+}
+
+// An archive's pages, without junk, by name.
+Map<String, ZipEntry> _pageEntries(ZipSource source) => {
+      for (final e in readZipEntries(source))
+        if (e.isFile &&
+            !isJunkEntry(e.name) &&
+            _imageExts.contains(p.extension(e.name).toLowerCase()))
+          e.name: e,
+    };
+
+// A hash of each page's checksum and unpacked size, in page order. Stored with
+// saved places, so it must not change.
+String _fingerprintOf(Map<String, ZipEntry> entries) {
+  final names = entries.keys.toList()..sort();
+  final data = ByteData(names.length * 12);
+  for (var i = 0; i < names.length; i++) {
+    final entry = entries[names[i]]!;
+    data.setUint32(i * 12, entry.crc32, Endian.little);
+    data.setUint64(i * 12 + 4, entry.size, Endian.little);
+  }
+  return sha256.convert(data.buffer.asUint8List()).toString();
+}
+
+ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
+  final entries = _pageEntries(source);
+  final names = entries.keys.toList()..sort();
+  Uint8List? cover;
+  if (names.isNotEmpty) {
+    try {
+      cover = readZipEntry(source, entries[names.first]!);
+    } catch (_) {
+      // The rest can still be told.
+    }
+  }
+  return ComicFacts(
+    sizeBytes: sizeBytes,
+    pageCount: names.length,
+    fingerprint: _fingerprintOf(entries),
+    cover: cover,
+  );
+}
+
+// Made here, outside the service, so that the work sent to another thread holds
+// nothing but what it needs. A descriptor is left open: whoever opened it
+// closes it.
+ComicFacts Function() _pathFacts(String path) =>
+    () => _factsFrom(FileZipSource(path), File(path).lengthSync());
+
+ComicFacts Function() _descriptorFacts(int fd, Descriptors io) =>
+    () => _factsFrom(FdSource(fd, io), io.length(fd));
 
 /// Whether a comic's location is a link Android hands over, which has to be
 /// opened before it is read, rather than a path.
@@ -207,13 +280,23 @@ class LocalCbzService {
   final _pages = <int, Uint8List>{};
   int _heldBytes = 0;
 
-  Map<String, ZipEntry> _imageEntries(String filePath) => {
-        for (final e in readZipEntries(_source(filePath)))
-          if (e.isFile &&
-              !isJunkEntry(e.name) &&
-              _imageExts.contains(p.extension(e.name).toLowerCase()))
-            e.name: e,
-      };
+  Map<String, ZipEntry> _imageEntries(String filePath) =>
+      _pageEntries(_source(filePath));
+
+  /// Reads a comic's facts without opening it for reading: it has its own
+  /// descriptor, and the open comic and its held pages are left alone. Throws
+  /// if the file can't be read.
+  Future<ComicFacts> inspect(String location,
+      {Background background = _isolate}) async {
+    if (!isContentLink(location)) return background(_pathFacts(location));
+    final source = await _openLink(location);
+    try {
+      return await background(
+          _descriptorFacts(source.descriptor, _descriptors));
+    } finally {
+      source.close();
+    }
+  }
 
   void _loadList(String filePath) {
     if (_cachedPath == filePath) return;
@@ -237,17 +320,8 @@ class LocalCbzService {
   /// it is: a hash of each page's checksum and unpacked size, in page order.
   /// Taken from the file list, so nothing is unpacked. Stored with the saved
   /// place, so it must not change.
-  String fingerprint(String filePath) {
-    final entries = _imageEntries(filePath);
-    final names = entries.keys.toList()..sort();
-    final data = ByteData(names.length * 12);
-    for (var i = 0; i < names.length; i++) {
-      final entry = entries[names[i]]!;
-      data.setUint32(i * 12, entry.crc32, Endian.little);
-      data.setUint64(i * 12 + 4, entry.size, Endian.little);
-    }
-    return sha256.convert(data.buffer.asUint8List()).toString();
-  }
+  String fingerprint(String filePath) =>
+      _fingerprintOf(_imageEntries(filePath));
 
   // Extract a single page image by index; returns raw bytes. A page still held
   // comes back as the same object, which lets the viewer reuse the picture it

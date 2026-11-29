@@ -1,0 +1,172 @@
+// Reading a file's size, pages, fingerprint and cover for its card
+// (v2.8 Item 2).
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:digib00age/services/file_catalogue.dart';
+import 'package:digib00age/services/file_details.dart';
+import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'support/fakes.dart';
+
+const _link = 'content://docs/comic';
+
+Future<R> _inline<R>(R Function() work) async => work();
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory dir;
+  late FakeDescriptors io;
+  late FakeDeviceChannel android;
+  late LocalCbzService localCbz;
+  late MemoryFileCatalogue files;
+  late FileDetailsReader reader;
+  var thumbnailFails = false;
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('digib00age_details_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    io = FakeDescriptors();
+    android = FakeDeviceChannel(io)..files[_link] = cbzBytes();
+    localCbz = LocalCbzService(descriptors: io, onAndroid: true);
+    files = MemoryFileCatalogue();
+    thumbnailFails = false;
+    reader = FileDetailsReader(
+      localCbz,
+      files,
+      coverDir: Directory(p.join(dir.path, 'covers')),
+      thumbnail: (page) async {
+        if (thumbnailFails) throw Exception('not a picture');
+        return Uint8List.fromList([...page, 0]);
+      },
+      background: _inline,
+    );
+  });
+
+  String copyOnDisk(List<int> bytes, [String name = 'same.cbz']) {
+    final path = p.join(dir.path, name);
+    File(path).writeAsBytesSync(bytes);
+    return path;
+  }
+
+  int opens() => android.argumentsOf('openForReading').length;
+
+  test("a link's size, pages, fingerprint and cover are read", () async {
+    final details = (await reader.read(_link))!;
+
+    expect(details.location, _link);
+    expect(details.sizeBytes, cbzBytes().length);
+    expect(details.pageCount, 3);
+    expect(details.fingerprint, localCbz.fingerprint(copyOnDisk(cbzBytes())));
+    // Made from the first page.
+    expect(File(details.coverPath!).readAsBytesSync(),
+        [...'page 1'.codeUnits, 0]);
+    expect(files.known[_link]!.coverPath, details.coverPath);
+  });
+
+  test('a path is read the same way', () async {
+    final path = copyOnDisk(cbzBytes(pages: 2));
+
+    final details = (await reader.read(path))!;
+
+    expect(details.pageCount, 2);
+    expect(details.sizeBytes, cbzBytes(pages: 2).length);
+    expect(android.calls, isEmpty);
+  });
+
+  test('a path can be read off the main thread', () async {
+    final path = copyOnDisk(cbzBytes());
+
+    final facts = await localCbz.inspect(path);
+
+    expect(facts.pageCount, 3);
+    expect(facts.fingerprint, localCbz.fingerprint(path));
+    expect(facts.cover, 'page 1'.codeUnits);
+  });
+
+  test('its descriptor is closed afterwards, also after a failure', () async {
+    await reader.read(_link);
+    expect(io.closed, hasLength(1));
+    expect(io.open, isEmpty);
+
+    android.files['content://docs/bad'] = [1, 2, 3];
+    await reader.read('content://docs/bad');
+    expect(io.open, isEmpty);
+  });
+
+  test('a comic being read is left alone', () async {
+    await localCbz.open(_link);
+    localCbz.readPage(_link, 0);
+
+    await reader.read(_link);
+
+    expect(localCbz.readPage(_link, 1), 'page 2'.codeUnits);
+    localCbz.close(_link);
+  });
+
+  test("a file read before isn't opened again", () async {
+    await reader.read(_link);
+    final again = (await reader.read(_link))!;
+
+    expect(again.pageCount, 3);
+    expect(opens(), 1);
+  });
+
+  test('a new stamp reads it afresh', () async {
+    await reader.read(_link, stamp: 1);
+    android.files[_link] = cbzBytes(pages: 5);
+
+    final details = (await reader.read(_link, stamp: 2))!;
+
+    expect(details.pageCount, 5);
+    expect(details.stamp, 2);
+  });
+
+  test('a missing cover file is made again', () async {
+    final cover = (await reader.read(_link))!.coverPath!;
+    File(cover).deleteSync();
+
+    await reader.read(_link);
+
+    expect(File(cover).existsSync(), isTrue);
+  });
+
+  test("a file that can't be opened or isn't a comic gives null", () async {
+    android.files['content://docs/bad'] = [1, 2, 3];
+
+    expect(await reader.read('content://docs/gone'), isNull);
+    expect(await reader.read('content://docs/bad'), isNull);
+    expect(await reader.read(p.join(dir.path, 'nowhere.cbz')), isNull);
+    expect(files.known, isEmpty);
+  });
+
+  test("a cover that can't be decoded keeps the other details", () async {
+    thumbnailFails = true;
+
+    final details = (await reader.read(_link))!;
+
+    expect(details.pageCount, 3);
+    expect(details.coverPath, isNull);
+    // Not tried again until the app restarts.
+    await reader.read(_link);
+    expect(opens(), 1);
+  });
+
+  test("details that can't be saved are still given", () async {
+    final failing = _FailingSave();
+    reader = FileDetailsReader(localCbz, failing,
+        coverDir: Directory(p.join(dir.path, 'covers')),
+        thumbnail: (page) async => page,
+        background: _inline);
+
+    expect((await reader.read(_link))!.pageCount, 3);
+  });
+}
+
+class _FailingSave extends MemoryFileCatalogue {
+  @override
+  Future<void> saveDetails(FileDetails details) async => throw Exception('full');
+}
