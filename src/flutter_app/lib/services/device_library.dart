@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'device_folders.dart';
 import 'file_catalogue.dart';
 import 'settings_service.dart';
 
@@ -60,6 +61,9 @@ class DeviceComic {
 abstract class DeviceLibrary {
   Future<DeviceComic?> find(String fingerprint);
 
+  /// Every saved comic, by fingerprint.
+  Future<Map<String, DeviceComic>> all();
+
   /// Adds the comic, or replaces the record with the same fingerprint.
   Future<void> save(DeviceComic comic);
 }
@@ -75,6 +79,8 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
   static const _table = 'comics';
   static const _openedTable = 'opened_files';
   static const _detailsTable = 'file_details';
+  static const _foldersTable = 'folders';
+  static const _folderFilesTable = 'folder_files';
 
   // Opened on first use. A failure isn't remembered, so a later call tries
   // again.
@@ -90,7 +96,7 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE $_table (
@@ -103,9 +109,14 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
               last_read_at TEXT
             )''');
           await _createFileTables(db);
+          await _createFolderTables(db);
         },
-        // Version 1 held only the comics, which are left as they are.
-        onUpgrade: (db, _, _) => _createFileTables(db),
+        // Version 1 held only the comics, version 2 added the file tables.
+        // What is there is left as it is.
+        onUpgrade: (db, from, _) async {
+          if (from < 2) await _createFileTables(db);
+          if (from < 3) await _createFolderTables(db);
+        },
       ),
     );
   }
@@ -127,6 +138,27 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
         fingerprint TEXT,
         cover_path TEXT
       )''');
+  }
+
+  static Future<void> _createFolderTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE $_foldersTable (
+        tree TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        added_at INTEGER NOT NULL
+      )''');
+    // A file's link names the folder it was listed through, so it is in one.
+    await db.execute('''
+      CREATE TABLE $_folderFilesTable (
+        location TEXT PRIMARY KEY,
+        tree TEXT NOT NULL,
+        name TEXT NOT NULL,
+        path TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        modified INTEGER NOT NULL
+      )''');
+    await db.execute(
+        'CREATE INDEX folder_files_tree ON $_folderFilesTable (tree)');
   }
 
   @override
@@ -190,17 +222,110 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
   Future<FileDetails?> details(String location) async {
     final rows = await (await _open())
         .query(_detailsTable, where: 'location = ?', whereArgs: [location]);
-    if (rows.isEmpty) return null;
-    final row = rows.single;
-    return FileDetails(
-      location: location,
-      sizeBytes: row['size'] as int?,
-      stamp: row['stamp'] as int?,
-      pageCount: row['page_count'] as int?,
-      fingerprint: row['fingerprint'] as String?,
-      coverPath: row['cover_path'] as String?,
+    return rows.isEmpty ? null : _detailsFrom(rows.single);
+  }
+
+  static FileDetails _detailsFrom(Map<String, Object?> row) => FileDetails(
+        location: row['location'] as String,
+        sizeBytes: row['size'] as int?,
+        stamp: row['stamp'] as int?,
+        pageCount: row['page_count'] as int?,
+        fingerprint: row['fingerprint'] as String?,
+        coverPath: row['cover_path'] as String?,
+      );
+
+  @override
+  Future<Map<String, FileDetails>> allDetails() async => {
+        for (final row in await (await _open()).query(_detailsTable))
+          row['location'] as String: _detailsFrom(row),
+      };
+
+  @override
+  Future<List<AddedFolder>> folders() async => [
+        for (final row in await (await _open())
+            .query(_foldersTable, orderBy: 'added_at, rowid'))
+          AddedFolder(
+            tree: row['tree'] as String,
+            name: row['name'] as String,
+            addedAt: DateTime.fromMicrosecondsSinceEpoch(
+                row['added_at'] as int,
+                isUtc: true),
+          ),
+      ];
+
+  @override
+  Future<void> addFolder(AddedFolder folder) async {
+    await (await _open()).insert(
+      _foldersTable,
+      {
+        'tree': folder.tree,
+        'name': folder.name,
+        'added_at': folder.addedAt.microsecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.ignore,
     );
   }
+
+  @override
+  Future<void> removeFolder(String tree) async =>
+      (await _open()).transaction((db) async {
+        await db.delete(_detailsTable,
+            where: 'location IN '
+                '(SELECT location FROM $_folderFilesTable WHERE tree = ?)',
+            whereArgs: [tree]);
+        for (final table in [_folderFilesTable, _foldersTable]) {
+          await db.delete(table, where: 'tree = ?', whereArgs: [tree]);
+        }
+      });
+
+  static FoundFile _foundFrom(Map<String, Object?> row) => FoundFile(
+        location: row['location'] as String,
+        name: row['name'] as String,
+        path: row['path'] as String,
+        size: row['size'] as int,
+        modified: row['modified'] as int,
+      );
+
+  @override
+  Future<List<FoundFile>> folderFiles(String tree) async => [
+        for (final row in await (await _open())
+            .query(_folderFilesTable, where: 'tree = ?', whereArgs: [tree]))
+          _foundFrom(row),
+      ];
+
+  @override
+  Future<({String tree, FoundFile file})?> folderFile(String location) async {
+    final rows = await (await _open()).query(_folderFilesTable,
+        where: 'location = ?', whereArgs: [location]);
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return (tree: row['tree'] as String, file: _foundFrom(row));
+  }
+
+  @override
+  Future<void> replaceFolderFiles(String tree, List<FoundFile> files) async =>
+      (await _open()).transaction((db) async {
+        final added = await db
+            .query(_foldersTable, where: 'tree = ?', whereArgs: [tree]);
+        if (added.isEmpty) return;
+        final batch = db.batch()
+          ..delete(_folderFilesTable, where: 'tree = ?', whereArgs: [tree]);
+        for (final f in files) {
+          batch.insert(
+            _folderFilesTable,
+            {
+              'location': f.location,
+              'tree': tree,
+              'name': f.name,
+              'path': f.path,
+              'size': f.size,
+              'modified': f.modified,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
 
   @override
   Future<void> saveDetails(FileDetails details) async {
@@ -222,11 +347,13 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
   Future<DeviceComic?> find(String fingerprint) async {
     final rows = await (await _open()).query(_table,
         where: 'fingerprint = ?', whereArgs: [fingerprint]);
-    if (rows.isEmpty) return null;
-    final row = rows.single;
+    return rows.isEmpty ? null : _comicFrom(rows.single);
+  }
+
+  static DeviceComic _comicFrom(Map<String, Object?> row) {
     final readAt = row['last_read_at'] as String?;
     return DeviceComic(
-      fingerprint: fingerprint,
+      fingerprint: row['fingerprint'] as String,
       name: row['name'] as String,
       location: row['location'] as String,
       pageCount: row['page_count'] as int,
@@ -235,6 +362,12 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
       lastReadAt: readAt == null ? null : DateTime.parse(readAt),
     );
   }
+
+  @override
+  Future<Map<String, DeviceComic>> all() async => {
+        for (final row in await (await _open()).query(_table))
+          row['fingerprint'] as String: _comicFrom(row),
+      };
 
   @override
   Future<void> save(DeviceComic comic) async {
