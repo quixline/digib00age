@@ -20,6 +20,7 @@ import '../widgets/local_file_card.dart';
 import '../widgets/local_file_panel.dart';
 import '../widgets/local_search_delegate.dart';
 import '../widgets/manage_folders_dialog.dart';
+import '../widgets/on_app_resume.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/view_toggle_button.dart';
@@ -90,7 +91,9 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   void initState() {
     super.initState();
     widget.refresh.addListener(_reload);
+    // What is saved shows at once; the folders are listed behind it.
     _reload();
+    unawaited(_rescan());
   }
 
   @override
@@ -109,6 +112,12 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
     contentRouteObserver.unsubscribe(this);
     widget.refresh.removeListener(_reload);
     super.dispose();
+  }
+
+  // Lists the added folders again, then shows what that found.
+  Future<void> _rescan() async {
+    await widget.folders.scan();
+    if (mounted) await _reload();
   }
 
   Future<void> _reload() async {
@@ -326,37 +335,42 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Widget build(BuildContext context) {
     final files = _files;
     final shown = files == null ? null : filterFiles(files, _filter);
-    // Android's Back goes up a folder; at the top it does what it always did.
-    return PopScope(
-      canPop: _view != _View.folders || _folder == null,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) _back();
-      },
-      child: Stack(
-        children: [
-          const Positioned.fill(child: PageBackdrop()),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppTopBar(
-                  onSearch: _search, onSettingsReturn: widget.onSettingsReturn),
-              ValueListenableBuilder<bool>(
-                valueListenable: widget.online,
-                builder: (_, online, _) => online
-                    ? const SizedBox.shrink()
-                    : _OfflineBanner(onRetry: widget.onRetry),
-              ),
-              _header(context, shown?.length),
-              Expanded(
-                child: shown == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : RefreshIndicator(
-                        onRefresh: _reload, child: _body(files!, shown)),
-              ),
-            ],
-          ),
-        ],
+    // Files may have been added or removed while the app was away. Android's
+    // Back goes up a folder; at the top it does what it always did.
+    return OnAppResume(
+      onResume: _rescan,
+      child: PopScope(
+        canPop: _view != _View.folders || _folder == null,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) _back();
+        },
+        child: Stack(
+          children: [
+            const Positioned.fill(child: PageBackdrop()),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTopBar(
+                    onSearch: _search,
+                    onSettingsReturn: widget.onSettingsReturn),
+                ValueListenableBuilder<bool>(
+                  valueListenable: widget.online,
+                  builder: (_, online, _) => online
+                      ? const SizedBox.shrink()
+                      : _OfflineBanner(onRetry: widget.onRetry),
+                ),
+                _header(context, shown?.length),
+                Expanded(
+                  child: shown == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : RefreshIndicator(
+                          onRefresh: _rescan, child: _body(files!, shown)),
+                ),
+              ],
+            ),
+          ],
         ),
+      ),
     );
   }
 
