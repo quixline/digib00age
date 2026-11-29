@@ -1,10 +1,12 @@
 // The Local files page (v2.8 Item 2).
 import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
+import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
+import 'package:digib00age/services/folder_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/local_files.dart';
 import 'package:digib00age/services/sync_service.dart';
@@ -29,7 +31,7 @@ class _FakeReader extends FileDetailsReader {
   final asked = <String>[];
 
   @override
-  Future<FileDetails?> read(String location, {int? stamp}) async {
+  Future<FileDetails?> read(String location, {int? stamp, int? size}) async {
     asked.add(location);
     final details = found[location];
     if (details != null) await files.saveDetails(details);
@@ -100,6 +102,8 @@ void main() {
       home: Scaffold(
         body: LocalFilesScreen(
           service: LocalFilesService(
+            folders: FolderService(
+                DeviceFolders(onAndroid: true), page.files),
             settings: settings,
             downloads: page.downloads,
             syncStore: page.store,

@@ -1,13 +1,16 @@
-// Everything on this device that can be read, as one list (v2.8 Item 2):
-// downloads and the files opened one at a time, with the place saved for each.
+// Every comic on this device, as one list (v2.8 Items 2 and 3): downloads, the
+// files in added folders and those opened one at a time, with the place saved
+// for each.
 import 'package:path/path.dart' as p;
 
 import '../models/downloaded_issue.dart';
 import '../models/local_file.dart';
+import 'device_folders.dart';
 import 'device_library.dart';
 import 'device_location.dart';
 import 'download_service.dart';
 import 'file_catalogue.dart';
+import 'folder_service.dart';
 import 'local_cbz_service.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
@@ -42,6 +45,113 @@ List<LocalFile> searchFiles(List<LocalFile> files, String query) {
   ];
 }
 
+/// Stands for the downloads in folder view, where an added folder is named by
+/// its link.
+const appFolder = 'app';
+
+/// A folder as folder view shows it.
+class FolderEntryTile {
+  const FolderEntryTile({
+    required this.name,
+    required this.folder,
+    required this.path,
+    required this.folderCount,
+    required this.fileCount,
+  });
+
+  final String name;
+  /// The added folder's link, or [appFolder].
+  final String folder;
+  /// The folders between that and this one, "/" between them.
+  final String path;
+  /// What is directly inside it.
+  final int folderCount;
+  final int fileCount;
+}
+
+/// What folder view shows at one place: its folders, then its files.
+class FolderLevel {
+  const FolderLevel({required this.folders, required this.files});
+
+  final List<FolderEntryTile> folders;
+  final List<LocalFile> files;
+}
+
+/// The level of [folder] and [path], from the listed [files]. With no [folder],
+/// the top: the reachable added folders, the downloads and the files opened on
+/// their own.
+FolderLevel folderLevel(
+  List<LocalFile> files,
+  List<FolderState> folders, {
+  String? folder,
+  String path = '',
+}) {
+  final downloads = [
+    for (final f in files)
+      if (f.isDownload) f,
+  ];
+  if (folder == appFolder) {
+    return FolderLevel(folders: const [], files: downloads);
+  }
+  if (folder == null) {
+    return FolderLevel(
+      folders: [
+        if (downloads.isNotEmpty)
+          FolderEntryTile(
+            name: 'Downloaded in app',
+            folder: appFolder,
+            path: '',
+            folderCount: 0,
+            fileCount: downloads.length,
+          ),
+        for (final s in folders)
+          if (s.reachable)
+            _tile(files, folderLabel(s.folder.tree, s.folder.name),
+                s.folder.tree, ''),
+      ],
+      files: [
+        for (final f in files)
+          if (!f.isDownload && f.folder == null) f,
+      ],
+    );
+  }
+  return FolderLevel(
+    folders: [
+      for (final name in _subfolders(files, folder, path))
+        _tile(files, name, folder, path.isEmpty ? name : '$path/$name'),
+    ],
+    files: _filesAt(files, folder, path),
+  );
+}
+
+List<LocalFile> _filesAt(List<LocalFile> files, String folder, String path) => [
+      for (final f in files)
+        if (f.folder == folder && f.path == path) f,
+    ];
+
+// The names of the folders directly inside one, in order.
+List<String> _subfolders(List<LocalFile> files, String folder, String path) {
+  final inside = path.isEmpty ? '' : '$path/';
+  return {
+    for (final f in files)
+      if (f.folder == folder &&
+          f.path.isNotEmpty &&
+          f.path.startsWith(inside))
+        f.path.substring(inside.length).split('/').first,
+  }.toList()
+    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+}
+
+FolderEntryTile _tile(
+        List<LocalFile> files, String name, String folder, String path) =>
+    FolderEntryTile(
+      name: name,
+      folder: folder,
+      path: path,
+      folderCount: _subfolders(files, folder, path).length,
+      fileCount: _filesAt(files, folder, path).length,
+    );
+
 // A saved place, wherever it is kept.
 typedef _Place = ({int page, String status, DateTime? readAt});
 
@@ -63,6 +173,7 @@ class LocalFilesService {
     required this.syncStore,
     required this.library,
     required this.files,
+    required this.folders,
     required this.localCbz,
   });
 
@@ -71,33 +182,70 @@ class LocalFilesService {
   final SyncStore syncStore;
   final DeviceLibrary library;
   final FileCatalogue files;
+  final FolderService folders;
   final LocalCbzService localCbz;
 
-  /// In the order shown. Uses only what has been saved; no file is opened.
-  Future<List<LocalFile>> list() async => [
-        for (final d in downloads.list()) await _download(d),
-        for (final f in await _openedFiles()) await _opened(f),
-      ]..sort(_byLastRead);
+  /// In the order shown. Uses only what has been saved; no file is opened and
+  /// no folder is listed. Files in a folder that can't be reached are left out.
+  Future<List<LocalFile>> list() async {
+    // Read once each: there may be thousands of files.
+    final details = await _orElse(files.allDetails, <String, FileDetails>{});
+    final comics = await _orElse(library.all, <String, DeviceComic>{});
+    final inFolders = await _orElse(
+        () async => [
+              for (final folder in await files.folders())
+                if (folders.isReachable(folder.tree))
+                  for (final found in await files.folderFiles(folder.tree))
+                    _folderCard(folder, found,
+                        _current(found, details[found.location]),
+                        (fingerprint) => comics[fingerprint]),
+            ],
+        <LocalFile>[]);
+    // A file also opened on its own shows once, as the folder's.
+    final covered = {for (final f in inFolders) _sameFile(f.location)};
+    return [
+      for (final d in downloads.list())
+        _download(d, details[d.localFilePath]),
+      ...inFolders,
+      for (final f in await _openedFiles())
+        if (!covered.contains(_sameFile(f.location)))
+          _opened(f, details[f.location],
+              comics[details[f.location]?.fingerprint]),
+    ]..sort(_byLastRead);
+  }
 
   /// One card, rebuilt; null if the file is no longer listed.
   Future<LocalFile?> file(String location) async {
     for (final d in downloads.list()) {
-      if (d.localFilePath == location) return _download(d);
+      if (d.localFilePath == location) {
+        return _download(d, await _details(location));
+      }
+    }
+    final listed = await _orElse(() => files.folderFile(location), null);
+    if (listed != null) {
+      if (!folders.isReachable(listed.tree)) return null;
+      final folder = (await files.folders())
+          .where((f) => f.tree == listed.tree)
+          .firstOrNull;
+      if (folder == null) return null;
+      final details = _current(listed.file, await _details(location));
+      final comic = await _comic(details?.fingerprint);
+      return _folderCard(folder, listed.file, details, (_) => comic);
     }
     for (final f in await _openedFiles()) {
-      if (f.location == location) return _opened(f);
+      if (f.location != location) continue;
+      final details = await _details(location);
+      return _opened(f, details, await _comic(details?.fingerprint));
     }
     return null;
   }
 
+  // What tells one file from another, however its link was come by.
+  static String _sameFile(String location) => storageId(location) ?? location;
+
   // Downloads still list if these can't be read.
-  Future<List<OpenedFile>> _openedFiles() async {
-    try {
-      return await files.opened();
-    } catch (_) {
-      return const [];
-    }
-  }
+  Future<List<OpenedFile>> _openedFiles() =>
+      _orElse(files.opened, <OpenedFile>[]);
 
   /// Returns the place to the first page. A download's mark is queued for the
   /// server: the caller sends it.
@@ -132,10 +280,9 @@ class LocalFilesService {
   Future<void> deleteDownload(LocalFile file) =>
       downloads.delete(file.issueId!);
 
-  Future<LocalFile> _download(DownloadedIssue d) async {
+  LocalFile _download(DownloadedIssue d, FileDetails? saved) {
     final stamp = d.downloadedAt.millisecondsSinceEpoch;
-    var details = await _details(d.localFilePath);
-    if (details?.stamp != stamp) details = null;
+    final details = saved?.stamp == stamp ? saved : null;
 
     final record = syncStore.find(d.issueId);
     final _Place place;
@@ -173,24 +320,47 @@ class LocalFilesService {
     );
   }
 
-  Future<LocalFile> _opened(OpenedFile f) async {
-    final details = await _details(f.location);
-    final fingerprint = details?.fingerprint;
-    DeviceComic? comic;
-    if (fingerprint != null) {
-      try {
-        comic = await library.find(fingerprint);
-      } catch (_) {
-        // Shown as unread; the reader says what is wrong.
-      }
-    }
-    final place = comic == null
-        ? _placeByPath(f.location)
-        : (
-            page: comic.currentPage,
-            status: comic.status,
-            readAt: comic.lastReadAt,
-          );
+  // Details read from the file as it was last listed, or null.
+  static FileDetails? _current(FoundFile found, FileDetails? saved) =>
+      saved != null &&
+              saved.stamp == found.modified &&
+              (found.size == 0 || saved.sizeBytes == found.size)
+          ? saved
+          : null;
+
+  LocalFile _folderCard(AddedFolder folder, FoundFile found,
+      FileDetails? current, DeviceComic? Function(String?) comicFor) {
+    // CBR isn't read yet, so nothing is known or kept about one.
+    final supported = p.extension(found.name).toLowerCase() == '.cbz';
+    final details = supported ? current : null;
+    final comic = comicFor(details?.fingerprint);
+    final place = supported ? _placeOf(found.location, comic) : _unread;
+    final where = describeLocation(found.location,
+        provider: [folder.name, if (found.path.isNotEmpty) found.path]
+            .join('/'));
+    return LocalFile(
+      location: found.location,
+      title: p.basenameWithoutExtension(found.name),
+      fileName: found.name,
+      shortLocation: where.short,
+      fullLocation: where.full,
+      status: supported ? LocalStatus.notChecked : null,
+      folder: folder.tree,
+      path: found.path,
+      supported: supported,
+      stamp: found.modified,
+      sizeBytes: found.size > 0 ? found.size : details?.sizeBytes,
+      pageCount: details?.pageCount ?? comic?.pageCount,
+      coverPath: details?.coverPath,
+      fingerprint: details?.fingerprint,
+      currentPage: place.page,
+      readState: place.status,
+      lastReadAt: place.readAt,
+    );
+  }
+
+  LocalFile _opened(OpenedFile f, FileDetails? details, DeviceComic? comic) {
+    final place = _placeOf(f.location, comic);
     final where = describeLocation(f.location, provider: f.provider);
     return LocalFile(
       location: f.location,
@@ -202,12 +372,21 @@ class LocalFilesService {
       sizeBytes: details?.sizeBytes,
       pageCount: details?.pageCount ?? comic?.pageCount,
       coverPath: details?.coverPath,
-      fingerprint: fingerprint,
+      fingerprint: details?.fingerprint,
       currentPage: place.page,
       readState: place.status,
       lastReadAt: place.readAt,
     );
   }
+
+  // The device library's place, or one saved the old way.
+  _Place _placeOf(String location, DeviceComic? comic) => comic == null
+      ? _placeByPath(location)
+      : (
+          page: comic.currentPage,
+          status: comic.status,
+          readAt: comic.lastReadAt,
+        );
 
   // A place saved by path, before the device library.
   _Place _placeByPath(String location) {
@@ -222,11 +401,20 @@ class LocalFilesService {
     return (page: page, status: status, readAt: null);
   }
 
-  Future<FileDetails?> _details(String location) async {
+  // What can't be read leaves the card without it; the reader says what is
+  // wrong.
+  Future<T> _orElse<T>(Future<T> Function() read, T otherwise) async {
     try {
-      return await files.details(location);
+      return await read();
     } catch (_) {
-      return null;
+      return otherwise;
     }
   }
+
+  Future<FileDetails?> _details(String location) =>
+      _orElse(() => files.details(location), null);
+
+  Future<DeviceComic?> _comic(String? fingerprint) async => fingerprint == null
+      ? null
+      : await _orElse(() => library.find(fingerprint), null);
 }

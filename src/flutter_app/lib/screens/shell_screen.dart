@@ -9,6 +9,8 @@ import '../services/sync_store.dart';
 import '../services/device_library.dart';
 import '../services/file_catalogue.dart';
 import '../services/file_details.dart';
+import '../services/device_folders.dart';
+import '../services/folder_service.dart';
 import '../services/local_files.dart';
 import '../models/local_file.dart';
 import '../route_observer.dart';
@@ -67,7 +69,10 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   final _libraryRefresh = ValueNotifier<int>(0);
   final _online = ValueNotifier<bool>(false);
 
+  late final _folders = FolderService(
+      DeviceFolders(onAndroid: widget.localCbz.canPickFiles), widget.files);
   late final _localFiles = LocalFilesService(
+    folders: _folders,
     settings: widget.settings,
     downloads: widget.downloads,
     syncStore: widget.syncStore,

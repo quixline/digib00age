@@ -45,14 +45,27 @@ String? storageId(String location) {
   return rest.isEmpty ? 'primary:Documents' : 'primary:Documents/$rest';
 }
 
+/// What an added folder is called: where it is in Android's storage, as
+/// "Download/Comics", or else its own [name].
+String folderLabel(String tree, String name) {
+  final id = storageId(tree);
+  return id == null ? name : _words(id, _folders(id)).short;
+}
+
 ({String short, String full})? _storageFolder(String location) {
   final id = storageId(location);
   if (id == null) return null;
-  final colon = id.indexOf(':');
-  final volume = id.substring(0, colon);
-  final folders = id.substring(colon + 1).split('/')
-    ..removeLast(); // the file itself
-  final internal = volume == 'primary';
+  // The last part is the file itself.
+  return _words(id, _folders(id)..removeLast());
+}
+
+List<String> _folders(String id) {
+  final path = id.substring(id.indexOf(':') + 1);
+  return path.isEmpty ? [] : path.split('/');
+}
+
+({String short, String full}) _words(String id, List<String> folders) {
+  final internal = id.startsWith('primary:');
   final storage = internal ? 'Internal storage' : 'SD card';
   final short = folders.isEmpty
       ? storage

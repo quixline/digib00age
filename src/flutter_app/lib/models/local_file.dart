@@ -20,6 +20,9 @@ class LocalFile {
     required this.shortLocation,
     required this.fullLocation,
     required this.status,
+    this.folder,
+    this.path = '',
+    this.supported = true,
     this.issueId,
     this.stamp,
     this.sizeBytes,
@@ -38,12 +41,20 @@ class LocalFile {
   final String fileName;
   final String shortLocation;
   final String fullLocation;
-  final LocalStatus status;
+  /// Null for a file the app can't read yet, which has none.
+  final LocalStatus? status;
+
+  /// The added folder holding the file, by its link.
+  final String? folder;
+  /// The folders between [folder] and the file, "/" between them.
+  final String path;
+  /// Whether the app can read this kind of file. CBR can't be, yet.
+  final bool supported;
 
   /// Set for a download.
   final int? issueId;
-  /// A download: when it was downloaded, in milliseconds. Details read from an
-  /// earlier copy don't count.
+  /// A download: when it was downloaded; a file in a folder: when it last
+  /// changed. In milliseconds. Details read from an earlier version don't count.
   final int? stamp;
 
   final int? sizeBytes;

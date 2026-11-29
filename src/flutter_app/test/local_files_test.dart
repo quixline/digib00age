@@ -2,9 +2,11 @@
 import 'dart:convert';
 
 import 'package:digib00age/models/local_file.dart';
+import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
+import 'package:digib00age/services/folder_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/local_files.dart';
 import 'package:digib00age/services/settings_service.dart';
@@ -14,6 +16,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 
 const _link = 'content://docs/comic';
+
+const _storage = 'content://com.android.externalstorage.documents';
+const _tree = '$_storage/tree/primary%3ADownload%2FComics';
+
+// A file's link as listed through the folder, and as picked on its own.
+String _inFolder(String file) => '$_tree/document/'
+    '${Uri.encodeComponent('primary:Download/Comics/$file')}';
+String _picked(String file) => '$_storage/document/'
+    '${Uri.encodeComponent('primary:Download/Comics/$file')}';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +36,7 @@ void main() {
   late MemoryFileCatalogue files;
   late FakeDeviceChannel android;
   late LocalFilesService service;
+  late FolderService folders;
 
   Future<void> start([Map<String, Object> prefs = const {}]) async {
     settings = await loadSettings(prefs);
@@ -35,7 +47,9 @@ void main() {
     store = SyncStore(settings.prefs);
     library = MemoryDeviceLibrary();
     files = MemoryFileCatalogue();
+    folders = FolderService(DeviceFolders(onAndroid: true), files);
     service = LocalFilesService(
+      folders: folders,
       settings: settings,
       downloads: downloads,
       syncStore: store,
@@ -80,6 +94,290 @@ void main() {
           lastReadAt: readAt);
 
   Future<LocalFile> only() async => (await service.list()).single;
+
+  FoundFile found(String file, {int size = 100, int modified = 1}) {
+    final cut = file.lastIndexOf('/');
+    return FoundFile(
+        location: _inFolder(file),
+        name: file.substring(cut + 1),
+        path: cut < 0 ? '' : file.substring(0, cut),
+        size: size,
+        modified: modified);
+  }
+
+  // The folder added, holding the files given by their path inside it.
+  Future<void> folder(List<String> names,
+      {String tree = _tree, String name = 'Comics'}) async {
+    await files.addFolder(
+        AddedFolder(tree: tree, name: name, addedAt: DateTime.utc(2026)));
+    await files.replaceFolderFiles(tree, [for (final n in names) found(n)]);
+  }
+
+  // Details read from a listed file as it is now.
+  Future<void> read(String file, String fingerprint,
+          {int size = 100, int modified = 1}) =>
+      files.saveDetails(FileDetails(
+          location: _inFolder(file),
+          sizeBytes: size,
+          stamp: modified,
+          fingerprint: fingerprint,
+          pageCount: 10,
+          coverPath: '/covers/$fingerprint.png'));
+
+  group('folders', () {
+    test('folder files list with their folder as location', () async {
+      await start();
+      await folder(['Moons.cbz', 'Zines/Old/Salt.cbz']);
+
+      final listed = await service.list();
+
+      expect([
+        for (final f in listed)
+          (f.title, f.fileName, f.shortLocation, f.folder, f.path)
+      ], [
+        ('Moons', 'Moons.cbz', 'Download/Comics', _tree, ''),
+        (
+          'Salt',
+          'Salt.cbz',
+          'Download/Comics/Zines/Old',
+          _tree,
+          'Zines/Old'
+        ),
+      ]);
+      expect(listed.first.fullLocation, 'Internal storage / Download / Comics');
+      expect(listed.first.location, _inFolder('Moons.cbz'));
+      expect(listed.first.status, LocalStatus.notChecked);
+      expect(listed.first.supported, isTrue);
+      expect(listed.first.isDownload, isFalse);
+    });
+
+    test("another app's folder is named by the folder", () async {
+      await start();
+      await files.addFolder(AddedFolder(
+          tree: 'content://drive/tree/1',
+          name: 'My comics',
+          addedAt: DateTime.utc(2026)));
+      await files.replaceFolderFiles('content://drive/tree/1', const [
+        FoundFile(
+            location: 'content://drive/tree/1/document/2',
+            name: 'a.cbz',
+            path: 'Zines',
+            size: 1,
+            modified: 1),
+      ]);
+
+      expect((await only()).shortLocation, 'My comics/Zines');
+    });
+
+    test('their size is known before they are read', () async {
+      await start();
+      await folder(['Moons.cbz']);
+
+      final file = await only();
+
+      expect(file.sizeBytes, 100);
+      expect(file.stamp, 1);
+      expect(file.pageCount, isNull);
+      expect(file.coverPath, isNull);
+    });
+
+    test('their progress comes by fingerprint, also after a rename', () async {
+      await start();
+      await library.save(comic('abc', page: 5, status: 'reading'));
+      await folder(['Moons.cbz']);
+      await read('Moons.cbz', 'abc');
+
+      var file = await only();
+      expect((file.currentPage, file.readState, file.coverPath),
+          (5, 'reading', '/covers/abc.png'));
+
+      await folder(['New name.cbz']);
+      await read('New name.cbz', 'abc');
+
+      file = await only();
+      expect((file.title, file.currentPage), ('New name', 5));
+    });
+
+    test("details of an earlier version of a file don't count", () async {
+      await start();
+      await folder(['Moons.cbz']);
+
+      for (final (size, modified) in [(99, 1), (100, 2)]) {
+        await read('Moons.cbz', 'abc', size: size, modified: modified);
+        expect((await only()).coverPath, isNull);
+        expect((await only()).fingerprint, isNull);
+      }
+    });
+
+    test('files of an unreachable folder leave the list', () async {
+      await start(downloaded([7]));
+      await folder(['Moons.cbz']);
+      expect(await service.list(), hasLength(2));
+
+      await folders.scan(); // Android has no such folder.
+
+      expect((await only()).issueId, 7);
+      expect(await service.file(_inFolder('Moons.cbz')), isNull);
+    });
+
+    test('a file opened on its own and in a folder shows once, and returns '
+        'when the folder goes', () async {
+      await start();
+      await open(_picked('Moons.cbz'), 'Moons.cbz');
+      await open(_picked('Other.cbz'), 'Other.cbz');
+      await folder(['Moons.cbz']);
+
+      expect([for (final f in await service.list()) (f.title, f.folder)],
+          [('Moons', _tree), ('Other', null)]);
+
+      await folders.remove(_tree);
+
+      expect([for (final f in await service.list()) f.location],
+          [_picked('Moons.cbz'), _picked('Other.cbz')]);
+    });
+
+    test('a CBR file has no status or progress and only All keeps it',
+        () async {
+      await start({'local_progress:${_inFolder('Ledger.CBR')}': '4/10'});
+      await folder(['Ledger.CBR']);
+      await read('Ledger.CBR', 'abc');
+      await library.save(comic('abc', page: 5, status: 'reading'));
+
+      final file = await only();
+
+      expect(file.title, 'Ledger');
+      expect(file.supported, isFalse);
+      expect(file.status, isNull);
+      expect((file.currentPage, file.readState), (0, 'unread'));
+      expect(file.pageCount, isNull);
+      expect(file.coverPath, isNull);
+      expect(file.canBeMarked, isFalse);
+      expect(file.sizeBytes, 100);
+      for (final filter in LocalFilter.values) {
+        expect(filterFiles([file], filter),
+            hasLength(filter == LocalFilter.all ? 1 : 0),
+            reason: filter.label);
+      }
+    });
+
+    test('one folder card can be rebuilt on its own', () async {
+      await start();
+      await folder(['Moons.cbz', 'Salt.cbz']);
+      await read('Moons.cbz', 'abc');
+      await library.save(comic('abc', page: 5, status: 'reading'));
+      files.allDetailsReads = 0;
+      library.allReads = 0;
+
+      final file = (await service.file(_inFolder('Moons.cbz')))!;
+
+      expect((file.title, file.currentPage, file.folder), ('Moons', 5, _tree));
+      expect((files.allDetailsReads, library.allReads), (0, 0));
+    });
+
+    test("downloads list even if the folders can't be read", () async {
+      await start(downloaded([7]));
+      files.failsToListFolders = true;
+
+      expect((await only()).issueId, 7);
+    });
+
+    test('a thousand files are listed with two storage reads', () async {
+      await start();
+      final names = [for (var i = 0; i < 1000; i++) 'comic $i.cbz'];
+      await folder(names);
+      for (var i = 0; i < names.length; i++) {
+        await read(names[i], 'print $i');
+        await library.save(comic('print $i'));
+      }
+      files.detailsReads = 0;
+
+      expect(await service.list(), hasLength(1000));
+
+      expect((files.allDetailsReads, files.detailsReads), (1, 0));
+      expect((library.allReads, library.finds), (1, 0));
+    });
+  });
+
+  group('folder view', () {
+    Future<FolderLevel> level({String? folder, String path = ''}) async =>
+        folderLevel(await service.list(), await folders.states(),
+            folder: folder, path: path);
+
+    List<(String, int, int)> tiles(FolderLevel level) => [
+          for (final t in level.folders) (t.name, t.folderCount, t.fileCount),
+        ];
+
+    List<String> titles(FolderLevel level) =>
+        [for (final f in level.files) f.title];
+
+    const names = [
+      'Top.cbz',
+      'zines/Z.cbz',
+      'Night Harbour/N.cbz',
+      'Night Harbour/Old/O1.cbz',
+      'Night Harbour/Old/O2.cbz',
+    ];
+
+    test('the top level shows folders, Downloaded in app and files opened on '
+        'their own', () async {
+      await start(downloaded([7, 8]));
+      await open(_link, 'Loose.cbz');
+      await folder(names);
+      await files.addFolder(AddedFolder(
+          tree: '$_storage/tree/1A2B-3C4D%3AComics',
+          name: 'Comics',
+          addedAt: DateTime.utc(2026, 2)));
+      await files.addFolder(AddedFolder(
+          tree: '$_storage/tree/primary%3AGone',
+          name: 'Gone',
+          addedAt: DateTime.utc(2026, 3)));
+      android.folders['$_storage/tree/1A2B-3C4D%3AComics'] = [];
+      android.folders[_tree] = [
+        for (final n in names)
+          foundEntry(_inFolder(n), found(n).name, path: found(n).path),
+      ];
+      await folders.scan();
+
+      final top = await level();
+
+      expect(tiles(top), [
+        ('Downloaded in app', 0, 2),
+        ('Download/Comics', 2, 1),
+        ('SD card/Comics', 0, 0),
+      ]);
+      expect([for (final t in top.folders) t.folder],
+          ['app', _tree, '$_storage/tree/1A2B-3C4D%3AComics']);
+      expect(titles(top), ['Loose']);
+    });
+
+    test('with no downloads there is no tile for them', () async {
+      await start();
+      await folder(['a.cbz']);
+
+      expect(tiles(await level()), [('Download/Comics', 0, 1)]);
+    });
+
+    test('inside a folder, its subfolders then its files', () async {
+      await start(downloaded([7]));
+      await folder(names);
+
+      final inside = await level(folder: _tree);
+
+      expect(tiles(inside), [('Night Harbour', 1, 1), ('zines', 0, 1)]);
+      expect([for (final t in inside.folders) (t.folder, t.path)],
+          [(_tree, 'Night Harbour'), (_tree, 'zines')]);
+      expect(titles(inside), ['Top']);
+
+      final deeper = await level(folder: _tree, path: 'Night Harbour');
+      expect(tiles(deeper), [('Old', 0, 2)]);
+      expect(deeper.folders.single.path, 'Night Harbour/Old');
+      expect(titles(deeper), ['N']);
+
+      final app = await level(folder: 'app');
+      expect(app.folders, isEmpty);
+      expect(titles(app), ['The Foundry #1']);
+    });
+  });
 
   test('downloads and opened files appear together, one card each', () async {
     await start(downloaded([7]));
