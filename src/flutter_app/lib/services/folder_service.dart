@@ -49,6 +49,9 @@ class FolderService {
 
   bool isReachable(String tree) => !_unreachable.contains(tree);
 
+  /// Completes when the scan under way ends; at once if there is none.
+  Future<void> get settled => _scanning ?? Future.value();
+
   /// Asks for a folder, adds it and lists it. A folder already covered by an
   /// added one isn't added; one that covers added folders takes their place.
   Future<AddResult> add() async {

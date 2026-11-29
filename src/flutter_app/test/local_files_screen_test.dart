@@ -14,6 +14,7 @@ import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
 import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/local_file_panel.dart';
+import 'package:digib00age/widgets/manage_folders_dialog.dart';
 import 'package:digib00age/widgets/status_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,25 @@ import 'support/fakes.dart';
 
 const _link = 'content://com.android.externalstorage.documents/document/'
     'primary%3ADownload%2FComics%2FMoons.cbz';
+
+const _tree = 'content://com.android.externalstorage.documents/tree/'
+    'primary%3ADownload%2FComics';
+const _scans = 'content://com.android.externalstorage.documents/tree/'
+    'primary%3ADocuments%2FScans';
+
+// The link of a file listed through a folder, by its path inside it.
+String _at(String tree, String file) => '$tree/document/'
+    '${Uri.encodeComponent('${Uri.decodeComponent(tree.split('/').last)}/$file')}';
+
+// What Android lists for a folder holding these files.
+List<Map<String, Object?>> _listing(String tree, List<String> files) => [
+      for (final file in files)
+        foundEntry(_at(tree, file), file.split('/').last,
+            path: file.contains('/')
+                ? file.substring(0, file.lastIndexOf('/'))
+                : '',
+            size: 2048),
+    ];
 
 /// Gives each location the details set for it, and none otherwise.
 class _FakeReader extends FileDetailsReader {
@@ -53,6 +73,7 @@ class _Page {
   late final SyncStore store;
   late final _FakeReader reader;
   late final FakeDeviceChannel android;
+  late final FolderService folders;
 }
 
 void main() {
@@ -63,6 +84,8 @@ void main() {
     List<FileDetails> details = const [],
     bool online = true,
     bool canPick = true,
+    bool folderSupport = true,
+    Map<String, List<String>> folders = const {},
     void Function(_Page page)? prepare,
   }) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -95,15 +118,32 @@ void main() {
     for (final d in details) {
       await page.files.saveDetails(d);
     }
+    page.folders = FolderService(
+        DeviceFolders(onAndroid: folderSupport), page.files);
+    for (final MapEntry(key: tree, value: names) in folders.entries) {
+      final listing = _listing(tree, names);
+      page.android.folders[tree] = listing;
+      await page.files.addFolder(AddedFolder(
+          tree: tree, name: 'Folder', addedAt: DateTime.utc(2026, 1, ++added)));
+      await page.files.replaceFolderFiles(tree, [
+        for (final f in listing)
+          FoundFile(
+              location: f['uri'] as String,
+              name: f['name'] as String,
+              path: f['path'] as String,
+              size: f['size'] as int,
+              modified: f['modified'] as int),
+      ]);
+    }
     prepare?.call(page);
 
     await tester.pumpWidget(MaterialApp(
       theme: buildDarkTheme(),
       home: Scaffold(
         body: LocalFilesScreen(
+          folders: page.folders,
           service: LocalFilesService(
-            folders: FolderService(
-                DeviceFolders(onAndroid: true), page.files),
+            folders: page.folders,
             settings: settings,
             downloads: page.downloads,
             syncStore: page.store,
@@ -350,10 +390,6 @@ void main() {
     final page = await show(tester);
 
     expect(find.text('No files on this tablet yet'), findsOneWidget);
-    expect(
-        find.text('Open a comic from this tablet, or download one from your '
-            'server, and it appears here.'),
-        findsOneWidget);
     expect(find.text('0 Files'), findsOneWidget);
 
     // The one in the empty state.
@@ -366,6 +402,210 @@ void main() {
     await show(tester, canPick: false);
 
     expect(find.text('Open a file'), findsNothing);
+  });
+
+  group('folders', () {
+    final dialog = find.byType(ManageFoldersDialog);
+    Finder inDialog(String words) =>
+        find.descendant(of: dialog, matching: find.text(words));
+
+    testWidgets('Manage folders lists folders with their counts',
+        (tester) async {
+      await show(tester, folders: {
+        _tree: ['a.cbz', 'Zines/b.cbz'],
+        _scans: ['c.cbz'],
+      });
+      expect(
+          tester.getTopLeft(find.text('Manage folders')).dx,
+          lessThan(tester.getTopLeft(find.text('Open a file')).dx));
+
+      await tap(tester, find.text('Manage folders'));
+
+      for (final words in [
+        'Folders on this tablet',
+        'Download/Comics',
+        '2 files',
+        'Documents/Scans',
+        '1 file',
+        "Removing a folder doesn't delete any files, and your reading places "
+            "are kept. The whole Download folder can't be added, only a "
+            'folder inside it.',
+        'Add a folder',
+      ]) {
+        expect(inDialog(words), findsOneWidget, reason: words);
+      }
+      expect(inDialog('Remove'), findsNWidgets(2));
+
+      tester.view.physicalSize = const Size(736, 1280);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('adding from the dialog shows the new files', (tester) async {
+      final page = await show(tester);
+      page.android.picksFolder = {'uri': _tree, 'name': 'Comics'};
+      page.android.folders[_tree] = _listing(_tree, ['Moons.cbz']);
+
+      await tap(tester, find.text('Manage folders'));
+      await tap(tester, inDialog('Add a folder'));
+
+      expect(inDialog('1 file'), findsOneWidget);
+      expect(card('Moons'), findsOneWidget);
+
+      await tap(tester, find.byTooltip('Close'));
+      expect(dialog, findsNothing);
+      expect(find.text('1 File'), findsOneWidget);
+    });
+
+    testWidgets('adding an included folder says so', (tester) async {
+      final page = await show(tester, folders: {
+        _tree: ['a.cbz'],
+      });
+      page.android.picksFolder = {'uri': _tree, 'name': 'Comics'};
+
+      await tap(tester, find.text('Manage folders'));
+      expect(inDialog('That folder is already included.'), findsNothing);
+      await tap(tester, inDialog('Add a folder'));
+
+      expect(inDialog('That folder is already included.'), findsOneWidget);
+      expect(page.files.added, hasLength(1));
+    });
+
+    testWidgets('removing a folder takes its files off the page',
+        (tester) async {
+      final page = await show(tester, folders: {
+        _tree: ['a.cbz'],
+      });
+      expect(card('a'), findsOneWidget);
+
+      await tap(tester, find.text('Manage folders'));
+      await tap(tester, inDialog('Remove'));
+
+      expect(card('a'), findsNothing);
+      expect(inDialog('Download/Comics'), findsNothing);
+      expect(page.files.added, isEmpty);
+    });
+
+    testWidgets('an unreachable folder says so', (tester) async {
+      final page = await show(tester, folders: {
+        _tree: ['a.cbz'],
+      });
+      page.android.folders.clear();
+      await page.folders.scan();
+
+      await tap(tester, find.text('Manage folders'));
+
+      expect(inDialog("Can't be reached. Is the card in the tablet?"),
+          findsOneWidget);
+      expect(inDialog('1 file'), findsNothing);
+      expect(inDialog('Remove'), findsOneWidget);
+    });
+
+    testWidgets('a CBR card says it isn\'t supported and opens a panel with no '
+        'reading', (tester) async {
+      final page = await show(tester, folders: {
+        _tree: ['Ledger.cbr'],
+      });
+
+      expect(find.descendant(
+              of: card('Ledger'),
+              matching: find.text('CBR not supported yet')),
+          findsOneWidget);
+      expect(find.descendant(
+              of: card('Ledger'), matching: find.byType(StatusBadge)),
+          findsNothing);
+      expect(page.reader.asked, isEmpty);
+
+      await tap(tester, find.byTooltip('List view'));
+      expect(find.text('CBR not supported yet'), findsOneWidget);
+      expect(find.text('Unread'), findsNothing);
+
+      await tap(tester, find.text('Ledger'));
+      final panel = find.byType(LocalFilePanel);
+      for (final words in [
+        'Ledger.cbr',
+        'Internal storage / Download / Comics',
+        '2 KB',
+        "CBR isn't supported yet",
+        "Support is coming. For now this file can't be opened.",
+      ]) {
+        expect(find.descendant(of: panel, matching: find.text(words)),
+            findsOneWidget,
+            reason: words);
+      }
+      for (final words in [
+        'Start reading',
+        'Mark as read',
+        'Unread',
+        'Remove from list (the file is kept)',
+      ]) {
+        expect(find.descendant(of: panel, matching: find.text(words)),
+            findsNothing,
+            reason: words);
+      }
+    });
+
+    testWidgets("a folder file's panel explains how to remove it",
+        (tester) async {
+      await show(tester, folders: {
+        _tree: ['a.cbz'],
+      });
+
+      await tap(tester, find.text('a'));
+
+      expect(
+          find.text('This file is in a folder you added. To take it off the '
+              'list, remove that folder in Manage folders.'),
+          findsOneWidget);
+      expect(find.text('Start reading'), findsOneWidget);
+      expect(find.text('Remove from list (the file is kept)'), findsNothing);
+    });
+
+    testWidgets('the empty state offers Add a folder', (tester) async {
+      final page = await show(tester);
+
+      expect(
+          find.text('Add a folder of comics. digib00age reads them where they '
+              'are, so nothing is copied. Comics you download from your server '
+              'appear here too.'),
+          findsOneWidget);
+      expect(
+          find.text("Android doesn't allow the whole Download folder to be "
+              'added. Choose a folder inside it, such as Download/Comics.'),
+          findsOneWidget);
+      // Add a folder comes first.
+      expect(tester.getTopLeft(find.text('Add a folder')).dx,
+          lessThan(tester.getTopLeft(find.text('Open a file').last).dx));
+
+      page.android.picksFolder = {'uri': _tree, 'name': 'Comics'};
+      page.android.folders[_tree] = _listing(_tree, ['Moons.cbz']);
+      await tap(tester, find.text('Add a folder'));
+
+      expect(card('Moons'), findsOneWidget);
+    });
+
+    testWidgets('adding from the empty state an included folder says so',
+        (tester) async {
+      final page = await show(tester, folders: {_tree: []});
+      page.android.picksFolder = {'uri': _tree, 'name': 'Comics'};
+
+      await tap(tester, find.text('Add a folder'));
+
+      expect(find.text('That folder is already included.'), findsOneWidget);
+    });
+
+    testWidgets('no folder buttons where unsupported', (tester) async {
+      await show(tester, folderSupport: false, canPick: false);
+
+      expect(find.text('Manage folders'), findsNothing);
+      expect(find.text('Add a folder'), findsNothing);
+      expect(
+          find.text('Open a comic from this tablet, or download one from your '
+              'server, and it appears here.'),
+          findsOneWidget);
+    });
   });
 
   testWidgets('search finds a file by name', (tester) async {

@@ -8,6 +8,12 @@ import '../models/local_file.dart';
 import '../theme/tokens.dart';
 import 'status_badge.dart';
 
+const _unsupported = 'CBR not supported yet';
+
+// A card for a file the app can't read is dimmed.
+Widget _dimmed(LocalFile file, Widget child) =>
+    file.supported ? child : Opacity(opacity: 0.45, child: child);
+
 /// "42% Read", "Read" or "Unread".
 String progressWords(LocalFile file) => switch (file.readState) {
       'read' => 'Read',
@@ -64,7 +70,7 @@ class LocalFileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    return InkWell(
+    return _dimmed(file, InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
       child: Container(
@@ -140,10 +146,15 @@ class LocalFileCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: text.meta(size: 11, color: colors.textSecondary)),
             if (file.notSynced) const _NotSynced(),
+            if (!file.supported)
+              Text(_unsupported,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.label(size: 11)),
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -158,7 +169,7 @@ class LocalFileRow extends StatelessWidget {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
     final small = text.meta(color: colors.textSecondary);
-    return Material(
+    return _dimmed(file, Material(
       color: colors.surfaceCard,
       borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
       child: InkWell(
@@ -199,13 +210,18 @@ class LocalFileRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Text(progressWords(file), style: text.label(size: 12)),
+              Text(file.supported ? progressWords(file) : _unsupported,
+                  style: text.label(size: 12)),
               const SizedBox(width: 16),
-              if (file.status case final status?) StatusBadge(status),
+              // The badge's room is kept, so that the words line up.
+              switch (file.status) {
+                final status? => StatusBadge(status),
+                null => const SizedBox(width: 26),
+              },
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }

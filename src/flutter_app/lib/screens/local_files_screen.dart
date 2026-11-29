@@ -1,5 +1,5 @@
-// Local files (v2.8 Item 2): everything on this device that can be read, shown
-// the same way whether or not the server can be reached.
+// Local files (v2.8 Items 2 and 3): the comics on this device, shown the same
+// way whether or not the server can be reached.
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../models/local_file.dart';
 import '../route_observer.dart';
 import '../services/file_details.dart';
+import '../services/folder_service.dart';
 import '../services/issue_check.dart';
 import '../services/local_files.dart';
 import '../services/sync_service.dart';
@@ -16,6 +17,7 @@ import '../widgets/app_top_bar.dart';
 import '../widgets/local_file_card.dart';
 import '../widgets/local_file_panel.dart';
 import '../widgets/local_search_delegate.dart';
+import '../widgets/manage_folders_dialog.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/view_toggle_button.dart';
@@ -25,6 +27,7 @@ class LocalFilesScreen extends StatefulWidget {
   const LocalFilesScreen({
     super.key,
     required this.service,
+    required this.folders,
     required this.details,
     required this.online,
     required this.sync,
@@ -37,6 +40,7 @@ class LocalFilesScreen extends StatefulWidget {
   });
 
   final LocalFilesService service;
+  final FolderService folders;
   final FileDetailsReader details;
 
   /// Whether the server can be reached.
@@ -69,6 +73,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   int _load = 0;
   // Whether the server is being asked about a tapped issue.
   bool _asking = false;
+  // Whether a folder is being added from the empty page.
+  bool _adding = false;
 
   @override
   void initState() {
@@ -214,6 +220,32 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
       ) ??
       false;
 
+  void _manageFolders() => unawaited(showManageFolders(
+      context, widget.folders,
+      onChanged: () {
+        if (mounted) unawaited(_reload());
+      }));
+
+  // From the empty page; Manage folders says its own.
+  Future<void> _addFolder() async {
+    setState(() => _adding = true);
+    String? message;
+    try {
+      if (await widget.folders.add() == AddResult.alreadyIncluded) {
+        message = folderAlreadyIncluded;
+      }
+    } catch (_) {
+      message = "That couldn't be saved.";
+    }
+    if (!mounted) return;
+    setState(() => _adding = false);
+    if (message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+    await _reload();
+  }
+
   Future<void> _search() async {
     final chosen = await showSearch(
         context: context, delegate: LocalSearchDelegate(_files ?? const []));
@@ -252,58 +284,55 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   }
 
   Widget _header(BuildContext context, int? count) {
-    final colors = AppColors.of(context);
     final text = AppText.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          // The buttons go under the count where there isn't room beside it.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 12,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('LOCAL FILES', style: text.eyebrow()),
-                    const SizedBox(height: 2),
-                    Text(
-                      count == null
-                          ? ' '
-                          : '$count ${count == 1 ? 'File' : 'Files'}',
-                      style: text.countBig(),
-                    ),
-                  ],
-                ),
-              ),
-              if (widget.onOpenFile != null) ...[
-                OutlinedButton(
-                  onPressed: widget.onOpenFile,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colors.textPrimary,
-                    side: BorderSide(color: colors.border),
-                    minimumSize: const Size(0, 40),
-                    shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.radiusMd)),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('LOCAL FILES', style: text.eyebrow()),
+                  const SizedBox(height: 2),
+                  Text(
+                    count == null
+                        ? ' '
+                        : '$count ${count == 1 ? 'File' : 'Files'}',
+                    style: text.countBig(),
                   ),
-                  child: const Text('Open a file'),
-                ),
-                const SizedBox(width: 8),
-              ],
-              ViewToggleButton(
-                icon: Icons.grid_view,
-                tooltip: 'Grid view',
-                active: _view == ViewMode.grid,
-                onTap: () => setState(() => _view = ViewMode.grid),
+                ],
               ),
-              const SizedBox(width: 8),
-              ViewToggleButton(
-                icon: Icons.view_list,
-                tooltip: 'List view',
-                active: _view == ViewMode.list,
-                onTap: () => setState(() => _view = ViewMode.list),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (widget.folders.supported)
+                    _HeaderButton('Manage folders', _manageFolders),
+                  if (widget.onOpenFile case final openFile?)
+                    _HeaderButton('Open a file', openFile),
+                  ViewToggleButton(
+                    icon: Icons.grid_view,
+                    tooltip: 'Grid view',
+                    active: _view == ViewMode.grid,
+                    onTap: () => setState(() => _view = ViewMode.grid),
+                  ),
+                  ViewToggleButton(
+                    icon: Icons.view_list,
+                    tooltip: 'List view',
+                    active: _view == ViewMode.list,
+                    onTap: () => setState(() => _view = ViewMode.list),
+                  ),
+                ],
               ),
             ],
           ),
@@ -327,7 +356,13 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   }
 
   Widget _body(List<LocalFile> all, List<LocalFile> shown) {
-    if (all.isEmpty) return _message(_EmptyNotice(widget.onOpenFile));
+    if (all.isEmpty) {
+      return _message(_EmptyNotice(
+        onOpenFile: widget.onOpenFile,
+        canAddFolder: widget.folders.supported,
+        onAddFolder: _adding ? null : _addFolder,
+      ));
+    }
     if (shown.isEmpty) {
       return _message(Text(
         _filter == LocalFilter.notChecked
@@ -494,41 +529,117 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton(this.label, this.onPressed);
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.textPrimary,
+        side: BorderSide(color: colors.border),
+        minimumSize: const Size(0, 40),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
+      ),
+      child: Text(label),
+    );
+  }
+}
+
 class _EmptyNotice extends StatelessWidget {
-  const _EmptyNotice(this.onOpenFile);
+  const _EmptyNotice({
+    required this.onOpenFile,
+    required this.canAddFolder,
+    required this.onAddFolder,
+  });
 
   final VoidCallback? onOpenFile;
+  final bool canAddFolder;
+  /// Null while a folder is being added.
+  final VoidCallback? onAddFolder;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
+    final filled = FilledButton.styleFrom(
+      backgroundColor: colors.accent,
+      foregroundColor: colors.onAccent,
+      minimumSize: const Size(0, 44),
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.tablet_android, size: 56, color: colors.textSecondary),
+          Icon(
+              canAddFolder
+                  ? Icons.create_new_folder_outlined
+                  : Icons.tablet_android,
+              size: 56,
+              color: colors.textSecondary),
           const SizedBox(height: 12),
           Text('No files on this tablet yet',
               textAlign: TextAlign.center, style: text.label(size: 22)),
           const SizedBox(height: 8),
           Text(
-            'Open a comic from this tablet, or download one from your server, '
-            'and it appears here.',
+            canAddFolder
+                ? 'Add a folder of comics. digib00age reads them where they '
+                    'are, so nothing is copied. Comics you download from your '
+                    'server appear here too.'
+                : 'Open a comic from this tablet, or download one from your '
+                    'server, and it appears here.',
             textAlign: TextAlign.center,
             style: text.secondary(),
           ),
-          if (onOpenFile != null) ...[
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (canAddFolder)
+                FilledButton(
+                  onPressed: onAddFolder,
+                  style: filled,
+                  child: onAddFolder == null
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Add a folder'),
+                ),
+              if (onOpenFile != null)
+                canAddFolder
+                    ? OutlinedButton(
+                        onPressed: onOpenFile,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.textPrimary,
+                          side: BorderSide(color: colors.borderStrong),
+                          minimumSize: const Size(0, 44),
+                        ),
+                        child: const Text('Open a file'),
+                      )
+                    : FilledButton(
+                        onPressed: onOpenFile,
+                        style: filled,
+                        child: const Text('Open a file'),
+                      ),
+            ],
+          ),
+          if (canAddFolder) ...[
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: onOpenFile,
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.accent,
-                foregroundColor: colors.onAccent,
-                minimumSize: const Size(0, 44),
-              ),
-              child: const Text('Open a file'),
+            Text(
+              "Android doesn't allow the whole Download folder to be added. "
+              'Choose a folder inside it, such as Download/Comics.',
+              textAlign: TextAlign.center,
+              style: text.secondary(size: 12),
             ),
           ],
         ],

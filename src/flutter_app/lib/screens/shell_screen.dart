@@ -248,6 +248,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
           settings: routeSettings,
           builder: (_) => LocalFilesScreen(
             service: _localFiles,
+            folders: _folders,
             details: _details,
             online: _online,
             sync: widget.syncService,

@@ -85,15 +85,17 @@ class LocalFilePanel extends StatelessWidget {
                           const SizedBox(height: 8),
                           if (file.status case final status?)
                             _StatusPill(status),
-                          const SizedBox(height: 8),
-                          Text(progressWords(file),
-                              style: text.label(size: 13)),
-                          const SizedBox(height: 4),
-                          LinearProgressIndicator(
-                            value: isRead ? 1 : file.progressPercent / 100,
-                            color: colors.accent,
-                            backgroundColor: colors.surfaceSunken,
-                          ),
+                          if (file.supported) ...[
+                            const SizedBox(height: 8),
+                            Text(progressWords(file),
+                                style: text.label(size: 13)),
+                            const SizedBox(height: 4),
+                            LinearProgressIndicator(
+                              value: isRead ? 1 : file.progressPercent / 100,
+                              color: colors.accent,
+                              backgroundColor: colors.surfaceSunken,
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -109,20 +111,23 @@ class LocalFilePanel extends StatelessWidget {
                 _Fact('Location', file.fullLocation),
                 if (size.isNotEmpty) _Fact('Size', size),
                 const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: () => choose(LocalFileAction.read),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.accent,
-                    foregroundColor: colors.onAccent,
-                    minimumSize: const Size.fromHeight(44),
-                    shape: _shape,
-                  ),
-                  child: Text(switch (file.readState) {
-                    'read' => 'Read again',
-                    'reading' => 'Continue reading',
-                    _ => 'Start reading',
-                  }),
-                ),
+                if (file.supported)
+                  FilledButton(
+                    onPressed: () => choose(LocalFileAction.read),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.accent,
+                      foregroundColor: colors.onAccent,
+                      minimumSize: const Size.fromHeight(44),
+                      shape: _shape,
+                    ),
+                    child: Text(switch (file.readState) {
+                      'read' => 'Read again',
+                      'reading' => 'Continue reading',
+                      _ => 'Start reading',
+                    }),
+                  )
+                else
+                  const _CbrNotice(),
                 if (file.canBeMarked)
                   _Button(
                     isRead ? 'Mark as unread' : 'Mark as read',
@@ -136,15 +141,53 @@ class LocalFilePanel extends StatelessWidget {
                     () => choose(LocalFileAction.deleteDownload),
                     colour: Theme.of(context).colorScheme.error,
                   )
-                else
+                else if (file.folder == null)
                   _Button(
                     'Remove from list (the file is kept)',
                     () => choose(LocalFileAction.remove),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      'This file is in a folder you added. To take it off the '
+                      'list, remove that folder in Manage folders.',
+                      style: text.secondary(size: 12),
+                    ),
                   ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CbrNotice extends StatelessWidget {
+  const _CbrNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppText.of(context);
+    final light = Theme.of(context).brightness == Brightness.light;
+    // Amber can't be read on the light theme's pale surfaces.
+    final amber = light ? const Color(0xFF8A5300) : Colors.amber;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: amber),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text("CBR isn't supported yet",
+              style: text.label(size: 13, color: amber)),
+          Text("Support is coming. For now this file can't be opened.",
+              style: text.secondary(
+                  size: 13, color: AppColors.of(context).textPrimary)),
+        ],
       ),
     );
   }
