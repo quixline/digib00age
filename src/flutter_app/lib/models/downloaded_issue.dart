@@ -1,3 +1,5 @@
+import 'package:path/path.dart' as p;
+
 import '../services/issue_check.dart';
 import 'issue.dart';
 
@@ -36,6 +38,19 @@ class DownloadedIssue {
     this.nextNumber,
     this.nextChecked = false,
   });
+
+  /// The name shown for this download's file, and the one to give it if it is
+  /// moved out of the app: "Series Number.cbz", without the characters a file
+  /// name can't hold. The app's own copy is named by the issue's id.
+  String get fileName {
+    final name = [series, ?number]
+        .join(' ')
+        .replaceAll(':', ' -')
+        .replaceAll(RegExp(r'[\\/*?"<>|]'), '-')
+        .replaceAll(RegExp(' {2,}'), ' ')
+        .trim();
+    return '$name${p.extension(localFilePath)}';
+  }
 
   DownloadedIssue withNotOnServer(bool value) => DownloadedIssue(
         issueId: issueId,

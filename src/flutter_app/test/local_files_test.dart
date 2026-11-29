@@ -92,7 +92,7 @@ void main() {
     final download = listed.last;
     expect(download.isDownload, isTrue);
     expect(download.issueId, 7);
-    expect(download.fileName, '7.cbz');
+    expect(download.fileName, 'The Foundry 1.cbz');
     expect(download.shortLocation, 'In app');
     expect(download.pageCount, 3);
     final file = listed.first;
@@ -110,6 +110,25 @@ void main() {
     });
 
     expect((await only()).title, 'The Foundry');
+    expect((await only()).fileName, 'The Foundry.cbz');
+  });
+
+  // The name the file would be given on the device, so without the characters
+  // a file name can't hold.
+  test("a download's file name is its series and number", () async {
+    for (final (series, number, name) in [
+      ("Assassin's Creed: Homecoming", '2', "Assassin's Creed - Homecoming 2.cbz"),
+      ('AC/DC', '1/2', 'AC-DC 1-2.cbz'),
+      ('What? "Now" <Then> | *', null, "What- -Now- -Then- - -.cbz"),
+    ]) {
+      await start({
+        'downloaded_issues': [
+          manifestEntry(7, series: series, number: number)
+        ],
+      });
+
+      expect((await only()).fileName, name, reason: series);
+    }
   });
 
   test('a download is Server + Device, Device Only once the server lacks it',
@@ -137,10 +156,10 @@ void main() {
     await library.save(comic('abc', page: 2, status: 'reading'));
 
     final unsent = {
-      for (final f in await service.list()) f.fileName: f.notSynced
+      for (final f in await service.list()) f.issueId ?? f.fileName: f.notSynced
     };
 
-    expect(unsent, {'7.cbz': true, '8.cbz': false, 'z.cbz': false});
+    expect(unsent, {7: true, 8: false, 'z.cbz': false});
   });
 
   test('progress comes from the saved record', () async {
@@ -149,11 +168,13 @@ void main() {
     await open(_link, 'z.cbz', fingerprint: 'abc');
     await library.save(comic('abc', page: 5, status: 'reading'));
 
-    final listed = {for (final f in await service.list()) f.fileName: f};
+    final listed = {
+      for (final f in await service.list()) f.issueId ?? f.fileName: f
+    };
 
-    expect(listed['7.cbz']!.currentPage, 2);
-    expect(listed['7.cbz']!.readState, 'reading');
-    expect(listed['7.cbz']!.progressPercent, 67);
+    expect(listed[7]!.currentPage, 2);
+    expect(listed[7]!.readState, 'reading');
+    expect(listed[7]!.progressPercent, 67);
     expect(listed['z.cbz']!.currentPage, 5);
     expect(listed['z.cbz']!.progressPercent, 50);
   });
@@ -166,9 +187,11 @@ void main() {
     });
     await open(_link, 'z.cbz');
 
-    final listed = {for (final f in await service.list()) f.fileName: f};
+    final listed = {
+      for (final f in await service.list()) f.issueId ?? f.fileName: f
+    };
 
-    expect((listed['7.cbz']!.currentPage, listed['7.cbz']!.readState),
+    expect((listed[7]!.currentPage, listed[7]!.readState),
         (2, 'read'));
     expect((listed['z.cbz']!.currentPage, listed['z.cbz']!.readState),
         (4, 'reading'));
@@ -274,8 +297,8 @@ void main() {
     await open(_link, 'Paper Moons 02.cbz');
     final all = await service.list();
 
-    expect([for (final f in searchFiles(all, 'foundry')) f.fileName], ['7.cbz']);
-    expect([for (final f in searchFiles(all, ' 7.CBZ ')) f.fileName], ['7.cbz']);
+    expect([for (final f in searchFiles(all, 'foundry')) f.issueId], [7]);
+    expect([for (final f in searchFiles(all, ' FOUNDRY 1.CBZ ')) f.issueId], [7]);
     expect([for (final f in searchFiles(all, 'moons')) f.title],
         ['Paper Moons 02']);
     expect(searchFiles(all, ''), hasLength(2));

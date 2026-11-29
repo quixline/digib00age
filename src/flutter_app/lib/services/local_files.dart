@@ -154,7 +154,7 @@ class LocalFilesService {
     return LocalFile(
       location: d.localFilePath,
       title: d.number != null ? '${d.series} #${d.number}' : d.series,
-      fileName: p.basename(d.localFilePath),
+      fileName: d.fileName,
       shortLocation: where.short,
       fullLocation: where.full,
       status: d.notOnServer

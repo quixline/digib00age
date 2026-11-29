@@ -156,6 +156,7 @@ void main() {
     expect(badgeOn(tester, 'The Foundry #1'), LocalStatus.serverAndDevice);
     expect(badgeOn(tester, 'Moons'), LocalStatus.notChecked);
     expect(find.text('Moons.cbz'), findsOneWidget);
+    expect(find.text('The Foundry 1.cbz'), findsOneWidget);
     expect(find.text('Download/Comics'), findsOneWidget);
     expect(find.text('In app'), findsOneWidget);
   });
