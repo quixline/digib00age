@@ -138,6 +138,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
         case NavKind.all:
         case NavKind.library:
         case NavKind.home:
+        case NavKind.local: // its own screen, never listed here
           break;
       }
       if (f.genre != null) {
@@ -171,6 +172,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       case NavKind.series:
       case NavKind.singles:
       case NavKind.home:
+      case NavKind.local:
         return false;
     }
   }

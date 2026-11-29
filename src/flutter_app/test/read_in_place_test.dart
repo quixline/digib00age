@@ -1,5 +1,5 @@
-// A device comic read where it sits: what the reader, Recent and the screens
-// that open files do with it (v2.7 Item 5).
+// A device comic read where it sits: what the reader and the list of opened
+// files do with it (v2.7 Item 5, v2.8 Item 2).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,12 +8,11 @@ import 'dart:ui' as ui;
 import 'package:archive/archive.dart';
 import 'package:digib00age/screens/reader_screen.dart';
 import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
-import 'package:digib00age/theme/tokens.dart';
-import 'package:digib00age/widgets/offline_library_view.dart';
 import 'package:digib00age/widgets/pick_device_comic.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -35,7 +34,7 @@ void main() {
   late LocalCbzService service;
   late MemoryDeviceLibrary library;
   late GlobalKey<NavigatorState> navigator;
-  late List<RouteSettings> opened;
+  late MemoryFileCatalogue files;
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -59,7 +58,7 @@ void main() {
     service = LocalCbzService(descriptors: io, onAndroid: true);
     library = MemoryDeviceLibrary();
     navigator = GlobalKey<NavigatorState>();
-    opened = [];
+    files = MemoryFileCatalogue();
   });
 
   Future<void> settle(WidgetTester tester) async {
@@ -95,6 +94,7 @@ void main() {
         settings: settings,
         localCbz: service,
         library: library,
+        files: files,
       );
 
   group('remembering a picked file', () {
@@ -102,41 +102,55 @@ void main() {
         location: _link,
         name: 'My Comic.cbz',
         lasting: lasting,
-        oldPath: _cachePath);
+        oldPath: _cachePath,
+        provider: 'Drive');
 
-    test("lists it in place of its old copy's entry", () {
-      settings.addRecentFile(_cachePath);
+    Future<void> list(String location) => files.addOpened(OpenedFile(
+        location: location, name: location, addedAt: DateTime.utc(2026)));
 
-      final args = rememberDeviceFile(settings, service, file());
+    List<String> listed() => [for (final f in files.listed) f.location];
+
+    test("lists it in place of its old copy's entry", () async {
+      await list(_cachePath);
+
+      final args = await rememberDeviceFile(files, service, file());
 
       expect(args.filePath, _link);
       expect(args.name, 'My Comic.cbz');
       expect(args.oldPath, _cachePath);
       expect(args.issueId, isNull);
-      expect([for (final f in settings.recentFiles) (f.location, f.name)],
-          [(_link, 'My Comic.cbz')]);
+      expect(listed(), [_link]);
+      expect(files.listed.single.name, 'My Comic.cbz');
+      expect(files.listed.single.provider, 'Drive');
     });
 
     test('gives up access to a link that drops off the list', () async {
-      for (var i = 0; i < 10; i++) {
-        settings.addRecentFile('content://docs/$i', name: '$i');
+      for (var i = 0; i < openedFileLimit; i++) {
+        await list('content://docs/$i');
       }
 
-      rememberDeviceFile(settings, service, file());
+      await rememberDeviceFile(files, service, file());
       await pumpEventQueue();
 
       expect(android.argumentsOf('releaseAccess'), ['content://docs/0']);
     });
 
-    test("doesn't list a file that can't be opened again", () {
-      settings.addRecentFile('/cache/other.cbz');
+    test("doesn't list a file that can't be opened again", () async {
+      await list('/cache/other.cbz');
 
       final args =
-          rememberDeviceFile(settings, service, file(lasting: false));
+          await rememberDeviceFile(files, service, file(lasting: false));
 
       expect(args.filePath, _link);
-      expect([for (final f in settings.recentFiles) f.location],
-          ['/cache/other.cbz']);
+      expect(listed(), ['/cache/other.cbz']);
+    });
+
+    test("still opens a file that can't be listed", () async {
+      files.failsToAdd = true;
+
+      final args = await rememberDeviceFile(files, service, file());
+
+      expect(args.filePath, _link);
     });
   });
 
@@ -181,7 +195,7 @@ void main() {
       await show(tester, reader('/nowhere/gone.cbz'));
 
       expect(find.text(_cantOpen), findsOneWidget);
-      expect(find.text('Remove from Recent'), findsNothing);
+      expect(find.text('Remove from list'), findsNothing);
 
       await tester.tap(find.text('Back'));
       await settle(tester);
@@ -192,15 +206,16 @@ void main() {
 
     testWidgets('can take a link that no longer opens off the list',
         (tester) async {
-      settings.addRecentFile(_link, name: 'My Comic.cbz');
+      await files.addOpened(OpenedFile(
+          location: _link, name: 'My Comic.cbz', addedAt: DateTime.utc(2026)));
       android.files.clear();
       await show(tester, reader(_link, name: 'My Comic.cbz'));
       expect(find.text(_cantOpen), findsOneWidget);
 
-      await tester.tap(find.text('Remove from Recent'));
+      await tester.tap(find.text('Remove from list'));
       await settle(tester);
 
-      expect(settings.recentFiles, isEmpty);
+      expect(files.listed, isEmpty);
       expect(android.argumentsOf('releaseAccess'), [_link]);
       expect(find.text('home'), findsOneWidget);
       await leave(tester);
@@ -241,76 +256,6 @@ void main() {
       expect(find.textContaining('PathNotFoundException'), findsOneWidget);
       expect(find.text(_cantOpen), findsNothing);
       await leave(tester);
-    });
-  });
-
-  group('the offline list', () {
-    Future<void> showList(WidgetTester tester) async {
-      final api = FakeApi();
-      final downloads = DownloadService(api, settings, service);
-      await tester.pumpWidget(MaterialApp(
-        theme: buildDarkTheme(),
-        onGenerateRoute: (route) {
-          if (route.name == '/') {
-            return MaterialPageRoute(
-              builder: (_) => Scaffold(
-                body: OfflineLibraryView(
-                  settings: settings,
-                  localCbz: service,
-                  downloads: downloads,
-                  syncService: SyncService(
-                      api, SyncStore(settings.prefs), settings, downloads),
-                  onRetry: () {},
-                ),
-              ),
-            );
-          }
-          opened.add(route);
-          return MaterialPageRoute(builder: (_) => const Scaffold());
-        },
-      ));
-      await settle(tester);
-    }
-
-    testWidgets('shows a link by name and an old entry by path',
-        (tester) async {
-      settings.addRecentFile('/cache/old.cbz');
-      settings.addRecentFile(_link, name: 'My Comic.cbz');
-      await showList(tester);
-
-      expect(find.text('My Comic'), findsOneWidget);
-      expect(find.text('On this device'), findsOneWidget);
-      expect(find.text('old'), findsOneWidget);
-      expect(find.text('/cache/old.cbz'), findsOneWidget);
-      expect(find.text(_link), findsNothing);
-
-      await tester.tap(find.text('My Comic'));
-      await settle(tester);
-
-      final args = opened.single.arguments as LocalReaderArgs;
-      expect(args.filePath, _link);
-      expect(args.name, 'My Comic.cbz');
-    });
-
-    testWidgets('opens a picked file where it is', (tester) async {
-      android.picks = {
-        'uri': _link,
-        'name': 'My Comic.cbz',
-        'lasting': true,
-        'oldPath': _cachePath,
-      };
-      settings.addRecentFile('/cache/old.cbz');
-      await showList(tester);
-
-      await tester.tap(find.text('Open local CBZ file'));
-      await settle(tester);
-
-      expect(opened.single.name, '/reader/local');
-      final args = opened.single.arguments as LocalReaderArgs;
-      expect(args.filePath, _link);
-      expect(args.oldPath, _cachePath);
-      expect(settings.recentFiles.first.location, _link);
-      expect(android.argumentsOf('copyToCache'), isEmpty);
     });
   });
 }

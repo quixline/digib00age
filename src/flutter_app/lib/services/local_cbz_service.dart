@@ -150,7 +150,7 @@ class LocalCbzService {
   // that is read in place (v2.7 Item 5). That channel has no Windows-side
   // implementation — desktop is expected to be on the same LAN as the server
   // (server mode), so local file picking is out of scope there rather than
-  // ported; callers (OfflineLibraryView) hide the affordance on Windows
+  // ported; callers hide the affordance on Windows
   // instead of calling this.
   Future<DeviceFile?> pickFile() async {
     if (!_android) return null;

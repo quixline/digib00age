@@ -4,16 +4,13 @@
 // picker) rather than introducing new ones.
 import 'package:flutter/material.dart';
 import '../services/settings_service.dart';
-import '../services/local_cbz_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/connect_or_browse_actions.dart';
-import '../widgets/pick_device_comic.dart';
 
 class WelcomeScreen extends StatefulWidget {
   final SettingsService settings;
-  final LocalCbzService localCbz;
 
-  const WelcomeScreen({super.key, required this.settings, required this.localCbz});
+  const WelcomeScreen({super.key, required this.settings});
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -29,7 +26,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   void _finish() {
-    widget.settings.suppressWelcome = _dontShowAgain;
     if (!mounted) return;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
@@ -38,19 +34,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
+  // Saved at once, so that it holds however the screen is left.
+  void _setDontShow(bool value) {
+    widget.settings.suppressWelcome = value;
+    setState(() => _dontShowAgain = value);
+  }
+
   Future<void> _goConnect() async {
     await Navigator.of(context).pushNamed('/settings');
     if (!mounted) return;
     _finish();
   }
 
-  Future<void> _goLocal() async {
-    final args = await pickDeviceComic(widget.settings, widget.localCbz);
-    if (args == null || !mounted) return;
-    _finish();
-    if (!mounted) return;
-    Navigator.of(context).pushNamed('/reader/local', arguments: args);
-  }
+  // The app afresh, on the Local files page.
+  void _goLocal() => Navigator.of(context)
+      .pushNamedAndRemoveUntil('/', (_) => false, arguments: 'local');
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +101,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ConnectOrBrowseActions(onConnect: _goConnect, onBrowseLocal: _goLocal),
                   const SizedBox(height: 14),
                   InkWell(
-                    onTap: () => setState(() => _dontShowAgain = !_dontShowAgain),
+                    onTap: () => _setDontShow(!_dontShowAgain),
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
@@ -114,7 +112,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           Checkbox(
                             value: _dontShowAgain,
                             visualDensity: VisualDensity.compact,
-                            onChanged: (v) => setState(() => _dontShowAgain = v ?? false),
+                            onChanged: (v) => _setDontShow(v ?? false),
                           ),
                           Text("Don't show this again", style: text.meta(size: 12)),
                         ],

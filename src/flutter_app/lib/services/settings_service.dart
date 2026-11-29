@@ -1,3 +1,4 @@
+import '../models/custom_tab.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
@@ -128,10 +129,30 @@ class SettingsService {
   void removeLocalProgress(String filePath) =>
       _prefs.remove(_progressKey(filePath));
 
-  // Recently opened device files, newest first. An entry with a name is saved
-  // as JSON; one without is the path itself, as all once were.
+  // The server's libraries as last seen, so the left bar can name them while
+  // it can't be reached.
+  static const _keySavedTabs = 'saved_libraries';
+
+  List<CustomTabInfo> get savedTabs {
+    final raw = _prefs.getString(_keySavedTabs);
+    if (raw == null) return const [];
+    try {
+      return [
+        for (final tab in jsonDecode(raw) as List)
+          CustomTabInfo.fromJson(tab as Map<String, dynamic>),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  set savedTabs(List<CustomTabInfo> tabs) => _prefs.setString(
+      _keySavedTabs, jsonEncode([for (final t in tabs) t.toJson()]));
+
+  // Recently opened device files, newest first, as once kept. Only read now, to
+  // move them into the device database (moveRecentFiles). An entry with a name
+  // was saved as JSON; one without is the path itself.
   static const _keyRecentFiles = 'recent_local_files';
-  static const _recentLimit = 10;
 
   List<RecentFile> get recentFiles => [
         for (final entry in _prefs.getStringList(_keyRecentFiles) ?? <String>[])
@@ -143,39 +164,6 @@ class SettingsService {
     final json = jsonDecode(entry) as Map<String, dynamic>;
     return RecentFile(json['location'] as String, name: json['name'] as String?);
   }
-
-  void _saveRecentFiles(List<RecentFile> files) => _prefs.setStringList(
-        _keyRecentFiles,
-        [
-          for (final f in files)
-            f.name == null
-                ? f.location
-                : jsonEncode({'location': f.location, 'name': f.name}),
-        ],
-      );
-
-  /// Lists a file first, in place of [replaces] if that is listed. Returns the
-  /// entries no longer listed, so that access to them can be given up.
-  List<RecentFile> addRecentFile(String location,
-      {String? name, String? replaces}) {
-    final files = recentFiles;
-    final dropped = [
-      for (final f in files)
-        if (f.location == replaces && f.location != location) f,
-    ];
-    files.removeWhere(
-        (f) => f.location == location || f.location == replaces);
-    files.insert(0, RecentFile(location, name: name));
-    if (files.length > _recentLimit) {
-      dropped.addAll(files.sublist(_recentLimit));
-      files.removeRange(_recentLimit, files.length);
-    }
-    _saveRecentFiles(files);
-    return dropped;
-  }
-
-  void removeRecentFile(String location) => _saveRecentFiles(
-      recentFiles..removeWhere((f) => f.location == location));
 
   void clearRecentFiles() => _prefs.remove(_keyRecentFiles);
 }

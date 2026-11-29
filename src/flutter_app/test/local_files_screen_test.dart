@@ -39,6 +39,8 @@ class _FakeReader extends FileDetailsReader {
 
 class _Page {
   final opened = <int>[];
+  var retries = 0;
+  late final FakeApi api;
   final read = <LocalFile>[];
   var picks = 0;
   final online = ValueNotifier(true);
@@ -71,6 +73,8 @@ void main() {
     final io = FakeDescriptors();
     final page = _Page();
     page.android = FakeDeviceChannel(io);
+    api.onGetIssue = (id) async => serverIssue(id);
+    page.api = api;
     final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
     page
       ..files = MemoryFileCatalogue()
@@ -111,6 +115,7 @@ void main() {
           onRead: page.read.add,
           onOpenFile: canPick ? () => page.picks++ : null,
           onSettingsReturn: () {},
+          onRetry: () => page.retries++,
         ),
       ),
     ));
@@ -194,6 +199,32 @@ void main() {
     await tap(tester, find.text('The Foundry #1'));
     expect(page.opened, [7]);
     expect(find.byType(LocalFilePanel), findsOneWidget);
+  });
+
+  testWidgets('an issue the server cannot give opens the panel',
+      (tester) async {
+    final page = await show(tester,
+        downloaded: [7],
+        prepare: (page) =>
+            page.api.onGetIssue = (_) async => throw Exception('gone'));
+
+    await tap(tester, find.text('The Foundry #1'));
+
+    expect(page.opened, isEmpty);
+    expect(find.byType(LocalFilePanel), findsOneWidget);
+  });
+
+  testWidgets('offline shows the banner with Retry', (tester) async {
+    final page = await show(tester, online: false);
+    const words = 'Server offline. Showing files on this tablet.';
+
+    expect(find.text(words), findsOneWidget);
+    await tap(tester, find.text('Retry'));
+    expect(page.retries, 1);
+
+    page.online.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text(words), findsNothing);
   });
 
   testWidgets('a device file opens the panel with its details and actions',

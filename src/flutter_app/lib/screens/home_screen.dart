@@ -1,25 +1,20 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
-import '../services/local_cbz_service.dart';
-import '../services/settings_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/app_top_bar.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/empty_library_notice.dart';
-import '../widgets/pick_device_comic.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService api;
-  final SettingsService settings;
-  final LocalCbzService localCbz;
   final VoidCallback onSettingsReturn;
+  final VoidCallback onBrowseLocal;
   const HomeScreen({
     super.key,
     required this.api,
-    required this.settings,
-    required this.localCbz,
     required this.onSettingsReturn,
+    required this.onBrowseLocal,
   });
 
   @override
@@ -64,16 +59,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _openLocalFile() async {
-    final args = await pickDeviceComic(widget.settings, widget.localCbz);
-    if (args == null || !mounted) return;
-    // '/reader/local' is a root-level route (declared in main.dart), not one
-    // ShellScreen's nested content Navigator knows about — same reasoning as
-    // AppTopBar's rootNavigator: true use for '/settings'.
-    Navigator.of(context, rootNavigator: true)
-        .pushNamed('/reader/local', arguments: args);
-  }
-
   Widget _buildBody() {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
@@ -95,7 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: EmptyLibraryNotice(
             message: "Your library's empty — add comics to your digib00age "
                 'server, or open a local CBZ file to read right away.',
-            onBrowseLocal: _openLocalFile,
+            onBrowseLocal: widget.onBrowseLocal,
           ),
         ),
       );

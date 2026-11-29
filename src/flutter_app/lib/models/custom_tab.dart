@@ -20,6 +20,13 @@ class CustomTabInfo {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'view_mode': viewMode,
+        'basis_type': basisType,
+      };
+
   // Collapsed-rail circle glyph: '#' for names starting with a digit
   // (e.g. "2000 AD"), else the uppercased first letter.
   String get firstLetterGlyph {
