@@ -63,9 +63,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     if (uri.scheme == 'digib00age' && uri.host == 'read') {
       final idStr = uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
       final id = int.tryParse(idStr ?? '');
-      if (id != null) {
-        _navigatorKey.currentState?.pushNamed('/reader', arguments: id);
-      }
+      if (id != null) _openComic('/reader', id);
       return;
     }
     // BUG-017: a .cbz opened from outside the app (file manager "Open
@@ -80,13 +78,27 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     try {
       final file = await _localCbz.resolveSharedUri(uri.toString());
       if (file == null) return;
-      _navigatorKey.currentState?.pushNamed('/reader/local',
-          arguments: rememberDeviceFile(widget.settings, _localCbz, file));
+      _openComic('/reader/local',
+          rememberDeviceFile(widget.settings, _localCbz, file));
     } catch (_) {
       // Resolution failed (revoked permission, unreadable stream, etc.) —
       // nothing to open; fail silently rather than crash, same as
       // LibraryScreen._openLocalFile() does when the picker returns null.
     }
+  }
+
+  static const _readerRoutes = {'/reader', '/reader/local'};
+
+  // A comic opened from outside takes the place of one being read, along with
+  // anything asked over it, so Back doesn't lead to the earlier one.
+  void _openComic(String route, Object arguments) {
+    _navigatorKey.currentState?.pushNamedAndRemoveUntil(
+      route,
+      (below) =>
+          below is! PopupRoute &&
+          !_readerRoutes.contains(below.settings.name),
+      arguments: arguments,
+    );
   }
 
   @override
@@ -147,10 +159,12 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
           syncStore: _syncStore,
           sync: _syncService,
         );
-        return MaterialPageRoute(builder: (_) => reader);
+        return MaterialPageRoute(
+            settings: routeSettings, builder: (_) => reader);
       case '/reader/local':
         final args = routeSettings.arguments as LocalReaderArgs;
         return MaterialPageRoute(
+          settings: routeSettings,
           builder: (_) => LocalReaderScreen(
             filePath: args.filePath,
             settings: widget.settings,
