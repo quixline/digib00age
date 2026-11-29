@@ -162,13 +162,21 @@ class LocalCbzService {
     }
   }
 
-  // Resolves a content://|file:// URI (from a .cbz opened externally via
-  // "Open With" — see BUG-017) to a local cache path, by copying it.
-  // Android-only, same reasoning as pickFile() above.
-  Future<String?> resolveSharedUri(String uriString) async {
+  // The comic behind a content://|file:// URI, from a .cbz opened externally
+  // via "Open With" (see BUG-017). Android-only, same reasoning as pickFile()
+  // above.
+  Future<DeviceFile?> resolveSharedUri(String uriString) async {
     if (!_android) return null;
-    return _localFilePickerChannel.invokeMethod<String>(
-        'resolveSharedUri', uriString);
+    final uri = Uri.parse(uriString);
+    // Already a path, in link form.
+    if (uri.scheme == 'file') {
+      final path = uri.toFilePath(windows: false);
+      return DeviceFile(
+          location: path, name: p.url.basename(path), lasting: true);
+    }
+    final shared = await _localFilePickerChannel
+        .invokeMapMethod<String, Object?>('resolveSharedUri', uriString);
+    return shared == null ? null : _deviceFile(shared);
   }
 
   ZipSource _source(String location) {

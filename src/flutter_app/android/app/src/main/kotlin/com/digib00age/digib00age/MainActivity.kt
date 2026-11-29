@@ -70,10 +70,10 @@ class MainActivity : FlutterActivity() {
                 }
                 // BUG-017: a .cbz opened from outside the app (file manager
                 // "Open With") arrives as a content:// URI via the intent
-                // filter in AndroidManifest.xml; this copies it to a local
-                // cache path.
+                // filter in AndroidManifest.xml. It is described like a picked
+                // file; access to it often can't be made lasting.
                 "resolveSharedUri" -> inBackground(result, "RESOLVE_SHARED_URI_FAILED") {
-                    copyToCache(uri())
+                    describe(uri())
                 }
                 else -> result.notImplemented()
             }
@@ -108,7 +108,7 @@ class MainActivity : FlutterActivity() {
         inBackground(result, "PICK_CBZ_FAILED") { describe(uri) }
     }
 
-    // What the app needs to read a picked file where it is. Access is made
+    // What the app needs to read a picked or shared file where it is. Access is made
     // lasting where Android allows, so that it can be opened again later.
     private fun describe(uri: Uri): Map<String, Any?> {
         val lasting = try {
@@ -122,7 +122,7 @@ class MainActivity : FlutterActivity() {
             "uri" to uri.toString(),
             "name" to (displayName ?: "Comic"),
             "lasting" to lasting,
-            // Where copyToCache put this file before it was read in place.
+            // Where copyToCache put this file before files were read in place.
             "oldPath" to displayName?.let { File(cacheDir, it).absolutePath },
         )
     }
