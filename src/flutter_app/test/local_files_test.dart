@@ -283,8 +283,21 @@ void main() {
   });
 
   test('marking a download queues it from page 0', () async {
-    await start(downloaded([7]));
-    store.saveFromServer(7, currentPage: 2, status: 'reading');
+    // A place the server has had for a while. Saved with times in the past: a
+    // change in the same clock tick as a save would read as already sent.
+    final before = DateTime.utc(2026).toIso8601String();
+    await start({
+      ...downloaded([7]),
+      'pending_progress': [
+        jsonEncode({
+          'issueId': 7,
+          'currentPage': 2,
+          'status': 'reading',
+          'updatedAt': before,
+          'syncedAt': before,
+        }),
+      ],
+    });
 
     await service.markRead(await only(), read: true);
 
