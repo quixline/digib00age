@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';
 import '../route_observer.dart';
+import '../services/device_location.dart';
 import '../services/file_details.dart';
 import '../services/folder_service.dart';
 import '../services/issue_check.dart';
@@ -14,6 +15,7 @@ import '../services/local_files.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/folder_tile.dart';
 import '../widgets/local_file_card.dart';
 import '../widgets/local_file_panel.dart';
 import '../widgets/local_search_delegate.dart';
@@ -21,7 +23,10 @@ import '../widgets/manage_folders_dialog.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/view_toggle_button.dart';
-import 'browse_screen.dart' show ViewMode;
+
+enum _View { grid, list, folders }
+
+const _bodyPadding = EdgeInsets.fromLTRB(20, 0, 20, 40);
 
 class LocalFilesScreen extends StatefulWidget {
   const LocalFilesScreen({
@@ -67,8 +72,13 @@ class LocalFilesScreen extends StatefulWidget {
 
 class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   List<LocalFile>? _files;
+  List<FolderState> _folderStates = const [];
   LocalFilter _filter = LocalFilter.all;
-  ViewMode _view = ViewMode.grid;
+  _View _view = _View.grid;
+  // Where folder view is: an added folder's link or appFolder, and the folders
+  // below it. No folder is the top.
+  String? _folder;
+  String _path = '';
   // Counts loads, so that an earlier one stops when a later one starts.
   int _load = 0;
   // Whether the server is being asked about a tapped issue.
@@ -104,10 +114,70 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Future<void> _reload() async {
     final load = ++_load;
     final files = await widget.service.list();
+    final folders = await _readFolders();
     if (!mounted || load != _load) return;
-    setState(() => _files = files);
+    setState(() {
+      _files = files;
+      _folderStates = folders;
+      // What was open may have gone.
+      if (!_stillThere(files)) {
+        _folder = null;
+        _path = '';
+      }
+    });
     // Not waited for: the list is already up.
     unawaited(_readDetails(files, load));
+  }
+
+  Future<List<FolderState>> _readFolders() async {
+    try {
+      return await widget.folders.states();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool _stillThere(List<LocalFile> files) {
+    final folder = _folder;
+    if (folder == null) return true;
+    // With nothing listed the page says so, and there is nowhere to be.
+    if (files.isEmpty) return false;
+    if (folder == appFolder) return files.any((f) => f.isDownload);
+    if (!_folderStates
+        .any((s) => s.folder.tree == folder && s.reachable)) {
+      return false;
+    }
+    return _path.isEmpty ||
+        files.any((f) =>
+            f.folder == folder &&
+            (f.path == _path || f.path.startsWith('$_path/')));
+  }
+
+  void _openFolder(FolderEntryTile tile) => setState(() {
+        _folder = tile.folder;
+        _path = tile.path;
+      });
+
+  // Up one folder.
+  void _back() => setState(() {
+        if (_path.isEmpty) {
+          _folder = null;
+        } else {
+          final cut = _path.lastIndexOf('/');
+          _path = cut < 0 ? '' : _path.substring(0, cut);
+        }
+      });
+
+  // "Download/Comics / Zines"
+  String get _crumb {
+    final folder = _folder;
+    if (folder == null) return 'Folders on this tablet';
+    if (folder == appFolder) return 'Downloaded in app';
+    final name = _folderStates
+        .where((s) => s.folder.tree == folder)
+        .map((s) => folderLabel(s.folder.tree, s.folder.name))
+        .firstOrNull;
+    return [?name, if (_path.isNotEmpty) ..._path.split('/')].join(' / ');
   }
 
   // One file at a time. Each card is brought up to date as its details arrive.
@@ -256,30 +326,37 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Widget build(BuildContext context) {
     final files = _files;
     final shown = files == null ? null : filterFiles(files, _filter);
-    return Stack(
-      children: [
-        const Positioned.fill(child: PageBackdrop()),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppTopBar(
-                onSearch: _search, onSettingsReturn: widget.onSettingsReturn),
-            ValueListenableBuilder<bool>(
-              valueListenable: widget.online,
-              builder: (_, online, _) => online
-                  ? const SizedBox.shrink()
-                  : _OfflineBanner(onRetry: widget.onRetry),
-            ),
-            _header(context, shown?.length),
-            Expanded(
-              child: shown == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : RefreshIndicator(
-                      onRefresh: _reload, child: _body(files!, shown)),
-            ),
-          ],
+    // Android's Back goes up a folder; at the top it does what it always did.
+    return PopScope(
+      canPop: _view != _View.folders || _folder == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back();
+      },
+      child: Stack(
+        children: [
+          const Positioned.fill(child: PageBackdrop()),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppTopBar(
+                  onSearch: _search, onSettingsReturn: widget.onSettingsReturn),
+              ValueListenableBuilder<bool>(
+                valueListenable: widget.online,
+                builder: (_, online, _) => online
+                    ? const SizedBox.shrink()
+                    : _OfflineBanner(onRetry: widget.onRetry),
+              ),
+              _header(context, shown?.length),
+              Expanded(
+                child: shown == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : RefreshIndicator(
+                        onRefresh: _reload, child: _body(files!, shown)),
+              ),
+            ],
+          ),
+        ],
         ),
-      ],
     );
   }
 
@@ -323,15 +400,22 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
                   ViewToggleButton(
                     icon: Icons.grid_view,
                     tooltip: 'Grid view',
-                    active: _view == ViewMode.grid,
-                    onTap: () => setState(() => _view = ViewMode.grid),
+                    active: _view == _View.grid,
+                    onTap: () => setState(() => _view = _View.grid),
                   ),
                   ViewToggleButton(
                     icon: Icons.view_list,
                     tooltip: 'List view',
-                    active: _view == ViewMode.list,
-                    onTap: () => setState(() => _view = ViewMode.list),
+                    active: _view == _View.list,
+                    onTap: () => setState(() => _view = _View.list),
                   ),
+                  if (widget.folders.supported)
+                    ViewToggleButton(
+                      icon: Icons.folder_outlined,
+                      tooltip: 'Folder view',
+                      active: _view == _View.folders,
+                      onTap: () => setState(() => _view = _View.folders),
+                    ),
                 ],
               ),
             ],
@@ -363,30 +447,87 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
         onAddFolder: _adding ? null : _addFolder,
       ));
     }
-    if (shown.isEmpty) {
-      return _message(Text(
-        _filter == LocalFilter.notChecked
-            ? 'Nothing waiting. Every file has been checked.'
-            : 'No files match this filter.',
-        style: AppText.of(context).secondary(),
-      ));
-    }
-    const padding = EdgeInsets.fromLTRB(20, 0, 20, 40);
-    if (_view == ViewMode.list) {
+    if (_view == _View.folders) return _folderBody(all);
+    if (shown.isEmpty) return _message(_nothingShown());
+    if (_view == _View.list) {
       return ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: padding,
+        padding: _bodyPadding,
         itemCount: shown.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (_, i) =>
             LocalFileRow(file: shown[i], onTap: () => _tapped(shown[i])),
       );
     }
+    return _grid(shown.length, (i) => _card(shown[i]));
+  }
+
+  // The crumb, then the folders here and the files the filter keeps.
+  Widget _folderBody(List<LocalFile> all) {
+    final colors = AppColors.of(context);
+    final level =
+        folderLevel(all, _folderStates, folder: _folder, path: _path);
+    final folders = level.folders;
+    final files = filterFiles(level.files, _filter);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(_crumb,
+                    key: const Key('crumb'),
+                    style: AppText.of(context).label()),
+              ),
+              if (_folder != null)
+                FilledButton(
+                  onPressed: _back,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.accent,
+                    foregroundColor: colors.onAccent,
+                    minimumSize: const Size(0, 36),
+                  ),
+                  child: const Text('← Back'),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: folders.isEmpty && files.isEmpty
+              ? _message(_nothingShown())
+              : _grid(
+                  folders.length + files.length,
+                  (i) => i < folders.length
+                      ? FolderTile(
+                          tile: folders[i],
+                          onTap: () => _openFolder(folders[i]))
+                      : _card(files[i - folders.length]),
+                  // Each folder keeps its own place in the list.
+                  key: PageStorageKey('folder $_folder/$_path'),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _card(LocalFile file) =>
+      LocalFileCard(file: file, onTap: () => _tapped(file));
+
+  Widget _nothingShown() => Text(
+        _filter == LocalFilter.notChecked
+            ? 'Nothing waiting. Every file has been checked.'
+            : 'No files match this filter.',
+        style: AppText.of(context).secondary(),
+      );
+
+  Widget _grid(int count, Widget Function(int) item, {Key? key}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         // As many to a row as the library's grids have, with a height that
         // holds the words whatever the text size.
-        final width = constraints.maxWidth - padding.horizontal;
+        final width = constraints.maxWidth - _bodyPadding.horizontal;
         final columns = (width / (AppSpacing.cardMin + AppSpacing.cardGap))
             .ceil()
             .clamp(1, 20);
@@ -395,8 +536,9 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
         final textHeight = MediaQuery.textScalerOf(context)
             .scale(LocalFileCard.textHeight);
         return GridView.builder(
+          key: key,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: padding,
+          padding: _bodyPadding,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: AppSpacing.cardGap,
@@ -404,9 +546,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
             mainAxisExtent:
                 (cardWidth - 8) / AppSpacing.coverRatio + textHeight + 14,
           ),
-          itemCount: shown.length,
-          itemBuilder: (_, i) =>
-              LocalFileCard(file: shown[i], onTap: () => _tapped(shown[i])),
+          itemCount: count,
+          itemBuilder: (_, i) => item(i),
         );
       },
     );

@@ -12,11 +12,13 @@ import 'package:digib00age/services/local_files.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
+import 'package:digib00age/widgets/folder_tile.dart';
 import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/local_file_panel.dart';
 import 'package:digib00age/widgets/manage_folders_dialog.dart';
 import 'package:digib00age/widgets/status_badge.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
@@ -601,10 +603,188 @@ void main() {
 
       expect(find.text('Manage folders'), findsNothing);
       expect(find.text('Add a folder'), findsNothing);
+      expect(find.byTooltip('Folder view'), findsNothing);
       expect(
           find.text('Open a comic from this tablet, or download one from your '
               'server, and it appears here.'),
           findsOneWidget);
+    });
+  });
+
+  group('folder view', () {
+    Finder tile(String name) => find.ancestor(
+        of: find.descendant(
+            of: find.byType(FolderTile), matching: find.text(name)),
+        matching: find.byType(FolderTile));
+
+    // What a tile says about its folder.
+    Finder holds(String name, String words) =>
+        find.descendant(of: tile(name), matching: find.text(words));
+
+    String crumb(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('crumb'))).data!;
+
+    List<String> cards(WidgetTester tester) => [
+          for (final c in tester
+              .widgetList<LocalFileCard>(find.byType(LocalFileCard)))
+            c.file.title,
+        ];
+
+    Future<_Page> showFolders(WidgetTester tester) async {
+      final page = await show(
+        tester,
+        downloaded: [7],
+        openedFiles: [(_link, 'Loose.cbz')],
+        folders: {
+          _tree: ['Top.cbz', 'Zines/Z.cbz', 'Zines/Old/O.cbz'],
+          _scans: ['s.cbz'],
+        },
+      );
+      await tap(tester, find.byTooltip('Folder view'));
+      return page;
+    }
+
+    testWidgets('the top level shows the folders and the downloads',
+        (tester) async {
+      await showFolders(tester);
+
+      expect(crumb(tester), 'Folders on this tablet');
+      expect(find.text('← Back'), findsNothing);
+      expect(find.byType(FolderTile), findsNWidgets(3));
+      expect(holds('Downloaded in app', '1 file'), findsOneWidget);
+      expect(holds('Download/Comics', '1 folder · 1 file'), findsOneWidget);
+      expect(holds('Documents/Scans', '1 file'), findsOneWidget);
+      expect(cards(tester), ['Loose']);
+      expect(find.text('6 Files'), findsOneWidget);
+      // Folders come before files.
+      expect(tester.getTopLeft(tile('Downloaded in app')).dx,
+          lessThan(tester.getTopLeft(find.byType(LocalFileCard)).dx));
+
+      await tap(tester, tile('Downloaded in app'));
+      expect(crumb(tester), 'Downloaded in app');
+      expect(cards(tester), ['The Foundry #1']);
+    });
+
+    testWidgets('opening a folder shows its subfolders and files',
+        (tester) async {
+      await showFolders(tester);
+
+      await tap(tester, tile('Download/Comics'));
+
+      expect(crumb(tester), 'Download/Comics');
+      expect(find.byType(FolderTile), findsOneWidget);
+      expect(holds('Zines', '1 folder · 1 file'), findsOneWidget);
+      expect(cards(tester), ['Top']);
+
+      await tap(tester, tile('Zines'));
+      expect(crumb(tester), 'Download/Comics / Zines');
+      expect(holds('Old', '1 file'), findsOneWidget);
+      expect(cards(tester), ['Z']);
+
+      // Search still covers everything.
+      await tap(tester, find.byTooltip('Search'));
+      await tester.enterText(find.byType(TextField), 'loose');
+      await tester.pumpAndSettle();
+      expect(find.byType(ListTile), findsOneWidget);
+    });
+
+    testWidgets('Back goes up a level, and from the top leaves the page as '
+        'before', (tester) async {
+      var left = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform, (call) async {
+        if (call.method == 'SystemNavigator.pop') left++;
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      Future<void> androidBack() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await showFolders(tester);
+      await tap(tester, tile('Download/Comics'));
+      await tap(tester, tile('Zines'));
+      await tap(tester, tile('Old'));
+
+      await tap(tester, find.text('← Back'));
+      expect(crumb(tester), 'Download/Comics / Zines');
+      await androidBack();
+      expect(crumb(tester), 'Download/Comics');
+      await androidBack();
+      expect(crumb(tester), 'Folders on this tablet');
+      expect(left, 0);
+
+      await androidBack();
+      expect(left, 1);
+
+      // In another view Back isn't taken, wherever folder view was left.
+      await tap(tester, tile('Download/Comics'));
+      await tap(tester, find.byTooltip('Grid view'));
+      await androidBack();
+      expect(left, 2);
+      await tap(tester, find.byTooltip('Folder view'));
+      expect(crumb(tester), 'Download/Comics');
+    });
+
+    testWidgets('a filter applies inside a folder', (tester) async {
+      await showFolders(tester);
+      await tap(tester, tile('Download/Comics'));
+
+      await choose(tester, LocalFilter.serverAndDevice);
+
+      expect(cards(tester), isEmpty);
+      expect(tile('Zines'), findsOneWidget);
+      // The count is the filter's total, wherever the files are.
+      expect(find.text('1 File'), findsOneWidget);
+
+      await choose(tester, LocalFilter.all);
+      await tap(tester, find.text('← Back'));
+      await tap(tester, tile('Downloaded in app'));
+      await choose(tester, LocalFilter.notChecked);
+      expect(find.text('Nothing waiting. Every file has been checked.'),
+          findsOneWidget);
+      expect(find.text('← Back'), findsOneWidget);
+    });
+
+    testWidgets('a folder removed while open returns to the top',
+        (tester) async {
+      final page = await showFolders(tester);
+      await tap(tester, tile('Download/Comics'));
+      await tap(tester, tile('Zines'));
+
+      await page.folders.remove(_tree);
+      page.refresh.value++;
+      await tester.pumpAndSettle();
+
+      expect(crumb(tester), 'Folders on this tablet');
+      expect(tile('Download/Comics'), findsNothing);
+    });
+
+    testWidgets('a subfolder that has gone returns to the top',
+        (tester) async {
+      final page = await showFolders(tester);
+      await tap(tester, tile('Download/Comics'));
+      await tap(tester, tile('Zines'));
+
+      page.android.folders[_tree] = _listing(_tree, ['Top.cbz']);
+      await page.folders.scan();
+      page.refresh.value++;
+      await tester.pumpAndSettle();
+
+      expect(crumb(tester), 'Folders on this tablet');
+    });
+
+    testWidgets('tiles fit a portrait tablet and large text', (tester) async {
+      await showFolders(tester);
+
+      tester.view.physicalSize = const Size(736, 1280);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 
