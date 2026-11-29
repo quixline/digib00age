@@ -1,7 +1,9 @@
-// What the app keeps about files on the device: those opened one at a time, and
-// what has been read from each file. Nothing here is ever synced.
+// What the app keeps about files on the device: those opened one at a time, the
+// folders added and what they hold, and what has been read from each file.
+// Nothing here is ever synced.
 import 'package:path/path.dart' as p;
 
+import 'device_folders.dart';
 import 'settings_service.dart';
 
 /// A file picked, or sent with "Open With", that can be opened again.
@@ -18,6 +20,20 @@ class OpenedFile {
     required this.location,
     required this.name,
     this.provider,
+    required this.addedAt,
+  });
+}
+
+/// A folder the user added.
+class AddedFolder {
+  /// The folder's link.
+  final String tree;
+  final String name;
+  final DateTime addedAt;
+
+  const AddedFolder({
+    required this.tree,
+    required this.name,
     required this.addedAt,
   });
 }
@@ -61,6 +77,29 @@ abstract class FileCatalogue {
 
   /// Adds the details, or replaces those for the same location.
   Future<void> saveDetails(FileDetails details);
+
+  /// Every file's details, by location.
+  Future<Map<String, FileDetails>> allDetails();
+
+  /// Oldest first.
+  Future<List<AddedFolder>> folders();
+
+  /// Adds the folder. One already added is left as it was.
+  Future<void> addFolder(AddedFolder folder);
+
+  /// Forgets the folder, its listing and what was read from its files. Saved
+  /// places are kept elsewhere.
+  Future<void> removeFolder(String tree);
+
+  /// The comics last listed in a folder, in no particular order.
+  Future<List<FoundFile>> folderFiles(String tree);
+
+  /// The listed comic at [location] and the folder it is in, or null.
+  Future<({String tree, FoundFile file})?> folderFile(String location);
+
+  /// Keeps a folder's new listing in place of its last. Ignored if the folder
+  /// is no longer added.
+  Future<void> replaceFolderFiles(String tree, List<FoundFile> files);
 }
 
 /// Moves the old Recent list into [files]. It is cleared only once every entry

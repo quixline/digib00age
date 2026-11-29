@@ -1,6 +1,7 @@
 // Files opened one at a time, and what is kept about files (v2.8 Item 2).
 import 'dart:io';
 
+import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,37 +40,196 @@ void main() {
   Future<List<String>> listed() async =>
       [for (final f in await files.opened()) f.location];
 
-  test('a version 1 database keeps its comics and gains the new tables',
-      () async {
+  const comicsTable = '''
+    CREATE TABLE comics (
+      fingerprint TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      location TEXT NOT NULL,
+      page_count INTEGER NOT NULL,
+      current_page INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      last_read_at TEXT
+    )''';
+
+  const comicRow = {
+    'fingerprint': 'abc',
+    'name': 'A',
+    'location': '/books/a.cbz',
+    'page_count': 10,
+    'current_page': 4,
+    'status': 'reading',
+  };
+
+  const tree = 'content://x/tree/comics';
+  const other = 'content://x/tree/other';
+
+  FoundFile found(String name, {String path = '', String folder = tree}) =>
+      FoundFile(
+          location: '$folder/$name',
+          name: name,
+          path: path,
+          size: 10,
+          modified: 20);
+
+  AddedFolder folder(String tree, int n) => AddedFolder(
+      tree: tree,
+      name: 'Folder $n',
+      addedAt: DateTime.utc(2026, 11, 29).add(Duration(minutes: n)));
+
+  Future<List<String>> names(String tree) async =>
+      [for (final f in await files.folderFiles(tree)) f.name]..sort();
+
+  test('a version 1 database gains every table', () async {
     final old = await databaseFactoryFfi.openDatabase(
       path(),
       options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, _) => db.execute('''
-          CREATE TABLE comics (
-            fingerprint TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            location TEXT NOT NULL,
-            page_count INTEGER NOT NULL,
-            current_page INTEGER NOT NULL,
-            status TEXT NOT NULL,
-            last_read_at TEXT
-          )'''),
-      ),
+          version: 1, onCreate: (db, _) => db.execute(comicsTable)),
     );
-    await old.insert('comics', {
-      'fingerprint': 'abc',
-      'name': 'A',
-      'location': '/books/a.cbz',
-      'page_count': 10,
-      'current_page': 4,
-      'status': 'reading',
-    });
+    await old.insert('comics', comicRow);
     await old.close();
 
     expect((await files.find('abc'))!.currentPage, 4);
     expect(await files.opened(), isEmpty);
     await files.saveDetails(const FileDetails(location: 'x'));
+    expect(await files.folders(), isEmpty);
+    await files.addFolder(folder(tree, 1));
+    await files.replaceFolderFiles(tree, [found('a.cbz')]);
+    expect(await names(tree), ['a.cbz']);
+  });
+
+  test('a version 2 database keeps its lists and gains the folder tables',
+      () async {
+    final old = await databaseFactoryFfi.openDatabase(
+      path(),
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: (db, _) async {
+          await db.execute(comicsTable);
+          await db.execute('''
+            CREATE TABLE opened_files (
+              location TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              provider TEXT,
+              added_at INTEGER NOT NULL
+            )''');
+          await db.execute('''
+            CREATE TABLE file_details (
+              location TEXT PRIMARY KEY,
+              size INTEGER,
+              stamp INTEGER,
+              page_count INTEGER,
+              fingerprint TEXT,
+              cover_path TEXT
+            )''');
+        },
+      ),
+    );
+    await old.insert('comics', comicRow);
+    await old.insert('opened_files',
+        {'location': 'content://x/1', 'name': 'one.cbz', 'added_at': 1});
+    await old.insert(
+        'file_details', {'location': 'content://x/1', 'page_count': 8});
+    await old.close();
+
+    expect((await files.find('abc'))!.currentPage, 4);
+    expect(await listed(), ['content://x/1']);
+    expect((await files.details('content://x/1'))!.pageCount, 8);
+    expect(await files.folders(), isEmpty);
+    await files.addFolder(folder(tree, 1));
+    await files.replaceFolderFiles(tree, [found('a.cbz')]);
+    expect(await names(tree), ['a.cbz']);
+  });
+
+  test('folders are listed oldest first, each once', () async {
+    await files.addFolder(folder(other, 2));
+    await files.addFolder(folder(tree, 1));
+    await files.addFolder(folder(other, 3));
+
+    final added = await files.folders();
+
+    expect([for (final f in added) f.tree], [tree, other]);
+    expect(added.first.name, 'Folder 1');
+    expect(added.first.addedAt, folder(tree, 1).addedAt);
+  });
+
+  test('a new listing replaces the old', () async {
+    await files.addFolder(folder(tree, 1));
+    await files.replaceFolderFiles(
+        tree, [found('a.cbz'), found('b.cbz', path: 'Zines/Old')]);
+    final b = (await files.folderFiles(tree))
+        .singleWhere((f) => f.name == 'b.cbz');
+    expect((b.location, b.path, b.size, b.modified),
+        ('$tree/b.cbz', 'Zines/Old', 10, 20));
+
+    await files.replaceFolderFiles(tree, [found('c.cbz')]);
+
+    expect(await names(tree), ['c.cbz']);
+  });
+
+  test('one file in a folder is found by its location', () async {
+    await files.addFolder(folder(tree, 1));
+    await files.replaceFolderFiles(tree, [found('a.cbz'), found('b.cbz')]);
+
+    final b = (await files.folderFile('$tree/b.cbz'))!;
+
+    expect((b.tree, b.file.name), (tree, 'b.cbz'));
+    expect(await files.folderFile('$tree/gone.cbz'), isNull);
+  });
+
+  test("a listing for a folder that isn't added isn't kept", () async {
+    await files.replaceFolderFiles(tree, [found('a.cbz')]);
+
+    expect(await files.folderFiles(tree), isEmpty);
+  });
+
+  test('removing a folder takes its listing and details, not saved places',
+      () async {
+    await files.addFolder(folder(tree, 1));
+    await files.addFolder(folder(other, 2));
+    await files.replaceFolderFiles(tree, [found('a.cbz')]);
+    await files.replaceFolderFiles(other, [found('z.cbz', folder: other)]);
+    await files.saveDetails(const FileDetails(location: '$tree/a.cbz'));
+    await files.saveDetails(const FileDetails(location: '$other/z.cbz'));
+    await files.save(const DeviceComic(
+        fingerprint: 'abc',
+        name: 'a.cbz',
+        location: '$tree/a.cbz',
+        pageCount: 10,
+        currentPage: 3,
+        status: 'reading'));
+
+    await files.removeFolder(tree);
+
+    expect([for (final f in await files.folders()) f.tree], [other]);
+    expect(await files.folderFiles(tree), isEmpty);
+    expect(await files.details('$tree/a.cbz'), isNull);
+    expect(await names(other), ['z.cbz']);
+    expect(await files.details('$other/z.cbz'), isNotNull);
+    expect((await files.find('abc'))!.currentPage, 3);
+  });
+
+  test('all details and all comics come back in one go', () async {
+    await files.saveDetails(
+        const FileDetails(location: 'a', fingerprint: 'one', stamp: 3));
+    await files.saveDetails(const FileDetails(location: 'b', pageCount: 7));
+    for (final print in ['one', 'two']) {
+      await files.save(DeviceComic(
+          fingerprint: print,
+          name: print,
+          location: 'x',
+          pageCount: 10,
+          currentPage: 0,
+          status: 'unread'));
+    }
+
+    final details = await files.allDetails();
+    final comics = await files.all();
+
+    expect(details.keys.toSet(), {'a', 'b'});
+    expect((details['a']!.fingerprint, details['a']!.stamp), ('one', 3));
+    expect(details['b']!.pageCount, 7);
+    expect(comics.keys.toSet(), {'one', 'two'});
+    expect(comics['two']!.name, 'two');
   });
 
   test('a file is listed once, newest first', () async {

@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:archive/archive.dart';
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/services/api_service.dart';
+import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/fd_source.dart';
 import 'package:digib00age/services/file_catalogue.dart';
@@ -83,8 +84,20 @@ class MemoryDeviceLibrary implements DeviceLibrary {
 
   @override
   Future<DeviceComic?> find(String fingerprint) async {
+    finds++;
     if (failsToFind) throw Exception('unreadable');
     return comics[fingerprint];
+  }
+
+  /// How often one comic, and all of them, were asked for.
+  var finds = 0;
+  var allReads = 0;
+
+  @override
+  Future<Map<String, DeviceComic>> all() async {
+    allReads++;
+    if (failsToFind) throw Exception('unreadable');
+    return Map.of(comics);
   }
 
   @override
@@ -102,6 +115,13 @@ class MemoryFileCatalogue implements FileCatalogue {
   final known = <String, FileDetails>{};
   bool failsToAdd = false;
   bool failsToList = false;
+  /// Oldest first.
+  final added = <AddedFolder>[];
+  /// Each folder's last listing.
+  final listings = <String, List<FoundFile>>{};
+  /// How often one file's details, and everyone's, were asked for.
+  var detailsReads = 0;
+  var allDetailsReads = 0;
 
   @override
   Future<List<OpenedFile>> opened() async {
@@ -134,11 +154,55 @@ class MemoryFileCatalogue implements FileCatalogue {
   }
 
   @override
-  Future<FileDetails?> details(String location) async => known[location];
+  Future<FileDetails?> details(String location) async {
+    detailsReads++;
+    return known[location];
+  }
 
   @override
   Future<void> saveDetails(FileDetails details) async =>
       known[details.location] = details;
+
+  @override
+  Future<Map<String, FileDetails>> allDetails() async {
+    allDetailsReads++;
+    return Map.of(known);
+  }
+
+  @override
+  Future<List<AddedFolder>> folders() async => List.of(added);
+
+  @override
+  Future<void> addFolder(AddedFolder folder) async {
+    if (!added.any((f) => f.tree == folder.tree)) added.add(folder);
+  }
+
+  @override
+  Future<void> removeFolder(String tree) async {
+    for (final f in listings.remove(tree) ?? const <FoundFile>[]) {
+      known.remove(f.location);
+    }
+    added.removeWhere((f) => f.tree == tree);
+  }
+
+  @override
+  Future<List<FoundFile>> folderFiles(String tree) async =>
+      List.of(listings[tree] ?? const []);
+
+  @override
+  Future<({String tree, FoundFile file})?> folderFile(String location) async {
+    for (final MapEntry(key: tree, value: files) in listings.entries) {
+      for (final f in files) {
+        if (f.location == location) return (tree: tree, file: f);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> replaceFolderFiles(String tree, List<FoundFile> files) async {
+    if (added.any((f) => f.tree == tree)) listings[tree] = List.of(files);
+  }
 }
 
 /// The server's issue, matching [manifestEntry] unless told otherwise.
