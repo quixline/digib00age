@@ -193,6 +193,9 @@ class FakeDeviceChannel {
   Map<String, Object?>? picks;
   String? copiesTo = '/cache/comic.cbz';
 
+  /// What is said of a file sent with "Open With".
+  Map<String, Object?>? shares;
+
   /// Holds up opening until completed.
   Completer<void>? hold;
 
@@ -204,6 +207,8 @@ class FakeDeviceChannel {
     switch (call.method) {
       case 'pickCbz':
         return picks;
+      case 'resolveSharedUri':
+        return shares;
       case 'openForReading':
         await hold?.future;
         final bytes = files[call.arguments];

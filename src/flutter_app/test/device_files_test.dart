@@ -108,6 +108,65 @@ void main() {
     });
   });
 
+  group('"Open With"', () {
+    setUp(() {
+      android.shares = {
+        'uri': _link,
+        'name': 'comic.cbz',
+        'lasting': false,
+        'oldPath': _cachePath,
+      };
+    });
+
+    test('reads the link in place, not to be listed', () async {
+      final file = (await service.resolveSharedUri(_link))!;
+
+      expect(file.location, _link);
+      expect(file.name, 'comic.cbz');
+      expect(file.lasting, isFalse);
+      expect(file.oldPath, _cachePath);
+      expect(android.argumentsOf('resolveSharedUri'), [_link]);
+      expect(android.argumentsOf('copyToCache'), isEmpty);
+      expect(io.open, isEmpty);
+    });
+
+    test('lists a link Android gives lasting access to', () async {
+      android.shares!['lasting'] = true;
+
+      expect((await service.resolveSharedUri(_link))!.lasting, isTrue);
+    });
+
+    test("copies one that can't be read in place, which can be listed",
+        () async {
+      io.seekable = false;
+
+      final file = (await service.resolveSharedUri(_link))!;
+
+      expect(file.location, '/cache/comic.cbz');
+      expect(file.lasting, isTrue);
+      // There was no lasting access to give up.
+      expect(android.argumentsOf('releaseAccess'), isEmpty);
+    });
+
+    test('uses a file link as a path', () async {
+      final file = (await service.resolveSharedUri(
+          'file:///storage/emulated/0/Download/My%20Comic%20%231.cbz'))!;
+
+      expect(file.location, '/storage/emulated/0/Download/My Comic #1.cbz');
+      expect(file.name, 'My Comic #1.cbz');
+      expect(file.lasting, isTrue);
+      expect(file.oldPath, isNull);
+      expect(android.calls, isEmpty);
+    });
+
+    test('does nothing off Android', () async {
+      service = LocalCbzService(descriptors: io, onAndroid: false);
+
+      expect(await service.resolveSharedUri(_link), isNull);
+      expect(android.calls, isEmpty);
+    });
+  });
+
   group('an open link', () {
     test('is read like a file, with the same fingerprint', () async {
       final dir = Directory.systemTemp.createTempSync('digib00age_link_');

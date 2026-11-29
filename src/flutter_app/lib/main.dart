@@ -10,6 +10,7 @@ import 'services/device_library.dart';
 import 'route_observer.dart';
 import 'theme/tokens.dart';
 import 'widgets/on_app_resume.dart';
+import 'widgets/pick_device_comic.dart';
 import 'screens/shell_screen.dart';
 import 'screens/reader_screen.dart';
 import 'screens/settings_screen.dart';
@@ -79,10 +80,10 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
 
   Future<void> _openSharedCbz(Uri uri) async {
     try {
-      final path = await _localCbz.resolveSharedUri(uri.toString());
-      if (path == null) return;
-      widget.settings.addRecentFile(path);
-      _navigatorKey.currentState?.pushNamed('/reader/local', arguments: LocalReaderArgs(path));
+      final file = await _localCbz.resolveSharedUri(uri.toString());
+      if (file == null) return;
+      _navigatorKey.currentState?.pushNamed('/reader/local',
+          arguments: rememberDeviceFile(widget.settings, _localCbz, file));
     } catch (_) {
       // Resolution failed (revoked permission, unreadable stream, etc.) —
       // nothing to open; fail silently rather than crash, same as
