@@ -331,13 +331,21 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
                 ),
               ),
               Expanded(
-                child: Navigator(
-                  key: _contentNavKey,
-                  // Lets BrowseScreen's RouteAware see series/issue pages popped
-                  // back to it (the root navigator's observer can't see these).
-                  observers: [contentRouteObserver],
-                  initialRoute: _routeFor(_active).name,
-                  onGenerateRoute: _onGenerateRoute,
+                // Android's Back reaches Local files, for folder view, and
+                // the pages opened from it.
+                child: NavigatorPopHandler(
+                  enabled: _active.kind == NavKind.local,
+                  onPopWithResult: (_) =>
+                      _contentNavKey.currentState?.maybePop(),
+                  child: Navigator(
+                    key: _contentNavKey,
+                    // Lets BrowseScreen's RouteAware see series/issue pages
+                    // popped back to it (the root navigator's observer can't
+                    // see these).
+                    observers: [contentRouteObserver],
+                    initialRoute: _routeFor(_active).name,
+                    onGenerateRoute: _onGenerateRoute,
+                  ),
                 ),
               ),
             ],

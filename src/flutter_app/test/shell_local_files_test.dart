@@ -1,5 +1,7 @@
 // One layout whether or not the server can be reached, with Local files in the
 // left bar (v2.8 Item 2).
+import 'dart:async';
+
 import 'package:digib00age/main.dart';
 import 'package:digib00age/models/custom_tab.dart';
 import 'package:digib00age/models/series.dart';
@@ -9,6 +11,7 @@ import 'package:digib00age/screens/issue_detail_screen.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
 import 'package:digib00age/screens/reader_screen.dart' show LocalReaderArgs;
 import 'package:digib00age/screens/shell_screen.dart';
+import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
@@ -17,6 +20,7 @@ import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
+import 'package:digib00age/widgets/folder_tile.dart';
 import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/nav_rail.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +31,8 @@ import 'support/fakes.dart';
 
 const _link = 'content://docs/comic';
 const _offline = 'Server offline. Showing files on this tablet.';
+const _tree = 'content://com.android.externalstorage.documents/tree/'
+    'primary%3AComics';
 
 class _Api extends FakeApi {
   bool reachable = true;
@@ -75,12 +81,25 @@ void main() {
     }
   }
 
+  List<Map<String, Object?>> listing(List<String> paths) => [
+        for (final path in paths)
+          foundEntry(
+              '$_tree/document/${Uri.encodeComponent('primary:Comics/$path')}',
+              path.split('/').last,
+              path: path.contains('/')
+                  ? path.substring(0, path.lastIndexOf('/'))
+                  : ''),
+      ];
+
   Future<void> show(
     WidgetTester tester, {
     bool reachable = true,
     bool startOnLocalFiles = false,
     Map<String, Object> prefs = const {},
     List<int> downloaded = const [],
+    // The files listed in an added folder, by their path inside it.
+    List<String>? folder,
+    void Function()? prepare,
   }) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
@@ -99,6 +118,21 @@ void main() {
     final store = SyncStore(settings.prefs);
     routes = [];
     navigator = GlobalKey<NavigatorState>();
+    if (folder != null) {
+      await files.addFolder(AddedFolder(
+          tree: _tree, name: 'Comics', addedAt: DateTime.utc(2026)));
+      android.folders[_tree] = listing(folder);
+      await files.replaceFolderFiles(_tree, [
+        for (final f in listing(folder))
+          FoundFile(
+              location: f['uri'] as String,
+              name: f['name'] as String,
+              path: f['path'] as String,
+              size: f['size'] as int,
+              modified: f['modified'] as int),
+      ]);
+    }
+    prepare?.call();
     await tester.pumpWidget(MaterialApp(
       navigatorKey: navigator,
       navigatorObservers: [routeObserver],
@@ -293,6 +327,84 @@ void main() {
     await tap(tester, find.text('My Comic'));
     await tap(tester, find.text('Start reading'));
     expect((routes.last.arguments as LocalReaderArgs).filePath, _link);
+  });
+
+  testWidgets('the saved listing shows before the scan ends', (tester) async {
+    await show(tester, startOnLocalFiles: true, folder: ['Saved.cbz'],
+        prepare: () {
+      android.folders[_tree] = listing(['Fresh.cbz']);
+      android.holdListing = Completer<void>();
+    });
+
+    expect(find.text('Saved'), findsOneWidget);
+    expect(android.argumentsOf('listFolder'), [_tree]);
+
+    android.holdListing!.complete();
+    await settle(tester);
+
+    expect(find.text('Fresh'), findsOneWidget);
+    expect(find.text('Saved'), findsNothing);
+  });
+
+  testWidgets('files added outside the app appear on return', (tester) async {
+    // Offline, where nothing else reloads the page.
+    await show(tester, reachable: false, folder: ['One.cbz']);
+
+    android.folders[_tree] = listing(['One.cbz', 'Two.cbz']);
+    await comeBack(tester);
+
+    expect(find.text('Two'), findsOneWidget);
+  });
+
+  testWidgets('pull to refresh scans', (tester) async {
+    await show(tester, startOnLocalFiles: true, folder: ['One.cbz']);
+    android.folders[_tree] = listing(['One.cbz', 'Two.cbz']);
+    expect(find.text('Two'), findsNothing);
+
+    await tester.fling(find.text('One'), const Offset(0, 500), 1000);
+    await settle(tester);
+    await settle(tester);
+
+    expect(find.text('Two'), findsOneWidget);
+  });
+
+  testWidgets("Android's Back goes up a folder, then leaves the app",
+      (tester) async {
+    var left = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') left++;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    Future<void> androidBack() async {
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+    }
+
+    await show(tester,
+        startOnLocalFiles: true, downloaded: [7], folder: ['Zines/Z.cbz']);
+    await tap(tester, find.byTooltip('Folder view'));
+    await tap(
+        tester,
+        find.descendant(
+            of: find.byType(FolderTile),
+            matching: find.text('Downloaded in app')));
+    // A page opened from here goes back to the folder it was opened in.
+    await tap(tester, find.text('The Foundry #1'));
+    expect(find.byType(IssueDetailScreen), findsOneWidget);
+
+    await androidBack();
+    expect(find.byType(IssueDetailScreen), findsNothing);
+    expect(find.text('← Back'), findsOneWidget);
+
+    await androidBack();
+    expect(find.text('Folders on this tablet'), findsOneWidget);
+    expect(left, 0);
+
+    await androidBack();
+    expect(left, 1);
   });
 
   testWidgets('old Recent entries show on the page after an update',
