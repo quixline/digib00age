@@ -1,0 +1,235 @@
+// A device file's details and what can be done with it, in a panel from the
+// right (v2.8 Item 2). It only reports the choice; the page acts on it.
+import 'package:flutter/material.dart';
+
+import '../models/local_file.dart';
+import '../theme/tokens.dart';
+import 'local_file_card.dart';
+import 'status_badge.dart';
+
+enum LocalFileAction { read, markRead, markUnread, deleteDownload, remove }
+
+/// "48 MB · 26 pages", leaving out what isn't known.
+String sizeWords(LocalFile file) {
+  final bytes = file.sizeBytes;
+  final pages = file.pageCount;
+  return [
+    if (bytes != null)
+      bytes >= 1024 * 1024
+          ? '${(bytes / (1024 * 1024)).round()} MB'
+          : '${(bytes / 1024).ceil()} KB',
+    if (pages != null) '$pages ${pages == 1 ? 'page' : 'pages'}',
+  ].join(' · ');
+}
+
+/// Shows the panel; null if it is closed without choosing anything.
+Future<LocalFileAction?> showLocalFilePanel(
+        BuildContext context, LocalFile file) =>
+    showGeneralDialog<LocalFileAction>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close details',
+      barrierColor: Colors.black54,
+      transitionDuration: AppMotion.railDuration,
+      pageBuilder: (_, _, _) => Align(
+        alignment: Alignment.centerRight,
+        child: LocalFilePanel(file: file),
+      ),
+      transitionBuilder: (_, animation, _, child) => SlideTransition(
+        position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(
+            CurvedAnimation(parent: animation, curve: AppMotion.railCurve)),
+        child: child,
+      ),
+    );
+
+class LocalFilePanel extends StatelessWidget {
+  const LocalFilePanel({super.key, required this.file});
+
+  final LocalFile file;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = AppText.of(context);
+    void choose(LocalFileAction action) => Navigator.of(context).pop(action);
+    final size = sizeWords(file);
+    final isRead = file.readState == 'read';
+
+    return Material(
+      color: colors.surfaceCard,
+      child: SafeArea(
+        child: SizedBox(
+          width: 420,
+          height: double.infinity,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: SizedBox(
+                          width: 96,
+                          height: 144,
+                          child: LocalCover(file.coverPath)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(file.title, style: text.label(size: 20)),
+                          const SizedBox(height: 8),
+                          _StatusPill(file.status),
+                          const SizedBox(height: 8),
+                          Text(progressWords(file),
+                              style: text.label(size: 13)),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: isRead ? 1 : file.progressPercent / 100,
+                            color: colors.accent,
+                            backgroundColor: colors.surfaceSunken,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: Icon(Icons.close, color: colors.textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _Fact('File name', file.fileName),
+                _Fact('Location', file.fullLocation),
+                if (size.isNotEmpty) _Fact('Size', size),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => choose(LocalFileAction.read),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.accent,
+                    foregroundColor: colors.onAccent,
+                    minimumSize: const Size.fromHeight(44),
+                    shape: _shape,
+                  ),
+                  child: Text(switch (file.readState) {
+                    'read' => 'Read again',
+                    'reading' => 'Continue reading',
+                    _ => 'Start reading',
+                  }),
+                ),
+                if (file.canBeMarked)
+                  _Button(
+                    isRead ? 'Mark as unread' : 'Mark as read',
+                    () => choose(isRead
+                        ? LocalFileAction.markUnread
+                        : LocalFileAction.markRead),
+                  ),
+                if (file.isDownload)
+                  _Button(
+                    'Delete download',
+                    () => choose(LocalFileAction.deleteDownload),
+                    colour: Theme.of(context).colorScheme.error,
+                  )
+                else
+                  _Button(
+                    'Remove from list (the file is kept)',
+                    () => choose(LocalFileAction.remove),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final _shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppSpacing.radiusMd));
+
+class _Button extends StatelessWidget {
+  const _Button(this.label, this.onPressed, {this.colour});
+
+  final String label;
+  final VoidCallback onPressed;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: colour ?? colors.textPrimary,
+          side: BorderSide(color: colors.borderStrong),
+          minimumSize: const Size.fromHeight(44),
+          shape: _shape,
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill(this.status);
+
+  final LocalStatus status;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(5, 4, 12, 4),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.of(context).borderStrong),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: StatusBadge(status)),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(status.label,
+                  style: AppText.of(context).label(size: 12)),
+            ),
+          ],
+        ),
+      );
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.name, this.value);
+
+  final String name;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = AppText.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 90,
+            child: Text(name,
+                style: text.secondary(size: 13, color: colors.textSecondary)),
+          ),
+          Expanded(
+              child: Text(value,
+                  style:
+                      text.secondary(size: 13, color: colors.textPrimary))),
+        ],
+      ),
+    );
+  }
+}

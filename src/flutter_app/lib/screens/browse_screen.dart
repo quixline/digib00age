@@ -9,6 +9,7 @@ import '../widgets/cover_card.dart';
 import '../widgets/nav_rail.dart' show NavKind;
 import '../widgets/page_backdrop.dart';
 import '../widgets/pagination_bar.dart';
+import '../widgets/view_toggle_button.dart';
 
 class BrowseFilter {
   final NavKind kind;
@@ -204,13 +205,13 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
                   ],
                 ),
               ),
-              _ViewToggleButton(
+              ViewToggleButton(
                 icon: Icons.grid_view,
                 active: widget.viewMode == ViewMode.grid,
                 onTap: () => widget.onViewModeChanged(ViewMode.grid),
               ),
               const SizedBox(width: 8),
-              _ViewToggleButton(
+              ViewToggleButton(
                 icon: Icons.view_list,
                 active: widget.viewMode == ViewMode.list,
                 onTap: () => widget.onViewModeChanged(ViewMode.list),
@@ -340,37 +341,6 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
           Navigator.of(context).pushNamed('/series', arguments: s.seriesAnchorId);
         }
       },
-    );
-  }
-}
-
-class _ViewToggleButton extends StatelessWidget {
-  final IconData icon;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _ViewToggleButton({required this.icon, required this.active, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Material(
-      color: active ? colors.surfaceRaised : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        onTap: onTap,
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border.all(color: colors.border),
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          ),
-          child: Icon(icon, size: 18, color: active ? colors.textPrimary : colors.textMuted),
-        ),
-      ),
     );
   }
 }

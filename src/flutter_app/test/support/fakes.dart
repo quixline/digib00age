@@ -101,9 +101,13 @@ class MemoryFileCatalogue implements FileCatalogue {
   final listed = <OpenedFile>[];
   final known = <String, FileDetails>{};
   bool failsToAdd = false;
+  bool failsToList = false;
 
   @override
-  Future<List<OpenedFile>> opened() async => List.of(listed);
+  Future<List<OpenedFile>> opened() async {
+    if (failsToList) throw Exception('unreadable');
+    return List.of(listed);
+  }
 
   @override
   Future<List<OpenedFile>> addOpened(OpenedFile file,

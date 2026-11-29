@@ -7,10 +7,14 @@ import '../theme/tokens.dart';
 import 'comic_search_delegate.dart';
 
 class AppTopBar extends StatelessWidget {
-  final ApiService api;
+  /// For the server search, unless [onSearch] is given.
+  final ApiService? api;
   final VoidCallback onSettingsReturn;
+  final VoidCallback? onSearch;
 
-  const AppTopBar({super.key, required this.api, required this.onSettingsReturn});
+  const AppTopBar(
+      {super.key, this.api, required this.onSettingsReturn, this.onSearch})
+      : assert(api != null || onSearch != null);
 
   @override
   Widget build(BuildContext context) {
@@ -30,11 +34,16 @@ class AppTopBar extends StatelessWidget {
           const Spacer(),
           _RoundIconButton(
             glyph: '⌕',
-            onTap: () => showSearch(context: context, delegate: ComicSearchDelegate(api: api)),
+            label: 'Search',
+            onTap: onSearch ??
+                () => showSearch(
+                    context: context,
+                    delegate: ComicSearchDelegate(api: api!)),
           ),
           const SizedBox(width: 10),
           _RoundIconButton(
             glyph: '⚙',
+            label: 'Settings',
             onTap: () async {
               await Navigator.of(context, rootNavigator: true).pushNamed('/settings');
               onSettingsReturn();
@@ -48,22 +57,27 @@ class AppTopBar extends StatelessWidget {
 
 class _RoundIconButton extends StatelessWidget {
   final String glyph;
+  final String label;
   final VoidCallback onTap;
-  const _RoundIconButton({required this.glyph, required this.onTap});
+  const _RoundIconButton(
+      {required this.glyph, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 38,
-      height: 38,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Center(
-            child: Text(glyph, style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 18)),
+    return Tooltip(
+      message: label,
+      child: SizedBox(
+        width: 38,
+        height: 38,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Center(
+              child: Text(glyph, style: TextStyle(color: AppColors.of(context).textSecondary, fontSize: 18)),
+            ),
           ),
         ),
       ),

@@ -76,7 +76,7 @@ class LocalFilesService {
   /// In the order shown. Uses only what has been saved; no file is opened.
   Future<List<LocalFile>> list() async => [
         for (final d in downloads.list()) await _download(d),
-        for (final f in await files.opened()) await _opened(f),
+        for (final f in await _openedFiles()) await _opened(f),
       ]..sort(_byLastRead);
 
   /// One card, rebuilt; null if the file is no longer listed.
@@ -84,10 +84,19 @@ class LocalFilesService {
     for (final d in downloads.list()) {
       if (d.localFilePath == location) return _download(d);
     }
-    for (final f in await files.opened()) {
+    for (final f in await _openedFiles()) {
       if (f.location == location) return _opened(f);
     }
     return null;
+  }
+
+  // Downloads still list if these can't be read.
+  Future<List<OpenedFile>> _openedFiles() async {
+    try {
+      return await files.opened();
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Returns the place to the first page. A download's mark is queued for the
