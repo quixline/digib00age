@@ -5,10 +5,19 @@ import '../services/settings_service.dart';
 import '../services/local_cbz_service.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
+import '../services/sync_store.dart';
+import '../services/device_library.dart';
+import '../services/file_catalogue.dart';
+import '../services/file_details.dart';
+import '../services/local_files.dart';
+import '../models/local_file.dart';
 import '../route_observer.dart';
 import '../theme/tokens.dart';
 import '../widgets/nav_rail.dart';
-import '../widgets/offline_library_view.dart';
+import '../widgets/on_app_resume.dart';
+import '../widgets/pick_device_comic.dart';
+import 'local_files_screen.dart';
+import 'reader_screen.dart' show LocalReaderArgs;
 import 'home_screen.dart';
 import 'browse_screen.dart';
 import 'folder_screen.dart';
@@ -21,6 +30,14 @@ class ShellScreen extends StatefulWidget {
   final LocalCbzService localCbz;
   final DownloadService downloads;
   final SyncService syncService;
+  final SyncStore syncStore;
+  final DeviceLibrary library;
+  final FileCatalogue files;
+  /// The app uses the default; tests pass their own.
+  final FileDetailsReader? details;
+  final bool startOnLocalFiles;
+  /// Completes once the device's saved lists are ready to be shown.
+  final Future<void>? ready;
 
   const ShellScreen({
     super.key,
@@ -29,24 +46,46 @@ class ShellScreen extends StatefulWidget {
     required this.localCbz,
     required this.downloads,
     required this.syncService,
+    required this.syncStore,
+    required this.library,
+    required this.files,
+    this.details,
+    this.startOnLocalFiles = false,
+    this.ready,
   });
 
   @override
   State<ShellScreen> createState() => _ShellScreenState();
 }
 
+const _localTarget = (kind: NavKind.local, tabId: null);
+
 class _ShellScreenState extends State<ShellScreen> with RouteAware {
   final _contentNavKey = GlobalKey<NavigatorState>();
   // Bumped when the reader/settings (root navigator) is popped back to this
-  // screen, so the visible Browse list re-fetches its read state quietly.
+  // screen, so the visible Browse or Local files list re-fetches quietly.
   final _libraryRefresh = ValueNotifier<int>(0);
+  final _online = ValueNotifier<bool>(false);
 
-  bool _serverOnline = false;
+  late final _localFiles = LocalFilesService(
+    settings: widget.settings,
+    downloads: widget.downloads,
+    syncStore: widget.syncStore,
+    library: widget.library,
+    files: widget.files,
+    localCbz: widget.localCbz,
+  );
+  late final _details =
+      widget.details ?? FileDetailsReader(widget.localCbz, widget.files);
+
   bool _loading = true;
   bool? _collapsedOverride;
-  NavTarget _active = homeTarget;
+  late NavTarget _active =
+      widget.startOnLocalFiles ? _localTarget : homeTarget;
   List<CustomTabInfo> _customTabs = [];
   ViewMode _viewMode = ViewMode.grid;
+  // Counts connection checks, so that only the latest one's answer is used.
+  int _check = 0;
 
   @override
   void initState() {
@@ -64,6 +103,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   void dispose() {
     routeObserver.unsubscribe(this);
     _libraryRefresh.dispose();
+    _online.dispose();
     super.dispose();
   }
 
@@ -78,20 +118,68 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   }
 
   Future<void> _checkAndLoad() async {
+    final check = ++_check;
+    await widget.ready;
     final online = await widget.api.checkConnection();
-    if (!mounted) return;
-    setState(() => _serverOnline = online);
+    if (!mounted || check != _check) return;
     if (!online) {
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _customTabs = widget.settings.savedTabs;
+      });
+      _online.value = false;
+      _showLocalFiles();
       return;
     }
+    var tabs = widget.settings.savedTabs;
     try {
-      final tabs = await widget.api.getNavConfig();
-      if (mounted) setState(() { _customTabs = tabs; _loading = false; });
+      tabs = await widget.api.getNavConfig();
+      widget.settings.savedTabs = tabs;
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      // The names last seen will do.
     }
-    widget.syncService.syncAndRefresh(); // best-effort, fire-and-forget
+    if (!mounted || check != _check) return;
+    setState(() {
+      _loading = false;
+      _customTabs = tabs;
+    });
+    _online.value = true;
+    _sync(); // best-effort, fire-and-forget
+  }
+
+  Future<void> _sync() async {
+    await widget.syncService.syncAndRefresh();
+    // Downloads may have been brought up to date.
+    if (mounted && _active.kind == NavKind.local) _libraryRefresh.value++;
+  }
+
+  // Without the server, Local files is the only page there is.
+  void _showLocalFiles() {
+    if (_active.kind != NavKind.local) {
+      _onSelect(_localTarget);
+    } else {
+      // Closes any server page opened from it.
+      _contentNavKey.currentState
+          ?.popUntil((route) => route.settings.name == '/local');
+    }
+  }
+
+  void _read(LocalFile file) {
+    final issueId = file.issueId;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (issueId != null) {
+      navigator.pushNamed('/reader', arguments: issueId);
+    } else {
+      navigator.pushNamed('/reader/local',
+          arguments: LocalReaderArgs(file.location, name: file.fileName));
+    }
+  }
+
+  Future<void> _openFile() async {
+    final args = await pickDeviceComic(widget.files, widget.localCbz);
+    if (args == null || !mounted) return;
+    Navigator.of(context, rootNavigator: true)
+        .pushNamed('/reader/local', arguments: args);
   }
 
   bool _railCollapsed(BuildContext context) {
@@ -108,6 +196,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
 
   ({String name, Object? arguments}) _routeFor(NavTarget target) {
     switch (target.kind) {
+      case NavKind.local:
+        return (name: '/local', arguments: null);
       case NavKind.home:
         return (name: '/home', arguments: null);
       case NavKind.all:
@@ -143,9 +233,26 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
         return MaterialPageRoute(
           builder: (_) => HomeScreen(
             api: widget.api,
-            settings: widget.settings,
-            localCbz: widget.localCbz,
             onSettingsReturn: _checkAndLoad,
+            onBrowseLocal: () => _onSelect(_localTarget),
+          ),
+        );
+      case '/local':
+        return MaterialPageRoute(
+          // Named, so that pages opened from it can be closed down to it.
+          settings: routeSettings,
+          builder: (_) => LocalFilesScreen(
+            service: _localFiles,
+            details: _details,
+            online: _online,
+            sync: widget.syncService,
+            refresh: _libraryRefresh,
+            onOpenIssue: (id) => _contentNavKey.currentState
+                ?.pushNamed('/issue', arguments: id),
+            onRead: _read,
+            onOpenFile: widget.localCbz.canPickFiles ? _openFile : null,
+            onSettingsReturn: _checkAndLoad,
+            onRetry: _checkAndLoad,
           ),
         );
       case '/browse':
@@ -197,54 +304,38 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    if (!_serverOnline) {
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('digib00age'),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.settings),
-              onPressed: () async {
-                await Navigator.of(context).pushNamed('/settings');
-                _checkAndLoad();
-              },
-            ),
-          ],
-        ),
-        body: OfflineLibraryView(
-          settings: widget.settings,
-          localCbz: widget.localCbz,
-          downloads: widget.downloads,
-          syncService: widget.syncService,
-          onRetry: _checkAndLoad,
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: AppColors.of(context).canvas,
-      body: SafeArea(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            NavRail(
-              collapsed: _railCollapsed(context),
-              active: _active,
-              customTabs: _customTabs,
-              onToggle: () => setState(() => _collapsedOverride = !_railCollapsed(context)),
-              onSelect: _onSelect,
-            ),
-            Expanded(
-              child: Navigator(
-                key: _contentNavKey,
-                // Lets BrowseScreen's RouteAware see series/issue pages popped
-                // back to it (the root navigator's observer can't see these).
-                observers: [contentRouteObserver],
-                initialRoute: '/home',
-                onGenerateRoute: _onGenerateRoute,
+    return OnAppResume(
+      onResume: _checkAndLoad,
+      child: Scaffold(
+        backgroundColor: AppColors.of(context).canvas,
+        body: SafeArea(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ValueListenableBuilder<bool>(
+                valueListenable: _online,
+                builder: (context, online, _) => NavRail(
+                  collapsed: _railCollapsed(context),
+                  active: _active,
+                  customTabs: _customTabs,
+                  online: online,
+                  onToggle: () => setState(
+                      () => _collapsedOverride = !_railCollapsed(context)),
+                  onSelect: _onSelect,
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: Navigator(
+                  key: _contentNavKey,
+                  // Lets BrowseScreen's RouteAware see series/issue pages popped
+                  // back to it (the root navigator's observer can't see these).
+                  observers: [contentRouteObserver],
+                  initialRoute: _routeFor(_active).name,
+                  onGenerateRoute: _onGenerateRoute,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

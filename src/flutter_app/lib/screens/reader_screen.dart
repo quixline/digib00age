@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/issue.dart';
+import '../services/file_catalogue.dart';
 import '../services/api_service.dart';
 import '../services/settings_service.dart';
 import '../services/local_cbz_service.dart';
@@ -299,6 +300,7 @@ class LocalReaderScreen extends StatefulWidget {
   final DeviceLibrary? library; // required iff issueId == null
   final String? name; // see LocalReaderArgs
   final String? oldPath; // see LocalReaderArgs
+  final FileCatalogue? files; // for taking a file that has gone off the list
 
   const LocalReaderScreen({
     super.key,
@@ -312,6 +314,7 @@ class LocalReaderScreen extends StatefulWidget {
     this.library,
     this.name,
     this.oldPath,
+    this.files,
   }) : assert(issueId != null || library != null);
 
   /// How long opening a download waits to hear the server's place.
@@ -329,6 +332,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   String? _error;
   // A device file that couldn't be got at, as opposed to one that isn't a comic.
   bool _unreachable = false;
+  // Whether that file is on the Local files page.
+  bool _listed = false;
   // Whether this reader has a link open, or on its way.
   bool _holding = false;
   int _currentPage = 0;
@@ -423,25 +428,36 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       // Notices wait for the answer, however late it is.
       if (checking != null) unawaited(checking.then(_showNotices));
     } catch (e) {
+      final unreachable = widget.issueId == null &&
+          (e is FileSystemException || e is PlatformException);
+      final listed = unreachable && await _isListed();
       if (!mounted) return;
       setState(() {
         _error = e.toString();
-        _unreachable = widget.issueId == null &&
-            (e is FileSystemException || e is PlatformException);
+        _unreachable = unreachable;
+        _listed = listed;
         _loading = false;
       });
     }
   }
 
-  void _removeFromRecent() {
-    widget.settings.removeRecentFile(widget.filePath);
+  Future<bool> _isListed() async {
+    try {
+      final opened = await widget.files?.opened() ?? const [];
+      return opened.any((f) => f.location == widget.filePath);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _removeFromList() async {
+    final navigator = Navigator.of(context);
+    await widget.files!.removeOpened(widget.filePath);
     unawaited(widget.localCbz.release(widget.filePath));
-    Navigator.of(context).pop();
+    navigator.pop();
   }
 
   Widget _cantOpen() {
-    final listed =
-        widget.settings.recentFiles.any((f) => f.location == widget.filePath);
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -460,10 +476,10 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('Back'),
               ),
-              if (listed)
+              if (_listed)
                 OutlinedButton(
-                  onPressed: _removeFromRecent,
-                  child: const Text('Remove from Recent'),
+                  onPressed: _removeFromList,
+                  child: const Text('Remove from list'),
                 ),
             ],
           ),

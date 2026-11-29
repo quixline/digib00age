@@ -1,0 +1,326 @@
+// One layout whether or not the server can be reached, with Local files in the
+// left bar (v2.8 Item 2).
+import 'package:digib00age/main.dart';
+import 'package:digib00age/models/custom_tab.dart';
+import 'package:digib00age/models/series.dart';
+import 'package:digib00age/route_observer.dart';
+import 'package:digib00age/screens/browse_screen.dart';
+import 'package:digib00age/screens/issue_detail_screen.dart';
+import 'package:digib00age/screens/local_files_screen.dart';
+import 'package:digib00age/screens/reader_screen.dart' show LocalReaderArgs;
+import 'package:digib00age/screens/shell_screen.dart';
+import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/file_catalogue.dart';
+import 'package:digib00age/services/file_details.dart';
+import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_service.dart';
+import 'package:digib00age/services/sync_store.dart';
+import 'package:digib00age/theme/tokens.dart';
+import 'package:digib00age/widgets/local_file_card.dart';
+import 'package:digib00age/widgets/nav_rail.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fakes.dart';
+
+const _link = 'content://docs/comic';
+const _offline = 'Server offline. Showing files on this tablet.';
+
+class _Api extends FakeApi {
+  bool reachable = true;
+  var tabs = const [
+    CustomTabInfo(id: 1, name: '2000 AD', viewMode: 'flat', basisType: 'folder'),
+  ];
+
+  @override
+  Future<bool> checkConnection() async => reachable;
+
+  @override
+  Future<List<CustomTabInfo>> getNavConfig() async => tabs;
+
+  @override
+  Future<List<Map<String, dynamic>>> getHomeStrips() async => [];
+
+  @override
+  Future<List<Series>> getLibrary({
+    String? group,
+    int? tabId,
+    String? field,
+    String? value,
+    String? q,
+  }) async =>
+      [];
+}
+
+class _NoDetails extends FileDetailsReader {
+  _NoDetails(super.localCbz, super.files);
+
+  @override
+  Future<FileDetails?> read(String location, {int? stamp}) async => null;
+}
+
+void main() {
+  late _Api api;
+  late SettingsService settings;
+  late MemoryFileCatalogue files;
+  late FakeDeviceChannel android;
+  late List<RouteSettings> routes;
+  late GlobalKey<NavigatorState> navigator;
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  Future<void> show(
+    WidgetTester tester, {
+    bool reachable = true,
+    bool startOnLocalFiles = false,
+    Map<String, Object> prefs = const {},
+    List<int> downloaded = const [],
+  }) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    settings = await loadSettings({
+      ...prefs,
+      'downloaded_issues': [for (final id in downloaded) manifestEntry(id)],
+    });
+    api = _Api()..reachable = reachable;
+    api.onGetIssue = (id) async => serverIssue(id);
+    files = MemoryFileCatalogue();
+    final io = FakeDescriptors();
+    android = FakeDeviceChannel(io)..files[_link] = cbzBytes();
+    final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
+    final downloads = DownloadService(api, settings, localCbz);
+    final store = SyncStore(settings.prefs);
+    routes = [];
+    navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      navigatorObservers: [routeObserver],
+      theme: buildDarkTheme(),
+      onGenerateRoute: (route) {
+        if (route.name == '/') {
+          return MaterialPageRoute(
+            builder: (_) => ShellScreen(
+              api: api,
+              settings: settings,
+              localCbz: localCbz,
+              downloads: downloads,
+              syncService: SyncService(api, store, settings, downloads),
+              syncStore: store,
+              library: MemoryDeviceLibrary(),
+              files: files,
+              details: _NoDetails(localCbz, files),
+              startOnLocalFiles: startOnLocalFiles,
+            ),
+          );
+        }
+        routes.add(route);
+        return MaterialPageRoute(
+            builder: (_) => const Scaffold(body: Text('reader')));
+      },
+    ));
+    await settle(tester);
+  }
+
+  Future<void> tap(WidgetTester tester, Finder what) async {
+    await tester.tap(what);
+    await settle(tester);
+  }
+
+  Finder rail(String label) =>
+      find.descendant(of: find.byType(NavRail), matching: find.text(label));
+
+  Future<void> comeBack(WidgetTester tester) async {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle(tester);
+  }
+
+  testWidgets('Local files sits between Read and the libraries',
+      (tester) async {
+    await show(tester);
+
+    double top(String label) => tester.getTopLeft(rail(label)).dy;
+    expect(top('Local files'), greaterThan(top('Read')));
+    expect(top('Local files'), lessThan(top('2000 AD')));
+    expect(find.byType(LocalFilesScreen), findsNothing);
+
+    await tap(tester, rail('Local files'));
+
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+    expect(find.text(_offline), findsNothing);
+  });
+
+  testWidgets(
+      'offline: same rail, Local files shown, other items inert, banner with '
+      'Retry', (tester) async {
+    await show(tester, reachable: false, downloaded: [7]);
+
+    expect(find.byType(NavRail), findsOneWidget);
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+    expect(find.text(_offline), findsOneWidget);
+    expect(find.byType(LocalFileCard), findsOneWidget);
+
+    await tap(tester, rail('All'));
+    expect(find.byType(BrowseScreen), findsNothing);
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+
+    await tap(tester, find.text('Retry'));
+    expect(find.text(_offline), findsOneWidget);
+  });
+
+  testWidgets('offline libraries show their saved names', (tester) async {
+    await show(tester, reachable: false, prefs: {
+      'saved_libraries':
+          '[{"id":1,"name":"Saved one","view_mode":"flat","basis_type":"folder"}]',
+    });
+
+    expect(rail('Saved one'), findsOneWidget);
+  });
+
+  testWidgets('library names are saved while connected', (tester) async {
+    await show(tester);
+
+    expect([for (final t in settings.savedTabs) (t.id, t.name)],
+        [(1, '2000 AD')]);
+  });
+
+  testWidgets('back online, the page stays and the rail works', (tester) async {
+    await show(tester, reachable: false);
+
+    api.reachable = true;
+    await tap(tester, find.text('Retry'));
+
+    expect(find.text(_offline), findsNothing);
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+
+    await tap(tester, rail('All'));
+    expect(find.byType(BrowseScreen), findsOneWidget);
+  });
+
+  testWidgets('going offline from a server page lands on Local files',
+      (tester) async {
+    await show(tester);
+    await tap(tester, rail('All'));
+
+    api.reachable = false;
+    await comeBack(tester);
+
+    expect(find.byType(BrowseScreen, skipOffstage: false), findsNothing);
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+    expect(find.text(_offline), findsOneWidget);
+  });
+
+  testWidgets('going offline from an issue opened here lands on Local files',
+      (tester) async {
+    await show(tester, startOnLocalFiles: true, downloaded: [7]);
+    await tap(tester, find.text('The Foundry #1'));
+    expect(find.byType(IssueDetailScreen), findsOneWidget);
+
+    api.reachable = false;
+    await comeBack(tester);
+
+    expect(find.byType(IssueDetailScreen, skipOffstage: false), findsNothing);
+    expect(find.text(_offline), findsOneWidget);
+  });
+
+  testWidgets('going offline while a comic is open leaves it open',
+      (tester) async {
+    await show(tester);
+    navigator.currentState!.pushNamed('/reader', arguments: 7);
+    await settle(tester);
+
+    api.reachable = false;
+    await comeBack(tester);
+
+    expect(find.text('reader'), findsOneWidget);
+
+    navigator.currentState!.pop();
+    await settle(tester);
+    expect(find.text(_offline), findsOneWidget);
+  });
+
+  testWidgets('can start on Local files while connected', (tester) async {
+    await show(tester, startOnLocalFiles: true);
+
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+    expect(find.text(_offline), findsNothing);
+  });
+
+  testWidgets('a download read offline opens the reader for its issue',
+      (tester) async {
+    await show(tester, reachable: false, downloaded: [7]);
+
+    await tap(tester, find.text('The Foundry #1'));
+    await tap(tester, find.text('Start reading'));
+
+    expect((routes.single.name, routes.single.arguments), ('/reader', 7));
+  });
+
+  testWidgets('a picked file is listed and read where it is', (tester) async {
+    await show(tester, reachable: false);
+    android.picks = {
+      'uri': _link,
+      'name': 'My Comic.cbz',
+      'lasting': true,
+      'provider': 'Drive',
+    };
+
+    await tap(tester, find.text('Open a file').first);
+
+    final args = routes.single.arguments as LocalReaderArgs;
+    expect((routes.single.name, args.filePath, args.name),
+        ('/reader/local', _link, 'My Comic.cbz'));
+    navigator.currentState!.pop();
+    await settle(tester);
+    expect(find.text('My Comic'), findsOneWidget);
+    expect(find.text('Drive'), findsOneWidget);
+
+    await tap(tester, find.text('My Comic'));
+    await tap(tester, find.text('Start reading'));
+    expect((routes.last.arguments as LocalReaderArgs).filePath, _link);
+  });
+
+  testWidgets('old Recent entries show on the page after an update',
+      (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    for (final name in [
+      'com.llfbandit.app_links/messages',
+      'com.llfbandit.app_links/events',
+    ]) {
+      messenger.setMockMethodCallHandler(MethodChannel(name), (_) async => null);
+    }
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = await loadSettings({
+      'suppress_welcome': true,
+      'recent_local_files': ['/data/cache/Old One.cbz'],
+    });
+    final files = MemoryFileCatalogue();
+
+    // No server answers a test, so the app comes up on Local files.
+    await tester.pumpWidget(Digib00ageApp(
+        settings: settings, library: MemoryDeviceLibrary(), files: files));
+    await settle(tester);
+
+    expect(find.text('Old One'), findsOneWidget);
+    expect(settings.recentFiles, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 30));
+  });
+}

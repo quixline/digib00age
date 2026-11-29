@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';
+import '../route_observer.dart';
 import '../services/file_details.dart';
+import '../services/issue_check.dart';
 import '../services/local_files.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
@@ -31,6 +33,7 @@ class LocalFilesScreen extends StatefulWidget {
     required this.onRead,
     this.onOpenFile,
     required this.onSettingsReturn,
+    required this.onRetry,
   });
 
   final LocalFilesService service;
@@ -51,16 +54,21 @@ class LocalFilesScreen extends StatefulWidget {
   final VoidCallback? onOpenFile;
   final VoidCallback onSettingsReturn;
 
+  /// Asks for the server again.
+  final VoidCallback onRetry;
+
   @override
   State<LocalFilesScreen> createState() => _LocalFilesScreenState();
 }
 
-class _LocalFilesScreenState extends State<LocalFilesScreen> {
+class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   List<LocalFile>? _files;
   LocalFilter _filter = LocalFilter.all;
   ViewMode _view = ViewMode.grid;
   // Counts loads, so that an earlier one stops when a later one starts.
   int _load = 0;
+  // Whether the server is being asked about a tapped issue.
+  bool _asking = false;
 
   @override
   void initState() {
@@ -70,7 +78,19 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) contentRouteObserver.subscribe(this, route);
+  }
+
+  // A download may have been removed on an issue page opened from here.
+  @override
+  void didPopNext() => _reload();
+
+  @override
   void dispose() {
+    contentRouteObserver.unsubscribe(this);
     widget.refresh.removeListener(_reload);
     super.dispose();
   }
@@ -114,13 +134,36 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> {
     }
   }
 
+  // The server is given this long to produce an issue before the panel opens.
+  static const _issueTimeout = Duration(seconds: 2);
+
+  // Whether the server's page for this issue can be shown, and is of this comic.
+  Future<bool> _serverHas(int issueId) async {
+    final check = await widget.sync.check(issueId).timeout(_issueTimeout,
+        onTimeout: () => const IssueCheck.unreached());
+    return check.reached &&
+        !check.notOnServer &&
+        check.change != IssueChange.differentComic;
+  }
+
   Future<void> _tapped(LocalFile file) async {
     final issueId = file.issueId;
     if (file.status == LocalStatus.serverAndDevice &&
         widget.online.value &&
         issueId != null) {
-      widget.onOpenIssue(issueId);
-      return;
+      if (_asking) return;
+      _asking = true;
+      final there = await _serverHas(issueId);
+      _asking = false;
+      if (!mounted) return;
+      if (there) {
+        widget.onOpenIssue(issueId);
+        return;
+      }
+      // What was learnt may have changed the card.
+      final updated = await widget.service.file(file.location);
+      if (!mounted) return;
+      file = updated ?? file;
     }
     final action = await showLocalFilePanel(context, file);
     if (action == null || !mounted) return;
@@ -185,6 +228,12 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> {
           children: [
             AppTopBar(
                 onSearch: _search, onSettingsReturn: widget.onSettingsReturn),
+            ValueListenableBuilder<bool>(
+              valueListenable: widget.online,
+              builder: (_, online, _) => online
+                  ? const SizedBox.shrink()
+                  : _OfflineBanner(onRetry: widget.onRetry),
+            ),
             _header(context, shown?.length),
             Expanded(
               child: shown == null
@@ -338,6 +387,42 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> {
           ),
         ),
       );
+}
+
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = AppText.of(context);
+    // Dark enough for white words in either theme.
+    return Material(
+      color: const Color(0xFF8F3300),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        child: Row(
+          children: [
+            const Icon(Icons.wifi_off, size: 16, color: Colors.white),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Server offline. Showing files on this tablet.',
+                  style: text.label(size: 13, color: Colors.white)),
+            ),
+            OutlinedButton(
+              onPressed: onRetry,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white),
+              ),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _FilterPill extends StatelessWidget {

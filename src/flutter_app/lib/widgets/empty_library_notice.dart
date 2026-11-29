@@ -1,6 +1,5 @@
 // Shown in place of a blank screen wherever the library is genuinely empty
-// (OfflineLibraryView with nothing downloaded/no recent files, HomeScreen
-// with no issues yet) — same explainer as WelcomeScreen, without the
+// (HomeScreen with no issues yet) — same explainer as WelcomeScreen, without the
 // first-launch dismiss control.
 import 'package:flutter/material.dart';
 import '../theme/tokens.dart';

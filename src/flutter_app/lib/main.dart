@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:app_links/app_links.dart';
+import 'services/file_catalogue.dart';
 import 'services/api_service.dart';
 import 'services/settings_service.dart';
 import 'services/local_cbz_service.dart';
@@ -24,7 +25,11 @@ void main() async {
 
 class Digib00ageApp extends StatefulWidget {
   final SettingsService settings;
-  const Digib00ageApp({super.key, required this.settings});
+  /// The app uses the device database; tests pass their own.
+  final DeviceLibrary? library;
+  final FileCatalogue? files;
+  const Digib00ageApp(
+      {super.key, required this.settings, this.library, this.files});
 
   @override
   State<Digib00ageApp> createState() => _Digib00ageAppState();
@@ -36,7 +41,9 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   late final DownloadService _downloads;
   late final SyncStore _syncStore;
   late final SyncService _syncService;
-  final _deviceLibrary = SqliteDeviceLibrary();
+  late final DeviceLibrary _deviceLibrary;
+  late final FileCatalogue _files;
+  late final Future<void> _recentMoved;
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final AppLinks _appLinks;
 
@@ -48,6 +55,12 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     _downloads = DownloadService(_api, widget.settings, _localCbz);
     _syncStore = SyncStore(widget.settings.prefs);
     _syncService = SyncService(_api, _syncStore, widget.settings, _downloads);
+    final database = SqliteDeviceLibrary();
+    _deviceLibrary = widget.library ?? database;
+    _files = widget.files ?? database;
+    // A move that fails loses nothing, and is tried again next time.
+    _recentMoved =
+        moveRecentFiles(widget.settings, _files).catchError((Object _) {});
     _initDeepLinks();
   }
 
@@ -78,8 +91,8 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     try {
       final file = await _localCbz.resolveSharedUri(uri.toString());
       if (file == null) return;
-      _openComic('/reader/local',
-          rememberDeviceFile(widget.settings, _localCbz, file));
+      final args = await rememberDeviceFile(_files, _localCbz, file);
+      _openComic('/reader/local', args);
     } catch (_) {
       // Resolution failed (revoked permission, unreadable stream, etc.) —
       // nothing to open; fail silently rather than crash, same as
@@ -137,11 +150,16 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     switch (routeSettings.name) {
       case '/welcome':
         return MaterialPageRoute(
-          builder: (_) => WelcomeScreen(settings: widget.settings, localCbz: _localCbz),
+          builder: (_) => WelcomeScreen(settings: widget.settings),
         );
       case '/':
         return MaterialPageRoute(
           builder: (_) => ShellScreen(
+            startOnLocalFiles: routeSettings.arguments == 'local',
+            ready: _recentMoved,
+            syncStore: _syncStore,
+            library: _deviceLibrary,
+            files: _files,
             api: _api,
             settings: widget.settings,
             localCbz: _localCbz,
@@ -176,6 +194,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             downloads: args.issueId != null ? _downloads : null,
             syncService: args.issueId != null ? _syncService : null,
             library: args.issueId == null ? _deviceLibrary : null,
+            files: args.issueId == null ? _files : null,
           ),
         );
       case '/settings':
