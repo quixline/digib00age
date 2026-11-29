@@ -22,9 +22,10 @@ const _externalStorage = 'com.android.externalstorage.documents';
   return (short: name, full: name);
 }
 
-// Android's own storage puts the volume and the path in the link, as
-// "primary:Download/Comics/a.cbz". Null for anything else.
-({String short, String full})? _storageFolder(String location) {
+/// Where a link to Android's own storage points, as
+/// "primary:Download/Comics/a.cbz": the volume, then the path. The same for a
+/// file however it was reached. Null for any other link or a path.
+String? storageId(String location) {
   final List<String> segments;
   try {
     final link = Uri.parse(location);
@@ -37,15 +38,21 @@ const _externalStorage = 'com.android.externalstorage.documents';
   }
   if (segments.isEmpty) return null;
   final id = segments.last;
-  final colon = id.indexOf(':');
-  if (colon < 0) return null;
+  if (!id.contains(':')) return null;
+  // "home" is Android's name for the Documents folder.
+  if (!id.startsWith('home:')) return id;
+  final rest = id.substring('home:'.length);
+  return rest.isEmpty ? 'primary:Documents' : 'primary:Documents/$rest';
+}
 
+({String short, String full})? _storageFolder(String location) {
+  final id = storageId(location);
+  if (id == null) return null;
+  final colon = id.indexOf(':');
   final volume = id.substring(0, colon);
   final folders = id.substring(colon + 1).split('/')
     ..removeLast(); // the file itself
-  final internal = volume == 'primary' || volume == 'home';
-  // "home" is Android's name for the Documents folder.
-  if (volume == 'home') folders.insert(0, 'Documents');
+  final internal = volume == 'primary';
   final storage = internal ? 'Internal storage' : 'SD card';
   final short = folders.isEmpty
       ? storage
