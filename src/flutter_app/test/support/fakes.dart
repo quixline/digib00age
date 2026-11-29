@@ -115,6 +115,7 @@ class MemoryFileCatalogue implements FileCatalogue {
   final known = <String, FileDetails>{};
   bool failsToAdd = false;
   bool failsToList = false;
+  bool failsToListFolders = false;
   /// Oldest first.
   final added = <AddedFolder>[];
   /// Each folder's last listing.
@@ -170,7 +171,10 @@ class MemoryFileCatalogue implements FileCatalogue {
   }
 
   @override
-  Future<List<AddedFolder>> folders() async => List.of(added);
+  Future<List<AddedFolder>> folders() async {
+    if (failsToListFolders) throw Exception('unreadable');
+    return List.of(added);
+  }
 
   @override
   Future<void> addFolder(AddedFolder folder) async {
