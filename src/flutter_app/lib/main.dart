@@ -51,12 +51,10 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     _initDeepLinks();
   }
 
-  Future<void> _initDeepLinks() async {
+  // The stream gives the link that started the app as well as later ones, so
+  // asking for that one separately opens it twice (BUG-069).
+  void _initDeepLinks() {
     _appLinks = AppLinks();
-    // Handle cold-start deep link
-    final initial = await _appLinks.getInitialLink();
-    if (initial != null) _handleLink(initial);
-    // Handle links while app is running
     _appLinks.uriLinkStream.listen(_handleLink);
   }
 
