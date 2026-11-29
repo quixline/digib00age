@@ -3,6 +3,7 @@ package com.digib00age.digib00age
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +28,11 @@ class MainActivity : FlutterActivity() {
     private val channelName = "digib00age/local_file_picker"
     private val pickCbzRequestCode = 4242
     private var pendingResult: MethodChannel.Result? = null
+    private val pickFolderRequestCode = 4243
+    private var pendingFolderResult: MethodChannel.Result? = null
+    // Read and write: Move to a folder writes into an added folder.
+    private val folderAccess =
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     // BUG-017: FlutterActivity's default behavior auto-forwards any
     // ACTION_VIEW intent's data as a raw route push (Navigator.pushNamed on
@@ -41,7 +47,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
-            // Every call but pickCbz is about one link.
+            // Every call but the two pickers is about one link.
             fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
             when (call.method) {
                 "pickCbz" -> {
@@ -75,6 +81,21 @@ class MainActivity : FlutterActivity() {
                 "resolveSharedUri" -> inBackground(result, "RESOLVE_SHARED_URI_FAILED") {
                     describe(uri())
                 }
+                // v2.8 Item 3: folders added on the tablet.
+                "pickFolder" -> {
+                    pendingFolderResult = result
+                    startActivityForResult(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), pickFolderRequestCode)
+                }
+                "listFolder" -> inBackground(result, "LIST_FAILED") { listFolder(uri()) }
+                "releaseFolder" -> inBackground(result, "RELEASE_FAILED") {
+                    try {
+                        contentResolver.releasePersistableUriPermission(uri(), folderAccess)
+                    } catch (e: SecurityException) {
+                        // It was never held.
+                    }
+                    null
+                }
                 else -> result.notImplemented()
             }
         }
@@ -93,6 +114,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == pickFolderRequestCode) {
+            folderPicked(resultCode, data?.data)
+            return
+        }
         if (requestCode != pickCbzRequestCode) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -106,6 +131,86 @@ class MainActivity : FlutterActivity() {
         }
         if (result == null) return
         inBackground(result, "PICK_CBZ_FAILED") { describe(uri) }
+    }
+
+    // Null if nothing was picked, or Android won't make access lasting.
+    private fun folderPicked(resultCode: Int, tree: Uri?) {
+        val result = pendingFolderResult ?: return
+        pendingFolderResult = null
+        if (resultCode != Activity.RESULT_OK || tree == null) {
+            result.success(null)
+            return
+        }
+        try {
+            contentResolver.takePersistableUriPermission(tree, folderAccess)
+        } catch (e: SecurityException) {
+            result.success(null)
+            return
+        }
+        inBackground(result, "PICK_FOLDER_FAILED") {
+            val top = DocumentsContract.buildDocumentUriUsingTree(
+                tree, DocumentsContract.getTreeDocumentId(tree))
+            val name = try {
+                queryDisplayName(top)
+            } catch (e: Exception) {
+                null
+            }
+            mapOf("uri" to tree.toString(), "name" to (name ?: "Folder"))
+        }
+    }
+
+    // Every comic in a folder and its subfolders: names, sizes and dates only,
+    // no file is opened. Fails if the folder itself can't be listed; a
+    // subfolder that can't be is left out.
+    private fun listFolder(tree: Uri): List<Map<String, Any?>> {
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        val found = mutableListOf<Map<String, Any?>>()
+        // Folders still to be listed: their id, and their path from the top.
+        val waiting = ArrayDeque<Pair<String, String>>()
+        val seen = mutableSetOf<String>()
+        waiting.add(DocumentsContract.getTreeDocumentId(tree) to "")
+        while (waiting.isNotEmpty()) {
+            val (id, path) = waiting.removeFirst()
+            if (!seen.add(id)) continue
+            try {
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+                val cursor = requireNotNull(
+                    contentResolver.query(children, columns, null, null, null)
+                ) { "Unable to list the folder" }
+                cursor.use {
+                    while (it.moveToNext()) {
+                        val childId = it.getString(0) ?: continue
+                        val name = it.getString(1) ?: continue
+                        if (name.startsWith(".")) continue
+                        if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (name != "__MACOSX") {
+                                waiting.add(childId to if (path.isEmpty()) name else "$path/$name")
+                            }
+                        } else if (name.endsWith(".cbz", true) || name.endsWith(".cbr", true)) {
+                            found.add(
+                                mapOf(
+                                    "uri" to DocumentsContract
+                                        .buildDocumentUriUsingTree(tree, childId).toString(),
+                                    "name" to name,
+                                    "path" to path,
+                                    "size" to it.getLong(3),
+                                    "modified" to it.getLong(4),
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (path.isEmpty()) throw e
+            }
+        }
+        return found
     }
 
     // What the app needs to read a picked or shared file where it is. Access is made
