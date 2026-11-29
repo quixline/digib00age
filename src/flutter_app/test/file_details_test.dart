@@ -125,6 +125,34 @@ void main() {
     expect(details.stamp, 2);
   });
 
+  test('a changed size or date reads a file again', () async {
+    await reader.read(_link, stamp: 1, size: 50);
+    await reader.read(_link, stamp: 1, size: 50);
+    expect(opens(), 1);
+
+    await reader.read(_link, stamp: 1, size: 60);
+    expect(opens(), 2);
+
+    await reader.read(_link, stamp: 2, size: 60);
+    expect(opens(), 3);
+  });
+
+  // The size a folder listing gave is what the next listing is compared with,
+  // even if the file itself measures differently.
+  test('the listed size is the one kept', () async {
+    final details = (await reader.read(_link, stamp: 1, size: 50))!;
+
+    expect(details.sizeBytes, 50);
+    expect(files.known[_link]!.sizeBytes, 50);
+  });
+
+  test('two asks for one file at once read it once', () async {
+    final both = await Future.wait([reader.read(_link), reader.read(_link)]);
+
+    expect([for (final d in both) d!.pageCount], [3, 3]);
+    expect(opens(), 1);
+  });
+
   test('a missing cover file is made again', () async {
     final cover = (await reader.read(_link))!.coverPath!;
     File(cover).deleteSync();

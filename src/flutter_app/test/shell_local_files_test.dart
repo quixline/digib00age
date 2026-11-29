@@ -58,7 +58,7 @@ class _NoDetails extends FileDetailsReader {
   _NoDetails(super.localCbz, super.files);
 
   @override
-  Future<FileDetails?> read(String location, {int? stamp}) async => null;
+  Future<FileDetails?> read(String location, {int? stamp, int? size}) async => null;
 }
 
 void main() {

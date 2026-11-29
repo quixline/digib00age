@@ -49,12 +49,27 @@ class FileDetailsReader {
   // Files whose cover couldn't be made, so they aren't re-read every time.
   final _noCover = <String>{};
 
-  /// The saved details, read afresh if [stamp] differs or the cover has gone.
-  /// Null if the file can't be read. Never throws.
-  Future<FileDetails?> read(String location, {int? stamp}) async {
+  // Reads under way, so that a file asked for again is read once.
+  final _reading = <(String, int?, int?), Future<FileDetails?>>{};
+
+  /// The saved details, read afresh if [stamp] or [size] differs from what was
+  /// saved, or the cover has gone. [stamp] and [size] are what is known about
+  /// the file without opening it. Null if it can't be read. Never throws.
+  Future<FileDetails?> read(String location, {int? stamp, int? size}) {
+    final key = (location, stamp, size);
+    return _reading[key] ??=
+        _read(location, stamp, size).whenComplete(() {
+      _reading.remove(key);
+    });
+  }
+
+  Future<FileDetails?> _read(String location, int? stamp, int? size) async {
     try {
       final saved = await _saved(location);
-      if (saved != null && saved.stamp == stamp && _complete(saved)) {
+      if (saved != null &&
+          saved.stamp == stamp &&
+          (size == null || saved.sizeBytes == size) &&
+          _complete(saved)) {
         return saved;
       }
       final background = _background;
@@ -65,7 +80,7 @@ class FileDetailsReader {
       if (cover == null) _noCover.add(location);
       final details = FileDetails(
         location: location,
-        sizeBytes: facts.sizeBytes,
+        sizeBytes: size ?? facts.sizeBytes,
         stamp: stamp,
         pageCount: facts.pageCount,
         fingerprint: facts.fingerprint,

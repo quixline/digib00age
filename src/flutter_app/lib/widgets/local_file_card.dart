@@ -119,8 +119,9 @@ class LocalFileCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    Positioned(
-                        right: 6, bottom: 6, child: StatusBadge(file.status)),
+                    if (file.status case final status?)
+                      Positioned(
+                          right: 6, bottom: 6, child: StatusBadge(status)),
                   ],
                 ),
               ),
@@ -200,7 +201,7 @@ class LocalFileRow extends StatelessWidget {
               const SizedBox(width: 12),
               Text(progressWords(file), style: text.label(size: 12)),
               const SizedBox(width: 16),
-              StatusBadge(file.status),
+              if (file.status case final status?) StatusBadge(status),
             ],
           ),
         ),

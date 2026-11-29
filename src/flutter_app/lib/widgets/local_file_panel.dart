@@ -83,7 +83,8 @@ class LocalFilePanel extends StatelessWidget {
                         children: [
                           Text(file.title, style: text.label(size: 20)),
                           const SizedBox(height: 8),
-                          _StatusPill(file.status),
+                          if (file.status case final status?)
+                            _StatusPill(status),
                           const SizedBox(height: 8),
                           Text(progressWords(file),
                               style: text.label(size: 13)),

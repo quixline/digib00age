@@ -39,7 +39,10 @@ class LocalSearchDelegate extends SearchDelegate<LocalFile?> {
               width: 32, height: 44, child: LocalCover(file.coverPath)),
           title: Text(file.title, style: const TextStyle(fontSize: 14)),
           subtitle: Text(file.fileName),
-          trailing: StatusBadge(file.status),
+          trailing: switch (file.status) {
+            final status? => StatusBadge(status),
+            null => null,
+          },
           onTap: () => close(context, file),
         );
       },
