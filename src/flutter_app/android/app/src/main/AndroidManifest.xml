@@ -12,10 +12,12 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
+        <!-- singleTask: only one copy of the app. A file passed on while the
+             file picker is open goes to that copy too. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -40,6 +42,15 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="digib00age" android:host="read"/>
             </intent-filter>
+        </activity>
+        <!-- Opening files from other apps arrives here and is passed on to
+             MainActivity, so that it never starts a second copy of the app
+             (see OpenFileActivity.kt). -->
+        <activity
+            android:name=".OpenFileActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <!-- BUG-017: open .cbz files shared/opened from outside the app
                  (file manager "Open With", browser download notification).
                  Android has no single canonical CBZ MIME type, so match on

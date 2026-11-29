@@ -2,14 +2,15 @@
 // running (BUG-069).
 import 'package:digib00age/main.dart';
 import 'package:digib00age/screens/reader_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('each link opens its comic once', (tester) async {
+  testWidgets('each link opens its comic once, in place of any open one',
+      (tester) async {
     const starting = 'digib00age://read/7';
     final messenger = tester.binding.defaultBinaryMessenger;
     MockStreamHandlerEventSink? links;
@@ -46,7 +47,40 @@ void main() {
     links!.success('digib00age://read/8');
     await settle();
 
-    expect(readers(), [7, 8]);
+    expect(readers(), [8]);
+
+    // A question left open over a comic goes with it.
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    showDialog<void>(
+      context: navigator.context,
+      builder: (_) => const AlertDialog(title: Text('A question')),
+    );
+    await settle();
+
+    links!.success('digib00age://read/9');
+    await settle();
+
+    expect(readers(), [9]);
+    expect(find.text('A question', skipOffstage: false), findsNothing);
+
+    // Back leaves the comic, with none behind it.
+    navigator.pop();
+    await settle();
+
+    expect(readers(), isEmpty);
+
+    // Any other page stays where it was.
+    navigator.push(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Another page'))));
+    await settle();
+
+    links!.success('digib00age://read/10');
+    await settle();
+    navigator.pop();
+    await settle();
+
+    expect(readers(), isEmpty);
+    expect(find.text('Another page'), findsOneWidget);
 
     // Runs out the readers' timers.
     await tester.pumpWidget(const SizedBox());
