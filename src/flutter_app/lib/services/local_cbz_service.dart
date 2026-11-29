@@ -28,6 +28,7 @@ class DeviceFile {
     required this.name,
     required this.lasting,
     this.oldPath,
+    this.provider,
   });
 
   /// A content link, or the path of a copy.
@@ -38,6 +39,8 @@ class DeviceFile {
   final bool lasting;
   /// Where this file's cache copy was kept, when every file was copied.
   final String? oldPath;
+  /// The name of the app providing the link, if Android says.
+  final String? provider;
 }
 
 // A descriptor and how many readers are using it.
@@ -93,6 +96,10 @@ class LocalCbzService {
           name: picked['name'] as String,
           lasting: lasting,
           oldPath: picked['oldPath'] as String?,
+          // A cache copy is the app's own, whoever provided the original.
+          provider: isContentLink(location)
+              ? picked['provider'] as String?
+              : null,
         );
 
     if (await _readableInPlace(link)) return at(link, lasting: lasting);

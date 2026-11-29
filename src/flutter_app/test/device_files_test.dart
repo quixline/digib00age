@@ -54,6 +54,12 @@ void main() {
       expect(io.open, isEmpty);
     });
 
+    test('says which app is providing it', () async {
+      android.picks!['provider'] = 'Drive';
+
+      expect((await service.pickFile())!.provider, 'Drive');
+    });
+
     test('without lasting access it is still read in place', () async {
       android.picks!['lasting'] = false;
 
