@@ -10,15 +10,17 @@ import 'status_badge.dart';
 
 enum LocalFileAction { read, markRead, markUnread, deleteDownload, remove }
 
+/// "48 MB", or "512 KB" under a megabyte.
+String bytesWords(int bytes) => bytes >= 1024 * 1024
+    ? '${(bytes / (1024 * 1024)).round()} MB'
+    : '${(bytes / 1024).ceil()} KB';
+
 /// "48 MB · 26 pages", leaving out what isn't known.
 String sizeWords(LocalFile file) {
   final bytes = file.sizeBytes;
   final pages = file.pageCount;
   return [
-    if (bytes != null)
-      bytes >= 1024 * 1024
-          ? '${(bytes / (1024 * 1024)).round()} MB'
-          : '${(bytes / 1024).ceil()} KB',
+    if (bytes != null) bytesWords(bytes),
     if (pages != null) '$pages ${pages == 1 ? 'page' : 'pages'}',
   ].join(' · ');
 }

@@ -16,8 +16,10 @@ import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
+import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/match_store.dart';
+import 'package:digib00age/services/matched_copies.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
@@ -74,6 +76,9 @@ void main() {
   late SettingsService settings;
   late MemoryFileCatalogue files;
   late MemoryMatchStore matches;
+  late MemoryDeviceLibrary library;
+  late MatchedCopies copies;
+  late SyncStore store;
   late FakeDeviceChannel android;
   late List<RouteSettings> routes;
   late GlobalKey<NavigatorState> navigator;
@@ -119,7 +124,17 @@ void main() {
     android = FakeDeviceChannel(io)..files[_link] = cbzBytes();
     final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
     final downloads = DownloadService(api, settings, localCbz);
-    final store = SyncStore(settings.prefs);
+    store = SyncStore(settings.prefs);
+    library = MemoryDeviceLibrary();
+    copies = MatchedCopies(
+      api: api,
+      settings: settings,
+      syncStore: store,
+      downloads: downloads,
+      library: library,
+      files: files,
+      matches: matches,
+    );
     routes = [];
     navigator = GlobalKey<NavigatorState>();
     if (folder != null) {
@@ -149,9 +164,10 @@ void main() {
               settings: settings,
               localCbz: localCbz,
               downloads: downloads,
-              syncService: SyncService(api, store, settings, downloads),
+              syncService: SyncService(api, store, settings, downloads,
+                  copies: copies),
               syncStore: store,
-              library: MemoryDeviceLibrary(),
+              library: library,
               files: files,
               matches: matches,
               details: _NoDetails(localCbz, files),
@@ -466,6 +482,62 @@ void main() {
       expect(matches.files, isEmpty);
       expect(find.text('Old answer'), findsNothing);
       expect(find.text('One'), findsOneWidget);
+    });
+
+    testWidgets('saved matches are linked on opening, even offline',
+        (tester) async {
+      await show(tester, reachable: false, folder: ['One.cbz'], prepare: () {
+        matchable();
+        // The saved answers came from the server the app is set to.
+        settings.matchServer = settings.serverUrl;
+        library.comics['one'] = DeviceComic(
+            fingerprint: 'one',
+            name: 'One',
+            location: at('One.cbz'),
+            pageCount: 10,
+            currentPage: 4,
+            status: 'reading',
+            lastReadAt: DateTime.utc(2026, 11, 1));
+        matches.files['one'] = const FileAnswer(9);
+        matches.issues[9] =
+            const ServerDetails(issueId: 9, series: 'Paper Moons');
+      });
+
+      expect(copies.links.find(9)!.fingerprint, 'one');
+      expect((store.find(9)!.currentPage, store.find(9)!.isDirty), (4, true));
+      expect(find.text('Not synced'), findsOneWidget);
+    });
+
+    testWidgets("a matched file's issue page shows it is on this device",
+        (tester) async {
+      await show(tester,
+          startOnLocalFiles: true, folder: ['One.cbz'], prepare: matchable);
+      api.onGetIssue =
+          (id) async => serverIssue(id, series: 'Paper Moons', number: null);
+
+      await tap(tester, find.text('Paper Moons'));
+
+      expect(find.byType(IssueDetailScreen), findsOneWidget);
+      expect(find.text('ON THIS DEVICE'), findsOneWidget);
+      expect(find.text('✓ On this device'), findsOneWidget);
+    });
+
+    testWidgets('places queued on connecting are sent', (tester) async {
+      await show(tester, folder: ['One.cbz'], prepare: () {
+        matchable();
+        library.comics['one'] = DeviceComic(
+            fingerprint: 'one',
+            name: 'One',
+            location: at('One.cbz'),
+            pageCount: 10,
+            currentPage: 4,
+            status: 'reading',
+            lastReadAt: DateTime.utc(2026, 11, 1));
+        api.onSync = (_) async => {'results': <Object>[]};
+      });
+
+      expect(
+          (api.syncPayloads.single['items'] as List).single['issue_id'], 9);
     });
 
     testWidgets('the banner keeps the time of the last check', (tester) async {

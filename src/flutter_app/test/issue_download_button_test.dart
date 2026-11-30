@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/models/issue.dart';
+import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/screens/issue_detail_screen.dart';
 import 'package:digib00age/screens/series_detail_screen.dart';
 import 'package:digib00age/services/download_service.dart';
@@ -107,8 +108,96 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> hostIssue(WidgetTester tester) => host(
-      tester, () => IssueDetailScreen(issueId: 7, api: api, downloads: downloads, sync: sync));
+  Future<void> hostIssue(WidgetTester tester,
+          {Future<LocalFile?> Function(int)? onDevice}) =>
+      host(
+          tester,
+          () => IssueDetailScreen(
+              issueId: 7,
+              api: api,
+              downloads: downloads,
+              sync: sync,
+              onDevice: onDevice));
+
+  // A copy of issue 7 on this device: the download if there is one, and
+  // otherwise a matched file.
+  LocalFile copy({required bool download}) => LocalFile(
+        location: download ? '/app/7.cbz' : 'content://x/foundry',
+        title: 'The Foundry #1',
+        fileName: download ? 'The Foundry 1.cbz' : 'foundry.cbz',
+        shortLocation: download ? 'In app' : 'Download/Comics',
+        fullLocation:
+            download ? 'In app' : 'Internal storage / Download / Comics',
+        status: LocalStatus.serverAndDevice,
+        issueId: download ? 7 : null,
+        linkedIssueId: download ? null : 7,
+        sizeBytes: 3 * 1024 * 1024,
+      );
+
+  testWidgets("a matched file's issue page says On this device and does "
+      'nothing on tap', (tester) async {
+    await hostIssue(tester, onDevice: (_) async => copy(download: false));
+
+    expect(find.text('ON THIS DEVICE'), findsOneWidget);
+    expect(find.text('foundry.cbz'), findsOneWidget);
+    expect(find.text('Internal storage / Download / Comics · 3 MB'),
+        findsOneWidget);
+    expect(find.textContaining('Move'), findsNothing);
+    expect(find.text('Download'), findsNothing);
+
+    await tester.tap(find.text('✓ On this device'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(downloads.calls, isEmpty);
+  });
+
+  testWidgets('a download says Downloaded and shows the box', (tester) async {
+    downloads.add(7);
+    await hostIssue(tester, onDevice: (_) async => copy(download: true));
+
+    expect(find.text('✓ Downloaded'), findsOneWidget);
+    expect(find.text('ON THIS DEVICE'), findsOneWidget);
+    expect(find.text('The Foundry 1.cbz'), findsOneWidget);
+    expect(find.text('In app · 3 MB'), findsOneWidget);
+  });
+
+  testWidgets('no copy, no box', (tester) async {
+    await hostIssue(tester, onDevice: (_) async => null);
+
+    expect(find.text('ON THIS DEVICE'), findsNothing);
+    expect(find.text('Download'), findsOneWidget);
+  });
+
+  testWidgets('a new download shows its box', (tester) async {
+    await hostIssue(tester,
+        onDevice: (id) async => downloads.entries.containsKey(id)
+            ? copy(download: true)
+            : null);
+
+    await tester.tap(find.text('Download'));
+    await tester.pump();
+    downloads.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('ON THIS DEVICE'), findsOneWidget);
+  });
+
+  testWidgets("removing a download leaves a matched file's box",
+      (tester) async {
+    downloads.add(7);
+    await hostIssue(tester,
+        onDevice: (id) async =>
+            copy(download: downloads.entries.containsKey(id)));
+
+    await tester.tap(find.text('✓ Downloaded'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('foundry.cbz'), findsOneWidget);
+    expect(find.text('✓ On this device'), findsOneWidget);
+  });
 
   testWidgets('sits under Add to Favourites', (tester) async {
     await hostIssue(tester);

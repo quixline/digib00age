@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/issue.dart';
+import '../models/local_file.dart';
 import '../services/api_service.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
@@ -8,6 +9,7 @@ import '../theme/tokens.dart';
 import '../widgets/blurred_backdrop.dart';
 import 'browse_screen.dart' show BrowseFilter;
 import '../widgets/nav_rail.dart' show NavKind;
+import '../widgets/local_file_panel.dart' show bytesWords;
 
 class IssueDetailScreen extends StatefulWidget {
   final int issueId;
@@ -15,12 +17,16 @@ class IssueDetailScreen extends StatefulWidget {
   final DownloadService downloads;
   final SyncService sync;
 
+  /// The card of an issue's copy on this device, if it has one.
+  final Future<LocalFile?> Function(int issueId)? onDevice;
+
   const IssueDetailScreen({
     super.key,
     required this.issueId,
     required this.api,
     required this.downloads,
     required this.sync,
+    this.onDevice,
   });
 
   @override
@@ -37,6 +43,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
   bool? _favouriteOverride;
   int? _ratingOverride;
   bool _downloading = false;
+  LocalFile? _copy;
 
   @override
   void initState() {
@@ -51,13 +58,25 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
       _readStatusOverride = null;
       _favouriteOverride = null;
       _ratingOverride = null;
+      _copy = null;
     });
     try {
       final issue = await widget.api.getIssue(issueId);
       if (mounted) setState(() { _issue = issue; _loading = false; });
+      await _loadCopy(issueId);
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
+  }
+
+  // The page stands without it.
+  Future<void> _loadCopy(int issueId) async {
+    LocalFile? copy;
+    try {
+      copy = await widget.onDevice?.call(issueId);
+    } catch (_) {}
+    // Another issue may be showing by now.
+    if (mounted && _issue?.id == issueId) setState(() => _copy = copy);
   }
 
   void _toggleRead() {
@@ -93,6 +112,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
         number: issue.number,
         title: issue.title,
       );
+      await _loadCopy(issue.id);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Download failed: $e')));
@@ -119,7 +139,10 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     );
     if (confirmed == true) {
       await widget.downloads.delete(id);
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() => _copy = null);
+      // A matched file of the issue may still be here.
+      await _loadCopy(id);
     }
   }
 
@@ -137,6 +160,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final favourite = _favouriteOverride ?? issue.favorites;
     final rating = _ratingOverride ?? issue.personalRating ?? 0;
     final downloaded = widget.downloads.findByIssueId(issue.id) != null;
+    final matched = !downloaded && _copy?.isDownload == false;
     final orientation = MediaQuery.orientationOf(context);
     final backdropHeight = orientation == Orientation.portrait ? 420.0 : 360.0;
     final coverColumnWidth = orientation == Orientation.portrait ? 190.0 : 210.0;
@@ -216,8 +240,10 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               _SecondaryButton(
                                 label: _downloading
                                     ? 'Downloading…'
-                                    : (downloaded ? '✓ Downloaded' : 'Download'),
-                                onTap: _downloading
+                                    : downloaded
+                                        ? '✓ Downloaded'
+                                        : (matched ? '✓ On this device' : 'Download'),
+                                onTap: _downloading || matched
                                     ? null
                                     : (downloaded ? _confirmRemoveDownload : _download),
                               ),
@@ -288,6 +314,10 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                   )).toList(),
                                 ),
                               ],
+                              if (_copy case final copy?) ...[
+                                const SizedBox(height: 12),
+                                _OnThisDevice(copy),
+                              ],
                               Divider(height: 36, color: colors.border),
                               Text('Summary', style: text.eyebrow()),
                               const SizedBox(height: 8),
@@ -330,6 +360,40 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
           ],
         ),
       ],
+    );
+  }
+}
+
+// The file this issue is read from on this device.
+class _OnThisDevice extends StatelessWidget {
+  final LocalFile file;
+  const _OnThisDevice(this.file);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = AppText.of(context);
+    final bytes = file.sizeBytes;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: colors.surfaceCard,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ON THIS DEVICE', style: text.eyebrow()),
+          const SizedBox(height: 4),
+          Text(file.fileName, style: text.label(size: 14)),
+          Text(
+            [file.fullLocation, if (bytes != null) bytesWords(bytes)].join(' · '),
+            style: text.meta(size: 12),
+          ),
+        ],
+      ),
     );
   }
 }

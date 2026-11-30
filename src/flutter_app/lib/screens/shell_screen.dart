@@ -95,6 +95,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     syncStore: widget.syncStore,
     local: _localFiles,
     matches: widget.matches,
+    copies: widget.syncService.copies,
   );
 
   bool _loading = true;
@@ -141,9 +142,10 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     await widget.ready;
     // Before anything else, and with or without the server: answers from a
     // server no longer set mustn't show.
-    if (await _matcher.forgetIfServerChanged() && mounted) {
-      _libraryRefresh.value++;
-    }
+    var changed = await _matcher.forgetIfServerChanged();
+    // And matches saved earlier are linked, so that reading offline counts.
+    changed |= await widget.syncService.copies?.reconcile() ?? false;
+    if (changed && mounted) _libraryRefresh.value++;
     final online = await widget.api.checkConnection();
     if (!mounted || check != _check) return;
     if (!online) {
@@ -176,6 +178,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     // Downloads may have been brought up to date.
     _reloadLocalFiles();
     if (await _matcher.checkAll()) _reloadLocalFiles();
+    // The check may have queued places read on this device.
+    if ((await widget.syncService.syncNow()).hadWork) _reloadLocalFiles();
   }
 
   void _reloadLocalFiles() {
@@ -323,6 +327,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             api: widget.api,
             downloads: widget.downloads,
             sync: widget.syncService,
+            onDevice: _localFiles.copyOf,
           ),
         );
       default:

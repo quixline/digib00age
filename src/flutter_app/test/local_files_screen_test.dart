@@ -1,5 +1,6 @@
 // The Local files page (v2.8 Item 2).
 import 'package:digib00age/models/local_file.dart';
+import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
 import 'package:digib00age/services/device_folders.dart';
@@ -12,6 +13,7 @@ import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/local_files.dart';
 import 'package:digib00age/services/match_service.dart';
 import 'package:digib00age/services/match_store.dart';
+import 'package:digib00age/services/matched_copies.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
@@ -79,6 +81,7 @@ class _Page {
   late final _FakeReader reader;
   late final FakeDeviceChannel android;
   late final FolderService folders;
+  late final MatchedCopies copies;
   final matches = MemoryMatchStore();
   DateTime? asOf;
 }
@@ -145,6 +148,16 @@ void main() {
     // The saved answers came from the server the app is set to.
     settings.matchServer = settings.serverUrl;
     prepare?.call(page);
+    final copies = MatchedCopies(
+      api: api,
+      settings: settings,
+      syncStore: page.store,
+      downloads: page.downloads,
+      library: page.library,
+      files: page.files,
+      matches: page.matches,
+    );
+    page.copies = copies;
     final service = LocalFilesService(
       folders: page.folders,
       settings: settings,
@@ -163,6 +176,7 @@ void main() {
           folders: page.folders,
           service: service,
           matcher: MatchService(
+            copies: copies,
             api: api,
             settings: settings,
             downloads: page.downloads,
@@ -173,7 +187,8 @@ void main() {
           detailsAsOf: () => page.asOf,
           details: page.reader,
           online: page.online,
-          sync: SyncService(api, page.store, settings, page.downloads),
+          sync: SyncService(api, page.store, settings, page.downloads,
+              copies: copies),
           refresh: page.refresh,
           onOpenIssue: page.opened.add,
           onRead: page.read.add,
@@ -343,7 +358,7 @@ void main() {
       expect(find.bySemanticsLabel('Favourite'), findsNothing);
     });
 
-    testWidgets('a matched folder file opens the panel, not the issue page',
+    testWidgets('a matched file not yet linked opens the panel',
         (tester) async {
       final page = await matched(tester);
 
@@ -354,6 +369,67 @@ void main() {
       expect(find.byType(LocalFilePanel), findsOneWidget);
       await tap(tester, find.text('Start reading'));
       expect(page.read.single.location, _at(_tree, 'Moons.cbz'));
+    });
+
+    // The same file, linked to its issue, on a server that agrees.
+    Future<_Page> linked(WidgetTester tester,
+        {bool online = true, bool agrees = true}) async {
+      final page = await matched(tester, online: online);
+      page.copies.links.put(const MatchedIssue(
+          issueId: 9,
+          fingerprint: 'abc',
+          series: 'Paper Moons',
+          number: '2'));
+      page.api.onMatch = (prints, ids) async => agrees
+          ? const MatchReply(files: {'abc': 9}, issues: [paper])
+          : const MatchReply();
+      page.api.onGetIssue = (id) async =>
+          serverIssue(id, series: 'Paper Moons', number: '2');
+      page.api.onSync = (_) async => {'results': <Object>[]};
+      page.refresh.value++;
+      await tester.pumpAndSettle();
+      return page;
+    }
+
+    testWidgets('tapping a linked file online opens the issue page',
+        (tester) async {
+      final page = await linked(tester);
+
+      await tap(tester, find.text('Paper Moons #2'));
+
+      expect(page.opened, [9]);
+      expect(find.byType(LocalFilePanel), findsNothing);
+    });
+
+    testWidgets('offline it opens the panel', (tester) async {
+      final page = await linked(tester, online: false);
+
+      await tap(tester, find.text('Paper Moons #2'));
+
+      expect(page.opened, isEmpty);
+      expect(find.byType(LocalFilePanel), findsOneWidget);
+    });
+
+    testWidgets('a file the server no longer agrees about opens the panel',
+        (tester) async {
+      final page = await linked(tester, agrees: false);
+
+      await tap(tester, find.text('Paper Moons #2'));
+
+      expect(page.opened, isEmpty);
+      expect(find.byType(LocalFilePanel), findsOneWidget);
+    });
+
+    testWidgets('marking offline queues progress', (tester) async {
+      final page = await linked(tester, online: false);
+      page.api.onMatch = null;
+
+      await tap(tester, find.text('Paper Moons #2'));
+      await tap(tester, find.text('Mark as read'));
+
+      final record = page.store.find(9)!;
+      expect((record.status, record.isDirty), ('read', true));
+      expect(find.text('Not synced'), findsOneWidget);
     });
 
     testWidgets('its panel shows the server details', (tester) async {
@@ -455,6 +531,43 @@ void main() {
 
       expect(page.api.matchCalls, hasLength(1));
       expect(badgeOn(tester, 'Moons'), LocalStatus.notChecked);
+    });
+
+    testWidgets('a place queued by a check is sent', (tester) async {
+      final page = await show(tester,
+          openedFiles: [(_link, 'Moons.cbz')], prepare: (page) {
+        page.reader.found[_link] = moons;
+        page.library.comics['abc'] = DeviceComic(
+            fingerprint: 'abc',
+            name: 'Moons',
+            location: _link,
+            pageCount: 10,
+            currentPage: 4,
+            status: 'reading',
+            lastReadAt: DateTime.utc(2026, 11, 1));
+        page.api.onMatch = (prints, ids) async => const MatchReply(files: {
+              'abc': 9
+            }, issues: [
+              ServerDetails(issueId: 9, series: 'Paper Moons')
+            ]);
+        page.api.onSync = (_) async => {
+              'results': [
+                {
+                  'issue_id': 9,
+                  'outcome': 'client_applied',
+                  'current_page': 4,
+                  'status': 'reading'
+                }
+              ]
+            };
+      });
+
+      expect(
+          (page.api.syncPayloads.single['items'] as List)
+              .single['current_page'],
+          4);
+      // The card catches up once it has gone.
+      expect(find.text('Not synced'), findsNothing);
     });
 
     testWidgets('nothing is asked while offline', (tester) async {
