@@ -6,6 +6,7 @@ import '../models/downloaded_issue.dart';
 import 'api_service.dart';
 import 'issue_check.dart';
 import 'local_cbz_service.dart';
+import 'matched_links.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
 
@@ -152,7 +153,10 @@ class DownloadService {
       // File already gone / inaccessible — manifest cleanup still proceeds.
     }
     _saveAll(list().where((d) => d.issueId != issueId).toList());
-    // Progress still waiting to be sent is kept until it has gone.
-    SyncStore(settings.prefs).removeIfSent(issueId);
+    // Progress still waiting to be sent is kept until it has gone, and a
+    // matched file of this issue keeps its place.
+    if (MatchedLinks(settings.prefs).find(issueId) == null) {
+      SyncStore(settings.prefs).removeIfSent(issueId);
+    }
   }
 }

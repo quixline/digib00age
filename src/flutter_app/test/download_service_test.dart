@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/matched_links.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +76,18 @@ void main() {
     await downloads.delete(7);
 
     expect(downloads.list(), isEmpty);
+  });
+
+  test('deleting a download keeps a linked record', () async {
+    await downloads.download(7, series: 'A');
+    final store = SyncStore(settings.prefs)
+      ..saveFromServer(7, currentPage: 2, status: 'reading');
+    MatchedLinks(settings.prefs).put(
+        const MatchedIssue(issueId: 7, fingerprint: 'moons', series: 'A'));
+
+    await downloads.delete(7);
+
+    expect(store.find(7)!.currentPage, 2);
   });
 
   test('delete of an unknown issue does nothing', () async {
