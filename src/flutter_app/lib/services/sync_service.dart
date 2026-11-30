@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import '../models/downloaded_issue.dart';
+import '../models/held_issue.dart';
 import '../models/issue.dart';
+import '../models/matched_issue.dart';
 import 'api_service.dart';
 import 'download_service.dart';
 import 'issue_check.dart';
+import 'matched_copies.dart';
 import 'next_issue.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
@@ -23,7 +27,7 @@ class SyncResult {
       );
 }
 
-/// What asking the server about a downloaded issue found.
+/// What asking the server about an issue held on this device found.
 class IssueCheck {
   /// False if the server couldn't be asked.
   final bool reached;
@@ -46,15 +50,28 @@ class IssueCheck {
 
 // The one place reading progress leaves the device: the queue of unsent
 // progress (SyncStore), a streamed issue's page turns, and marking read or
-// unread. What the server replies is reconciled here, and downloads are checked
-// against the server's issues.
+// unread. What the server replies is reconciled here, and downloads and matched
+// files are checked against the server's issues.
 class SyncService {
   final ApiService api;
   final SyncStore store;
   final SettingsService settings;
   final DownloadService downloads;
+  /// The matched files, whose issues are held like downloads.
+  final MatchedCopies? copies;
 
-  SyncService(this.api, this.store, this.settings, this.downloads);
+  SyncService(this.api, this.store, this.settings, this.downloads,
+      {this.copies});
+
+  // The link of an issue held only as a matched file; a download's own rules
+  // come first.
+  MatchedIssue? _linked(int issueId) =>
+      downloads.findByIssueId(issueId) == null
+          ? copies?.links.find(issueId)
+          : null;
+
+  HeldIssue? _held(int issueId) =>
+      downloads.findByIssueId(issueId) ?? _linked(issueId);
 
   static const _lastSyncedKey = 'last_synced_at';
 
@@ -115,11 +132,22 @@ class SyncService {
         );
       }
     }
+    // A matched file's progress goes only once the server agrees that the file
+    // is still that issue. Those it doesn't are held back; the rest still go.
+    final unconfirmed = {
+      for (final issueId in _waiting().keys)
+        if (_linked(issueId) != null && !_checkedRecently(issueId))
+          issueId: _checkKey(issueId),
+    };
+    if (unconfirmed.isNotEmpty) {
+      for (final issueId in await copies!.confirm(unconfirmed.keys)) {
+        _checked[unconfirmed[issueId]!] = DateTime.now();
+      }
+    }
     // Read after the checks, so what was read during them goes too.
     final waiting = _waiting()
       ..removeWhere((issueId, _) =>
-          downloads.findByIssueId(issueId) != null &&
-          !_checkedRecently(issueId));
+          _held(issueId) != null && !_checkedRecently(issueId));
     if (waiting.isEmpty) {
       _stamp(DateTime.now().toUtc());
       return (SyncResult(pushed: 0, serverWon: 0, failed: 0), true);
@@ -163,10 +191,12 @@ class SyncService {
       final download = downloads.findByIssueId(r.issueId);
       if (r.outcome == 'not_found') {
         notFound++;
-        // A download keeps its place and stops being sent; without one there
-        // is nothing left to keep.
+        // A download keeps its place and stops being sent, and a matched file's
+        // place goes back to the file; otherwise there is nothing left to keep.
         if (download != null) {
           downloads.update(download.withNotOnServer(true));
+        } else if (_linked(r.issueId) != null) {
+          await copies!.unlink(r.issueId);
         } else {
           store.remove(r.issueId);
         }
@@ -181,7 +211,7 @@ class SyncService {
       // More was read while this was on its way: it goes in the next send.
       if (!unchanged) continue;
       // A streamed issue's queued progress isn't needed once it has gone.
-      if (download == null) store.remove(r.issueId);
+      if (_held(r.issueId) == null) store.remove(r.issueId);
       if (r.outcome == 'server_kept') {
         serverWon++;
       } else {
@@ -192,45 +222,86 @@ class SyncService {
     return (SyncResult(pushed: applied, serverWon: serverWon, failed: notFound), true);
   }
 
-  // How long a download found to be the same comic is sent without asking
-  // again, so that reading doesn't fetch the issue at every page turn.
+  // How long a copy found to be the same comic is sent without asking again, so
+  // that reading doesn't ask at every page turn.
   static const checkedFor = Duration(seconds: 60);
   final _checked = <String, DateTime>{};
 
-  String _checkKey(int issueId) => '${api.baseUrl}/$issueId';
+  // A matched file's check holds only for the file it was made of.
+  String _checkKey(int issueId) =>
+      '${api.baseUrl}/$issueId/${_linked(issueId)?.fingerprint ?? ''}';
 
   bool _checkedRecently(int issueId) {
     final at = _checked[_checkKey(issueId)];
     return at != null && DateTime.now().difference(at) < checkedFor;
   }
 
-  /// Asks the server about a downloaded issue and brings its record up to date,
-  /// including what follows it. Never throws.
+  /// Asks the server about an issue held on this device and brings its record up
+  /// to date, including what follows it. Never throws.
   Future<IssueCheck> check(int issueId) async {
     final checked = await _compare(issueId);
     await _noteNext(issueId, checked);
     return checked;
   }
 
-  // Notes on a download what follows it, if [checked] found it to be the same
+  // Notes on a copy what follows it, if [checked] found it to be the same
   // comic. Never throws.
   Future<void> _noteNext(int issueId, IssueCheck checked) async {
     final server = checked.server;
-    final download = downloads.findByIssueId(issueId);
+    final held = _held(issueId);
     if (server == null ||
-        download == null ||
+        held == null ||
         checked.change == IssueChange.differentComic) {
       return;
     }
-    final noted = await withNextFrom(api, download, server);
+    final noted = await withNextFrom(api, held, server);
     // Read again: the record may have changed while the answer was coming.
-    final latest = downloads.findByIssueId(issueId);
+    final latest = _held(issueId);
     if (latest == null) return;
-    downloads.update(latest.withNext(noted.nextIssueId, noted.nextNumber,
-        checked: noted.nextChecked));
+    final updated = latest.withNext(noted.nextIssueId, noted.nextNumber,
+        checked: noted.nextChecked);
+    switch (updated) {
+      case DownloadedIssue():
+        downloads.update(updated);
+      case MatchedIssue():
+        copies!.links.put(updated);
+    }
+  }
+
+  // [_compare] for a matched file, told by its pages and not by its labels.
+  // [IssueChange.differentComic] means the file is no longer this issue.
+  Future<IssueCheck> _compareLinked(MatchedIssue link) async {
+    final issueId = link.issueId;
+    final key = _checkKey(issueId);
+    bool stillLinked() =>
+        copies!.links.find(issueId)?.fingerprint == link.fingerprint;
+    const lost = IssueCheck(change: IssueChange.differentComic);
+
+    if (!(await copies!.confirm([issueId])).contains(issueId)) {
+      return stillLinked() ? const IssueCheck.unreached() : lost;
+    }
+    final Issue server;
+    try {
+      server = await api.getIssue(issueId);
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) return const IssueCheck.unreached();
+      _checked.remove(key);
+      await copies!.unlink(issueId);
+      return const IssueCheck(notOnServer: true);
+    } catch (_) {
+      return const IssueCheck.unreached();
+    }
+    // It may have changed while the answer was coming.
+    if (!stillLinked()) return lost;
+    _checked[key] = DateTime.now();
+    copies!.links.put(copies!.links.find(issueId)!.relabelled(
+        series: server.series, number: server.number, volume: server.volume));
+    return IssueCheck(server: server);
   }
 
   Future<IssueCheck> _compare(int issueId) async {
+    final link = _linked(issueId);
+    if (link != null) return _compareLinked(link);
     final key = _checkKey(issueId);
     final Issue server;
     try {
@@ -258,7 +329,7 @@ class SyncService {
     return IssueCheck(change: change, server: server);
   }
 
-  /// The check made when a download is opened: unsent progress goes first, and
+  /// The check made when a copy on this device is opened: unsent progress goes first, and
   /// otherwise the server's progress is saved here.
   Future<IssueCheck> openCheck(int issueId) async {
     final before = store.find(issueId);
@@ -281,7 +352,7 @@ class SyncService {
     return checked;
   }
 
-  /// What to offer after a downloaded issue: the server's answer if it comes
+  /// What to offer after an issue read from this device: the server's answer if it comes
   /// within [limit], otherwise what is saved on the device.
   Future<NextStep> nextAfter(int issueId,
       {Duration limit = const Duration(seconds: 2)}) async {
@@ -294,16 +365,19 @@ class SyncService {
     }
 
     await ask().timeout(limit, onTimeout: () {});
-    final download = downloads.findByIssueId(issueId);
-    if (download == null) return const NoNext();
+    final current = _held(issueId);
+    if (current == null) return const NoNext();
     final server = answer;
-    if (server == null) return nextFromCopies(download, downloads.list());
+    if (server == null) {
+      return nextFromCopies(current,
+          [...downloads.list(), ...?await copies?.onDevice()]);
+    }
 
     final nextId = server.nextIssueId;
     if (nextId == null) return const NoNext();
     // The number is missing if it couldn't be asked for in time.
     return OfferIssue(nextId, server.series,
-        download.nextIssueId == nextId ? download.nextNumber : null);
+        current.nextIssueId == nextId ? current.nextNumber : null);
   }
 
   /// Checks every download, one at a time, while the server answers.
@@ -372,7 +446,7 @@ class SyncService {
     final marked =
         read ? await api.markRead(issueId) : await api.markUnread(issueId);
     if (!marked) return false;
-    if (downloads.findByIssueId(issueId) != null) {
+    if (_held(issueId) != null) {
       // The server starts a marked issue from the first page.
       store.saveFromServer(issueId,
           currentPage: 0, status: read ? 'read' : 'unread');
