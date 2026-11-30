@@ -337,6 +337,19 @@ void main() {
     expect(downloads.findByIssueId(7)!.series, 'The Foundry');
   });
 
+  test('a different comic is remembered until it matches again', () async {
+    await knownDownload();
+    serverSays(series: 'Other', pageCount: 9);
+    service = SyncService(api, store, settings, downloads);
+
+    await service.check(7);
+    expect(downloads.findByIssueId(7)!.otherComic, isTrue);
+
+    serverSays();
+    await service.check(7);
+    expect(downloads.findByIssueId(7)!.otherComic, isFalse);
+  });
+
   test('a different comic does not hold up the other downloads', () async {
     store.recordProgress(7, currentPage: 2, status: 'reading');
     store.recordProgress(8, currentPage: 1, status: 'reading');

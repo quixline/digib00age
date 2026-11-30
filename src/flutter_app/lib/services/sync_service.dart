@@ -250,7 +250,7 @@ class SyncService {
     final change = compareWithServer(download, server);
     if (change == IssueChange.differentComic) {
       _checked.remove(key);
-      downloads.update(download.withNotOnServer(false));
+      downloads.update(download.withOtherComic());
     } else {
       _checked[key] = DateTime.now();
       downloads.update(download.updatedFrom(server, change));

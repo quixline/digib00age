@@ -83,14 +83,18 @@ class SyncStore {
   }
 
   /// Keeps progress that came from the server: nothing about it needs sending.
-  void saveFromServer(int issueId, {required int currentPage, required String status}) {
+  /// [readAt] is when it was read there, if known; it dates the record, but
+  /// never later than now, or reading done next would seem older than it.
+  void saveFromServer(int issueId,
+      {required int currentPage, required String status, DateTime? readAt}) {
     final now = DateTime.now().toUtc();
     final map = _load();
     map[issueId] = PendingProgress(
       issueId: issueId,
       currentPage: currentPage,
       status: status,
-      updatedAt: now,
+      updatedAt:
+          readAt != null && readAt.isBefore(now) ? readAt.toUtc() : now,
       syncedAt: now,
     );
     _saveAll(map);

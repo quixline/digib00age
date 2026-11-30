@@ -40,6 +40,32 @@ void main() {
     expect(items[7]!.status, 'read');
   });
 
+  test('a dated server place keeps its time and is not waiting', () async {
+    final settings = await loadSettings();
+    final readAt = DateTime.utc(2026, 11, 1);
+    final store = SyncStore(settings.prefs)
+      ..saveFromServer(7, currentPage: 4, status: 'reading', readAt: readAt);
+
+    final held = store.find(7)!;
+    expect(held.updatedAt, readAt);
+    expect(store.dirtyItems(), isEmpty);
+  });
+
+  test("a place dated ahead of the tablet's clock is dated now, so that what is "
+      'read next is still sent', () async {
+    final settings = await loadSettings();
+    final ahead = DateTime.now().toUtc().add(const Duration(days: 1));
+    final store = SyncStore(settings.prefs)
+      ..saveFromServer(7, currentPage: 4, status: 'reading', readAt: ahead);
+    expect(store.find(7)!.updatedAt.isBefore(ahead), isTrue);
+    expect(store.dirtyItems(), isEmpty);
+
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    store.recordProgress(7, currentPage: 5, status: 'reading');
+
+    expect(store.dirtyItems().single.currentPage, 5);
+  });
+
   test('a sent record is clean, and new progress dirties it again', () async {
     final settings = await loadSettings();
     final store = SyncStore(settings.prefs)

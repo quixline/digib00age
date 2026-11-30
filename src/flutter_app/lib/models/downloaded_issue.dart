@@ -13,6 +13,8 @@ class DownloadedIssue {
   final DateTime downloadedAt;
   // The server no longer has this issue: progress isn't sent while this is set.
   final bool notOnServer;
+  // The server's issue with this id now looks like another comic.
+  final bool otherComic;
   // As the server last described it; absent on older downloads. The page count
   // is the server's own, which can differ from [pageCount].
   final int? volume;
@@ -32,12 +34,16 @@ class DownloadedIssue {
     required this.pageCount,
     required this.downloadedAt,
     this.notOnServer = false,
+    this.otherComic = false,
     this.volume,
     this.serverPageCount,
     this.nextIssueId,
     this.nextNumber,
     this.nextChecked = false,
   });
+
+  /// Whether the server had this comic when last asked.
+  bool get isOnServer => !notOnServer && !otherComic;
 
   /// The name shown for this download's file, and the one to give it if it is
   /// moved out of the app: "Series Number.cbz", without the characters a file
@@ -52,7 +58,17 @@ class DownloadedIssue {
     return '$name${p.extension(localFilePath)}';
   }
 
-  DownloadedIssue withNotOnServer(bool value) => DownloadedIssue(
+  DownloadedIssue withNotOnServer(bool value) =>
+      _marked(notOnServer: value, otherComic: otherComic);
+
+  /// This record once the server's issue with its id is another comic, which
+  /// isn't the same as the issue being missing.
+  DownloadedIssue withOtherComic() =>
+      _marked(notOnServer: false, otherComic: true);
+
+  DownloadedIssue _marked(
+          {required bool notOnServer, required bool otherComic}) =>
+      DownloadedIssue(
         issueId: issueId,
         series: series,
         number: number,
@@ -60,7 +76,8 @@ class DownloadedIssue {
         localFilePath: localFilePath,
         pageCount: pageCount,
         downloadedAt: downloadedAt,
-        notOnServer: value,
+        notOnServer: notOnServer,
+        otherComic: otherComic,
         volume: volume,
         serverPageCount: serverPageCount,
         nextIssueId: nextIssueId,
@@ -80,6 +97,7 @@ class DownloadedIssue {
         pageCount: pageCount,
         downloadedAt: downloadedAt,
         notOnServer: notOnServer,
+        otherComic: otherComic,
         volume: volume,
         serverPageCount: serverPageCount,
         nextIssueId: id,
@@ -118,6 +136,7 @@ class DownloadedIssue {
         'downloadedAt': downloadedAt.toIso8601String(),
         // Left out unless set, so the stored format of older entries holds.
         if (notOnServer) 'notOnServer': true,
+        if (otherComic) 'otherComic': true,
         'volume': ?volume,
         'serverPageCount': ?serverPageCount,
         'nextIssueId': ?nextIssueId,
@@ -134,6 +153,7 @@ class DownloadedIssue {
         pageCount: j['pageCount'] as int,
         downloadedAt: DateTime.parse(j['downloadedAt'] as String),
         notOnServer: j['notOnServer'] as bool? ?? false,
+        otherComic: j['otherComic'] as bool? ?? false,
         volume: j['volume'] as int?,
         serverPageCount: j['serverPageCount'] as int?,
         nextIssueId: j['nextIssueId'] as int?,
