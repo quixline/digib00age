@@ -138,7 +138,7 @@ from fastapi import Depends  # noqa: E402
 from backend.auth import require_admin_auth  # noqa: E402
 from backend.routers import (  # noqa: E402
     library, reader, progress, admin, home, editor_basic, editor_full, admin_auth,
-    rename, convert, convert_images, processing_folder, filename_sort, xml_tagging, sync,
+    rename, convert, convert_images, processing_folder, filename_sort, xml_tagging, sync, match,
     library_move,
 )
 
@@ -146,6 +146,7 @@ app.include_router(library.router, prefix="/api")
 app.include_router(reader.router,  prefix="/api")
 app.include_router(progress.router, prefix="/api")
 app.include_router(sync.router,    prefix="/api")  # v2.5 Item 3 — same ungated tier as progress/reader
+app.include_router(match.router,   prefix="/api")  # v2.8 Item 4 — read-only, same tier
 app.include_router(home.router,    prefix="/api")
 
 # admin_auth is intentionally ungated — it's the login/status surface the gate itself depends on.
