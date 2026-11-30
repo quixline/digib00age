@@ -60,6 +60,66 @@ void main() {
     expect(android.argumentsOf('releaseFolder'), [_tree]);
   });
 
+  const sub = '$_tree/Zines';
+  const source = '/app/downloads/7.cbz';
+
+  Future<String> copy() {
+    android.files[source] = [1, 2, 3];
+    return folders.copyInto(source, tree: _tree, folder: sub);
+  }
+
+  test('copying names the source and folder', () async {
+    final made = await copy();
+
+    expect(android.argumentsOf('copyIntoFolder'), [
+      {'source': source, 'tree': _tree, 'folder': sub}
+    ]);
+    expect(android.files[made], [1, 2, 3]);
+  });
+
+  test('a failed copy throws', () async {
+    android.failsToCopy = true;
+
+    await expectLater(copy(), throwsA(isA<PlatformException>()));
+  });
+
+  test('names are listed', () async {
+    android.names[sub] = ['A.cbz', 'notes.txt'];
+
+    expect(await folders.namesIn(tree: _tree, folder: sub),
+        ['A.cbz', 'notes.txt']);
+  });
+
+  test('renaming gives the new link', () async {
+    final renamed = await folders.rename(await copy(), 'Zine 1.cbz');
+
+    expect(renamed, '$_tree/Zine 1.cbz');
+    expect(android.files[renamed], [1, 2, 3]);
+  });
+
+  test('a made file is deleted, and failure is ignored', () async {
+    final made = await copy();
+
+    await folders.deleteMade(made);
+    expect(android.files.containsKey(made), isFalse);
+
+    // Gone already.
+    await folders.deleteMade(made);
+    expect(android.argumentsOf('deleteMade'), [made, made]);
+  });
+
+  test('nothing is written off Android', () async {
+    folders = DeviceFolders(onAndroid: false);
+
+    await expectLater(
+        folders.copyInto(source, tree: _tree, folder: sub), throwsStateError);
+    expect(await folders.namesIn(tree: _tree, folder: sub), isEmpty);
+    await expectLater(folders.rename('a', 'b'), throwsStateError);
+    await folders.deleteMade('a');
+
+    expect(android.calls, isEmpty);
+  });
+
   test('nothing is asked off Android', () async {
     folders = DeviceFolders(onAndroid: false);
 

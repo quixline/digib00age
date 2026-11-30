@@ -1,6 +1,7 @@
 // Folders added on the tablet (v2.8 Item 3). Android's folder picker gives a
 // lasting link to a folder, and the native side lists what is in it
-// (MainActivity.kt). Only names, sizes and dates are read.
+// (MainActivity.kt). Listing reads only names, sizes and dates. A move writes
+// one file into a folder (v2.8 Item 6).
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -75,6 +76,44 @@ class DeviceFolders {
           modified: f['modified'] as int,
         ),
     ];
+  }
+
+  /// Copies the file at the path [source] into [folder], under a name listings
+  /// leave out, and returns the copy's link. [tree] is the added folder that is
+  /// or holds [folder]: the copy is written through its access. Throws, leaving
+  /// nothing behind, if it can't be written whole.
+  Future<String> copyInto(String source,
+      {required String tree, required String folder}) async {
+    if (!_android) throw StateError('Folders need Android');
+    return (await _channel.invokeMethod<String>('copyIntoFolder',
+        {'source': source, 'tree': tree, 'folder': folder}))!;
+  }
+
+  /// The names of everything directly inside [folder]. Throws if it can't be
+  /// listed.
+  Future<List<String>> namesIn(
+      {required String tree, required String folder}) async {
+    if (!_android) return const [];
+    return (await _channel.invokeListMethod<String>(
+        'namesInFolder', {'tree': tree, 'folder': folder}))!;
+  }
+
+  /// Names a file made by [copyInto], and returns its new link. Throws.
+  Future<String> rename(String location, String name) async {
+    if (!_android) throw StateError('Folders need Android');
+    return (await _channel.invokeMethod<String>(
+        'renameMade', {'uri': location, 'name': name}))!;
+  }
+
+  /// Deletes a file made by [copyInto]; Android refuses any other. Never
+  /// throws.
+  Future<void> deleteMade(String location) async {
+    if (!_android) return;
+    try {
+      await _channel.invokeMethod<void>('deleteMade', location);
+    } catch (_) {
+      // Left behind, it is hidden or a spare copy.
+    }
   }
 
   /// Gives up access to a folder no longer added. Never throws.

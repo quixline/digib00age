@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.Collections
 
 // Handles local CBZ picking natively instead of via file_selector, which loads
 // the entire picked document into a single Java byte array before returning
@@ -35,6 +36,9 @@ class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private val pickFolderRequestCode = 4243
     private var pendingFolderResult: MethodChannel.Result? = null
+    // The files this app has written into folders since it started: the only
+    // ones it will rename or delete there.
+    private val made = Collections.synchronizedSet(mutableSetOf<String>())
     // Read and write: Move to a folder writes into an added folder.
     private val folderAccess =
         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -54,6 +58,9 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             // Every call but the two pickers is about one link or path.
             fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
+            // A named value of a call that takes several.
+            fun named(key: String) =
+                requireNotNull(call.argument<String>(key)) { "No $key provided" }
             when (call.method) {
                 "pickCbz" -> {
                     pendingResult = result
@@ -103,6 +110,22 @@ class MainActivity : FlutterActivity() {
                     } catch (e: SecurityException) {
                         // It was never held.
                     }
+                    null
+                }
+                // v2.8 Item 6: Move to a folder.
+                "copyIntoFolder" -> inBackground(result, "COPY_FAILED") {
+                    copyIntoFolder(
+                        File(named("source")),
+                        folderIn(Uri.parse(named("tree")), Uri.parse(named("folder"))))
+                }
+                "namesInFolder" -> inBackground(result, "LIST_FAILED") {
+                    namesIn(Uri.parse(named("tree")), Uri.parse(named("folder")))
+                }
+                "renameMade" -> inBackground(result, "RENAME_FAILED") {
+                    renameMade(named("uri"), named("name"))
+                }
+                "deleteMade" -> inBackground(result, "DELETE_FAILED") {
+                    deleteMade(requireNotNull(call.arguments as? String) { "No URI provided" })
                     null
                 }
                 else -> result.notImplemented()
@@ -220,6 +243,81 @@ class MainActivity : FlutterActivity() {
             }
         }
         return found
+    }
+
+    // The picked folder, reached through the added folder that is or holds it,
+    // so that what is written there has the link a listing gives.
+    private fun folderIn(tree: Uri, folder: Uri): Uri =
+        DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(folder))
+
+    // A copy under a hidden name, which listings leave out until it is renamed.
+    // Nothing is left behind if it can't be written whole.
+    private fun copyIntoFolder(source: File, folder: Uri): String {
+        val copy = requireNotNull(
+            DocumentsContract.createDocument(
+                contentResolver, folder, "application/octet-stream",
+                ".digib00age-${System.currentTimeMillis()}.part")
+        ) { "Unable to create a file in the folder" }
+        made.add(copy.toString())
+        try {
+            source.inputStream().use { input ->
+                requireNotNull(contentResolver.openFileDescriptor(copy, "w")) {
+                    "Unable to write the copy"
+                }.use { descriptor ->
+                    FileOutputStream(descriptor.fileDescriptor).use { output ->
+                        input.copyTo(output, 64 * 1024)
+                        output.flush()
+                        // On storage before the app's own copy is deleted.
+                        descriptor.fileDescriptor.sync()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            try {
+                deleteMade(copy.toString())
+            } catch (deleting: Exception) {
+                // Hidden, so it does no harm.
+            }
+            throw e
+        }
+        return copy.toString()
+    }
+
+    private fun namesIn(tree: Uri, folder: Uri): List<String> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(folder))
+        val cursor = requireNotNull(
+            contentResolver.query(
+                children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null)
+        ) { "Unable to list the folder" }
+        val names = mutableListOf<String>()
+        cursor.use {
+            while (it.moveToNext()) {
+                it.getString(0)?.let(names::add)
+            }
+        }
+        return names
+    }
+
+    private fun renameMade(link: String, name: String): String {
+        check(made.contains(link)) { "Not a file this app made" }
+        // No new link means the old one still holds.
+        val renamed = DocumentsContract
+            .renameDocument(contentResolver, Uri.parse(link), name)
+            ?.toString() ?: link
+        made.remove(link)
+        made.add(renamed)
+        return renamed
+    }
+
+    private fun deleteMade(link: String) {
+        check(made.contains(link)) { "Not a file this app made" }
+        check(DocumentsContract.deleteDocument(contentResolver, Uri.parse(link))) {
+            "Unable to delete the copy"
+        }
+        made.remove(link)
     }
 
     // What the app needs to read a picked or shared file where it is. Access is made

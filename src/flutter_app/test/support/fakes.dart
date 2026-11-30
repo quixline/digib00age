@@ -399,6 +399,19 @@ class FakeDeviceChannel {
   Completer<void>? holdListing;
   bool failsToRelease = false;
 
+  /// What each folder being written into already holds, by its link.
+  final names = <String, List<String>>{};
+  /// Files the app has written into folders and may still rename or delete, by
+  /// link: the added folder each was written through.
+  final made = <String, String>{};
+  bool failsToCopy = false;
+  bool failsToRename = false;
+  /// What a copy ends up holding, if not what was copied.
+  List<int>? copiesAs;
+  /// Runs once a copy has been written.
+  FutureOr<void> Function()? onCopied;
+  var _copies = 0;
+
   List<Object?> argumentsOf(String method) =>
       [for (final (name, argument) in calls) if (name == method) argument];
 
@@ -429,6 +442,40 @@ class FakeDeviceChannel {
         return found;
       case 'releaseFolder':
         if (failsToRelease) throw PlatformException(code: 'RELEASE_FAILED');
+        return null;
+      case 'copyIntoFolder':
+        if (failsToCopy) throw PlatformException(code: 'COPY_FAILED');
+        final wanted = call.arguments as Map;
+        final source = wanted['source'] as String;
+        final link = '${wanted['tree']}/part${++_copies}';
+        files[link] =
+            copiesAs ?? files[source] ?? File(source).readAsBytesSync();
+        made[link] = wanted['tree'] as String;
+        await onCopied?.call();
+        return link;
+      case 'namesInFolder':
+        return names[(call.arguments as Map)['folder']] ?? const <String>[];
+      case 'renameMade':
+        final wanted = call.arguments as Map;
+        final link = wanted['uri'] as String;
+        final tree = made[link];
+        if (failsToRename || tree == null) {
+          throw PlatformException(code: 'RENAME_FAILED');
+        }
+        final name = wanted['name'] as String;
+        final renamed = '$tree/$name';
+        final bytes = files[renamed] = files.remove(link)!;
+        made
+          ..remove(link)
+          ..[renamed] = tree;
+        folders[tree]
+            ?.add(foundEntry(renamed, name, size: bytes.length, modified: 7));
+        return renamed;
+      case 'deleteMade':
+        final tree = made.remove(call.arguments);
+        if (tree == null) throw PlatformException(code: 'DELETE_FAILED');
+        files.remove(call.arguments);
+        folders[tree]?.removeWhere((f) => f['uri'] == call.arguments);
         return null;
       default:
         throw MissingPluginException(call.method);
