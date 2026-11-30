@@ -192,7 +192,7 @@ void main() {
           refresh: page.refresh,
           onOpenIssue: page.opened.add,
           onRead: page.read.add,
-          onOpenFile: canPick ? () => page.picks++ : null,
+          onAddFile: canPick ? () => page.picks++ : null,
           onSettingsReturn: () {},
           onRetry: () => page.retries++,
         ),
@@ -727,7 +727,7 @@ void main() {
     expect(find.byType(LocalFileCard), findsNWidgets(2));
   });
 
-  testWidgets('with nothing listed, says so and offers Open a file',
+  testWidgets('with nothing listed, says so and offers Add file',
       (tester) async {
     final page = await show(tester);
 
@@ -735,15 +735,15 @@ void main() {
     expect(find.text('0 Files'), findsOneWidget);
 
     // The one in the empty state.
-    await tap(tester, find.text('Open a file').last);
+    await tap(tester, find.text('Add file').last);
     expect(page.picks, 1);
   });
 
-  testWidgets("no Open a file button when the platform can't pick",
+  testWidgets("no Add file button when the platform can't pick",
       (tester) async {
     await show(tester, canPick: false);
 
-    expect(find.text('Open a file'), findsNothing);
+    expect(find.text('Add file'), findsNothing);
   });
 
   group('folders', () {
@@ -759,7 +759,7 @@ void main() {
       });
       expect(
           tester.getTopLeft(find.text('Manage folders')).dx,
-          lessThan(tester.getTopLeft(find.text('Open a file')).dx));
+          lessThan(tester.getTopLeft(find.text('Add file')).dx));
 
       await tap(tester, find.text('Manage folders'));
 
@@ -919,7 +919,7 @@ void main() {
           findsOneWidget);
       // Add a folder comes first.
       expect(tester.getTopLeft(find.text('Add a folder')).dx,
-          lessThan(tester.getTopLeft(find.text('Open a file').last).dx));
+          lessThan(tester.getTopLeft(find.text('Add file').last).dx));
 
       page.android.picksFolder = {'uri': _tree, 'name': 'Comics'};
       page.android.folders[_tree] = _listing(_tree, ['Moons.cbz']);
@@ -945,7 +945,7 @@ void main() {
       expect(find.text('Add a folder'), findsNothing);
       expect(find.byTooltip('Folder view'), findsNothing);
       expect(
-          find.text('Open a comic from this tablet, or download one from your '
+          find.text('Add a comic from this tablet, or download one from your '
               'server, and it appears here.'),
           findsOneWidget);
     });

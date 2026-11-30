@@ -44,7 +44,7 @@ class LocalFilesScreen extends StatefulWidget {
     required this.refresh,
     required this.onOpenIssue,
     required this.onRead,
-    this.onOpenFile,
+    this.onAddFile,
     required this.onSettingsReturn,
     required this.onRetry,
   });
@@ -69,7 +69,7 @@ class LocalFilesScreen extends StatefulWidget {
   final ValueChanged<LocalFile> onRead;
 
   /// Null where the platform can't pick a file.
-  final VoidCallback? onOpenFile;
+  final VoidCallback? onAddFile;
   final VoidCallback onSettingsReturn;
 
   /// Asks for the server again.
@@ -447,8 +447,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
                 children: [
                   if (widget.folders.supported)
                     _HeaderButton('Manage folders', _manageFolders),
-                  if (widget.onOpenFile case final openFile?)
-                    _HeaderButton('Open a file', openFile),
+                  if (widget.onAddFile case final addFile?)
+                    _HeaderButton('Add file', addFile),
                   ViewToggleButton(
                     icon: Icons.grid_view,
                     tooltip: 'Grid view',
@@ -494,7 +494,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Widget _body(List<LocalFile> all, List<LocalFile> shown) {
     if (all.isEmpty) {
       return _message(_EmptyNotice(
-        onOpenFile: widget.onOpenFile,
+        onAddFile: widget.onAddFile,
         canAddFolder: widget.folders.supported,
         onAddFolder: _adding ? null : _addFolder,
       ));
@@ -742,12 +742,12 @@ class _HeaderButton extends StatelessWidget {
 
 class _EmptyNotice extends StatelessWidget {
   const _EmptyNotice({
-    required this.onOpenFile,
+    required this.onAddFile,
     required this.canAddFolder,
     required this.onAddFolder,
   });
 
-  final VoidCallback? onOpenFile;
+  final VoidCallback? onAddFile;
   final bool canAddFolder;
   /// Null while a folder is being added.
   final VoidCallback? onAddFolder;
@@ -781,7 +781,7 @@ class _EmptyNotice extends StatelessWidget {
                 ? 'Add a folder of comics. digib00age reads them where they '
                     'are, so nothing is copied. Comics you download from your '
                     'server appear here too.'
-                : 'Open a comic from this tablet, or download one from your '
+                : 'Add a comic from this tablet, or download one from your '
                     'server, and it appears here.',
             textAlign: TextAlign.center,
             style: text.secondary(),
@@ -803,21 +803,21 @@ class _EmptyNotice extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('Add a folder'),
                 ),
-              if (onOpenFile != null)
+              if (onAddFile != null)
                 canAddFolder
                     ? OutlinedButton(
-                        onPressed: onOpenFile,
+                        onPressed: onAddFile,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: colors.textPrimary,
                           side: BorderSide(color: colors.borderStrong),
                           minimumSize: const Size(0, 44),
                         ),
-                        child: const Text('Open a file'),
+                        child: const Text('Add file'),
                       )
                     : FilledButton(
-                        onPressed: onOpenFile,
+                        onPressed: onAddFile,
                         style: filled,
-                        child: const Text('Open a file'),
+                        child: const Text('Add file'),
                       ),
             ],
           ),

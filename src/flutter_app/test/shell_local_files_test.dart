@@ -326,28 +326,149 @@ void main() {
     expect((routes.single.name, routes.single.arguments), ('/reader', 7));
   });
 
-  testWidgets('a picked file is listed and read where it is', (tester) async {
-    await show(tester, reachable: false);
-    android.picks = {
-      'uri': _link,
-      'name': 'My Comic.cbz',
-      'lasting': true,
-      'provider': 'Drive',
-    };
+  group('Add file', () {
+    const treeFile = 'content://com.android.externalstorage.documents/document/'
+        'primary%3AComics%2FOne.cbz';
 
-    await tap(tester, find.text('Open a file').first);
+    void picks(String name, {String uri = _link, bool lasting = true}) {
+      android.picks = {
+        'uri': uri,
+        'name': name,
+        'lasting': lasting,
+        'provider': 'Drive',
+      };
+      android.files[uri] = cbzBytes();
+    }
 
-    final args = routes.single.arguments as LocalReaderArgs;
-    expect((routes.single.name, args.filePath, args.name),
-        ('/reader/local', _link, 'My Comic.cbz'));
-    navigator.currentState!.pop();
-    await settle(tester);
-    expect(find.text('My Comic'), findsOneWidget);
-    expect(find.text('Drive'), findsOneWidget);
+    Future<void> addFile(WidgetTester tester) =>
+        tap(tester, find.text('Add file').first);
 
-    await tap(tester, find.text('My Comic'));
-    await tap(tester, find.text('Start reading'));
-    expect((routes.last.arguments as LocalReaderArgs).filePath, _link);
+    Future<List<String>> listed() async =>
+        [for (final f in await files.opened()) f.location];
+
+    testWidgets('lists the file without opening it', (tester) async {
+      await show(tester, reachable: false);
+      picks('My Comic.cbz');
+
+      await addFile(tester);
+
+      expect(routes, isEmpty);
+      expect(find.text('Added My Comic.cbz'), findsOneWidget);
+      expect(find.text('My Comic'), findsOneWidget);
+      expect(find.text('Drive'), findsOneWidget);
+      expect(android.argumentsOf('releaseAccess'), isEmpty);
+
+      await tap(tester, find.text('My Comic'));
+      await tap(tester, find.text('Start reading'));
+      final args = routes.single.arguments as LocalReaderArgs;
+      expect((routes.single.name, args.filePath, args.name),
+          ('/reader/local', _link, 'My Comic.cbz'));
+    });
+
+    testWidgets('says when the file is already listed', (tester) async {
+      await show(tester, reachable: false);
+      picks('My Comic.cbz');
+      await addFile(tester);
+      ScaffoldMessenger.of(tester.element(find.byType(LocalFilesScreen)))
+          .removeCurrentSnackBar();
+      await settle(tester);
+
+      await addFile(tester);
+
+      expect(find.text('My Comic.cbz is already in Local files'),
+          findsOneWidget);
+      expect(await listed(), [_link]);
+      // The listed entry still needs its access.
+      expect(android.argumentsOf('releaseAccess'), isEmpty);
+    });
+
+    testWidgets('says so for a file an added folder already holds',
+        (tester) async {
+      await show(tester, reachable: false, folder: ['One.cbz']);
+      picks('One.cbz', uri: treeFile);
+
+      await addFile(tester);
+
+      expect(find.text('One.cbz is already in Local files'), findsOneWidget);
+      expect(await listed(), isEmpty);
+      expect(android.argumentsOf('releaseAccess'), [treeFile]);
+    });
+
+    testWidgets('lists a CBR as not supported yet, to be removed again',
+        (tester) async {
+      await show(tester, reachable: false);
+      picks('Old.CBR');
+
+      await addFile(tester);
+
+      expect(find.text('Added Old.CBR'), findsOneWidget);
+      expect(find.text('CBR not supported yet'), findsOneWidget);
+      await tap(tester, find.text('Old'));
+      expect(find.text('Start reading'), findsNothing);
+      expect(find.text('Remove from list (the file is kept)'), findsOneWidget);
+    });
+
+    testWidgets('refuses anything that is not a comic', (tester) async {
+      await show(tester, reachable: false);
+      picks('photo.jpg');
+
+      await addFile(tester);
+
+      expect(find.text('Only CBZ and CBR files can be added.'), findsOneWidget);
+      expect(await listed(), isEmpty);
+      expect(android.argumentsOf('releaseAccess'), [_link]);
+    });
+
+    testWidgets('refuses a file the app could not open again', (tester) async {
+      await show(tester, reachable: false);
+      picks('Once.cbz', lasting: false);
+
+      await addFile(tester);
+
+      expect(
+          find.text("This file can't be added. Open it from your file manager "
+              'to read it.'),
+          findsOneWidget);
+      expect(await listed(), isEmpty);
+      expect(routes, isEmpty);
+    });
+
+    testWidgets('says nothing when nothing is picked', (tester) async {
+      await show(tester, reachable: false);
+      android.picks = null;
+
+      await addFile(tester);
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('removing a file the app had to copy deletes the copy',
+        (tester) async {
+      await show(tester, reachable: false);
+      picks('Cloud.cbz');
+      android.files.remove(_link);
+      await addFile(tester);
+      final copy = android.copiesTo!;
+      expect(await listed(), [copy]);
+      expect(android.argumentsOf('deleteCopy'), isEmpty);
+
+      await tap(tester, find.text('Cloud'));
+      await tap(tester, find.text('Remove from list (the file is kept)'));
+
+      expect(await listed(), isEmpty);
+      expect(android.argumentsOf('deleteCopy'), [copy]);
+    });
+
+    testWidgets('a refused file the app had copied leaves no copy',
+        (tester) async {
+      await show(tester, reachable: false);
+      picks('photo.jpg');
+      android.files.remove(_link);
+
+      await addFile(tester);
+
+      expect(android.argumentsOf('deleteCopy'), [android.copiesTo]);
+    });
   });
 
   testWidgets('the saved listing shows before the scan ends', (tester) async {

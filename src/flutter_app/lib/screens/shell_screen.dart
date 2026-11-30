@@ -208,11 +208,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     }
   }
 
-  Future<void> _openFile() async {
-    final args = await pickDeviceComic(widget.files, widget.localCbz);
-    if (args == null || !mounted) return;
-    Navigator.of(context, rootNavigator: true)
-        .pushNamed('/reader/local', arguments: args);
+  Future<void> _addFile() async {
+    final message =
+        await addDeviceFile(_localFiles, widget.files, widget.localCbz);
+    if (message == null || !mounted) return;
+    _reloadLocalFiles();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   bool _railCollapsed(BuildContext context) {
@@ -286,7 +288,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onOpenIssue: (id) => _contentNavKey.currentState
                 ?.pushNamed('/issue', arguments: id),
             onRead: _read,
-            onOpenFile: widget.localCbz.canPickFiles ? _openFile : null,
+            onAddFile: widget.localCbz.canPickFiles ? _addFile : null,
             onSettingsReturn: _checkAndLoad,
             onRetry: _checkAndLoad,
           ),
