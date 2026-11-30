@@ -14,12 +14,15 @@ import '../services/download_service.dart';
 import '../services/sync_service.dart';
 import '../services/device_library.dart';
 import '../models/downloaded_issue.dart';
+import '../models/held_issue.dart';
+import '../models/matched_issue.dart';
 import '../services/issue_check.dart';
 import '../services/next_issue.dart';
 import '../widgets/comic_page_view.dart';
 import '../widgets/download_notices.dart';
 import '../widgets/toolbar_overlay.dart';
 import '../theme/tokens.dart';
+import 'copy_reader.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Server-mode reader
@@ -261,8 +264,8 @@ class LocalReaderArgs {
       {this.issueId, this.name, this.oldPath});
 }
 
-/// The reader for a server issue: the copy on this device if there is one,
-/// otherwise streamed. Call it once per route, not from a route's builder, so
+/// The reader for a server issue: the copy on this device if there is one, a
+/// download before a matched file, otherwise streamed. Call it once per route, not from a route's builder, so
 /// that removing a download doesn't swap the screen being read.
 Widget readerForIssue(
   int issueId, {
@@ -283,6 +286,19 @@ Widget readerForIssue(
       syncStore: syncStore,
       downloads: downloads,
       syncService: sync,
+    );
+  }
+  final link = sync.copies?.links.find(issueId);
+  if (link != null) {
+    return CopyReader(
+      issueId: issueId,
+      fingerprint: link.fingerprint,
+      api: api,
+      settings: settings,
+      localCbz: localCbz,
+      downloads: downloads,
+      syncStore: syncStore,
+      sync: sync,
     );
   }
   return ReaderScreen(
@@ -343,6 +359,19 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   // The saved place of a file that isn't a download; null if it couldn't be
   // read, and then nothing is saved over it.
   DeviceComic? _comic;
+  // Such a file's pages, once read.
+  String? _fingerprint;
+
+  // The link of a matched file. Asked each time: the match may be lost while
+  // reading, and the file's place is then the tablet's again.
+  MatchedIssue? get _link {
+    final fingerprint = _fingerprint;
+    if (widget.issueId != null || fingerprint == null) return null;
+    return widget.syncService?.copies?.links.forFingerprint(fingerprint);
+  }
+
+  // The issue being read, if this is a copy of one.
+  int? get _issueId => widget.issueId ?? _link?.issueId;
 
   @override
   void initState() {
@@ -387,7 +416,26 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         if (!mounted) return;
       }
       final pageCount = widget.localCbz.listPages(widget.filePath).length;
-      final issueId = widget.issueId;
+      var placeUnread = false;
+      if (widget.issueId == null) {
+        try {
+          final fingerprint = widget.localCbz.fingerprint(widget.filePath);
+          _fingerprint = fingerprint;
+          _comic = await openDeviceComic(
+            widget.library!,
+            widget.settings,
+            fingerprint: fingerprint,
+            name: _fileTitle,
+            location: widget.filePath,
+            oldLocation: widget.oldPath,
+            pageCount: pageCount,
+          );
+        } catch (_) {
+          placeUnread = true;
+        }
+        if (!mounted) return;
+      }
+      final issueId = _issueId;
       final checking =
           issueId == null ? null : widget.syncService!.openCheck(issueId);
       // A short wait for the server's place. After that the copy opens from
@@ -396,18 +444,10 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         LocalReaderScreen.openTimeout,
         onTimeout: () => const IssueCheck.unreached(),
       );
-      var placeUnread = false;
-      if (issueId == null) {
+      // A match lost just now has left its place with the file.
+      if (widget.issueId == null && issueId != null && _issueId == null) {
         try {
-          _comic = await openDeviceComic(
-            widget.library!,
-            widget.settings,
-            fingerprint: widget.localCbz.fingerprint(widget.filePath),
-            name: _title,
-            location: widget.filePath,
-            oldLocation: widget.oldPath,
-            pageCount: pageCount,
-          );
+          _comic = await widget.library!.find(_fingerprint!) ?? _comic;
         } catch (_) {
           placeUnread = true;
         }
@@ -419,9 +459,10 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         _loading = false;
       });
       // A one-page comic has no page to turn: opening it is reading it.
-      if (issueId != null &&
+      final reading = _issueId;
+      if (reading != null &&
           pageCount == 1 &&
-          widget.syncStore!.find(issueId)?.status != 'read') {
+          widget.syncStore!.find(reading)?.status != 'read') {
         _onPageChanged(0);
       }
       if (placeUnread) _say("Couldn't load your saved place for this file.");
@@ -492,6 +533,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     if (!mounted) return;
     // The labels may have just been updated.
     setState(() {});
+    // The notices are about downloads.
+    if (widget.issueId == null) return;
     // Also true when it was found missing earlier and can't be asked about now.
     if (_download?.notOnServer ?? false) {
       _say('This issue is no longer on your server. Your copy and your place '
@@ -541,13 +584,17 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     Navigator.of(context).pushReplacementNamed('/reader', arguments: issueId);
   }
 
-  // A download's place is its sync record; a picked file's is in the device
-  // library.
+  // A download's place is its sync record, as is a matched file's if it has
+  // one; otherwise a file's is in the device library.
   int _resumePage(int pageCount) {
     int? page;
     final issueId = widget.issueId;
     if (issueId == null) {
-      page = _comic?.currentPage;
+      final linked = _issueId;
+      page = (linked == null
+              ? null
+              : widget.syncStore!.find(linked)?.currentPage) ??
+          _comic?.currentPage;
     } else {
       final record = widget.syncStore!.find(issueId);
       // Downloads were once kept by path too. That place stays until there is
@@ -567,19 +614,22 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       ? null
       : widget.downloads?.findByIssueId(widget.issueId!);
 
+  String get _fileTitle =>
+      widget.localCbz.titleFromPath(widget.name ?? widget.filePath);
+
+  // An issue is named as the server names it.
   String get _title {
-    final download = _download;
-    if (download == null) {
-      return widget.localCbz.titleFromPath(widget.name ?? widget.filePath);
-    }
-    return download.number != null
-        ? '${download.series} #${download.number}'
-        : download.series;
+    final HeldIssue? issue = _download ?? _link;
+    if (issue == null) return _fileTitle;
+    return issue.number != null
+        ? '${issue.series} #${issue.number}'
+        : issue.series;
   }
 
   void _onPageChanged(int page) {
     setState(() => _currentPage = page);
-    if (widget.issueId == null) {
+    final issueId = _issueId;
+    if (issueId == null) {
       final comic = _comic?.turnedTo(page, DateTime.now().toUtc());
       if (comic != null) {
         _comic = comic;
@@ -589,7 +639,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       }
     } else {
       widget.syncStore!.recordProgress(
-        widget.issueId!,
+        issueId,
         currentPage: page,
         status: page == _pageCount - 1 ? 'read' : 'reading',
       );
@@ -639,7 +689,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   // What comes next is asked at the time, so the prompt is one at a time from
   // the question until it is closed.
   Future<void> _showNextIssuePrompt() async {
-    final issueId = widget.issueId;
+    final issueId = _issueId;
     if (_nextPromptOpen || issueId == null) return;
     _nextPromptOpen = true;
     try {
