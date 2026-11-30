@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';
+import '../models/server_details.dart';
 import '../theme/tokens.dart';
 import 'local_file_card.dart';
 import 'status_badge.dart';
@@ -22,9 +23,23 @@ String sizeWords(LocalFile file) {
   ].join(' · ');
 }
 
-/// Shows the panel; null if it is closed without choosing anything.
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// "28 Nov, 18:40", by the device's own clock.
+String asOfWords(DateTime at) {
+  final t = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.day} ${_months[t.month - 1]}, ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// Shows the panel; null if it is closed without choosing anything. [asOf] is
+/// when the server last answered, which what it says is dated by.
 Future<LocalFileAction?> showLocalFilePanel(
-        BuildContext context, LocalFile file) =>
+        BuildContext context, LocalFile file,
+        {required bool online, DateTime? asOf}) =>
     showGeneralDialog<LocalFileAction>(
       context: context,
       barrierDismissible: true,
@@ -33,7 +48,7 @@ Future<LocalFileAction?> showLocalFilePanel(
       transitionDuration: AppMotion.railDuration,
       pageBuilder: (_, _, _) => Align(
         alignment: Alignment.centerRight,
-        child: LocalFilePanel(file: file),
+        child: LocalFilePanel(file: file, online: online, asOf: asOf),
       ),
       transitionBuilder: (_, animation, _, child) => SlideTransition(
         position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(
@@ -43,9 +58,13 @@ Future<LocalFileAction?> showLocalFilePanel(
     );
 
 class LocalFilePanel extends StatelessWidget {
-  const LocalFilePanel({super.key, required this.file});
+  const LocalFilePanel(
+      {super.key, required this.file, required this.online, this.asOf});
 
   final LocalFile file;
+  /// Whether the server can be reached.
+  final bool online;
+  final DateTime? asOf;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +129,10 @@ class LocalFilePanel extends StatelessWidget {
                 _Fact('File name', file.fileName),
                 _Fact('Location', file.fullLocation),
                 if (size.isNotEmpty) _Fact('Size', size),
+                if (file.server case final server?) ...[
+                  const SizedBox(height: 8),
+                  _FromServer(server, online: online, asOf: asOf),
+                ],
                 const SizedBox(height: 20),
                 if (file.supported)
                   FilledButton(
@@ -164,15 +187,77 @@ class LocalFilePanel extends StatelessWidget {
   }
 }
 
+// Amber can't be read on the light theme's pale surfaces.
+Color _amber(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.light
+        ? const Color(0xFF8A5300)
+        : Colors.amber;
+
+// What the server last said of the issue this file is. It can only be looked
+// at here.
+class _FromServer extends StatelessWidget {
+  const _FromServer(this.server, {required this.online, this.asOf});
+
+  final ServerDetails server;
+  final bool online;
+  final DateTime? asOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = AppText.of(context);
+    final rating = server.rating;
+    final published = [?server.publisher, ?server.year].join(' · ');
+    final dated = [
+      if (asOf case final at?) 'As of ${asOfWords(at)}.',
+      if (!online) 'View only while offline.',
+    ].join(' ');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('FROM YOUR SERVER', style: text.eyebrow()),
+          const SizedBox(height: 8),
+          _Fact('Favourite', server.favorite ? '♥ Yes' : 'No', wide: true),
+          _Fact(
+            'Your rating',
+            rating == null
+                ? 'Not rated'
+                : '★' * rating.clamp(0, 5) + '☆' * (5 - rating.clamp(0, 5)),
+            wide: true,
+            colour: rating == null ? null : _amber(context),
+          ),
+          _Fact('Reading queue', server.queued ? 'Queued' : 'Not queued',
+              wide: true),
+          if (published.isNotEmpty)
+            _Fact('Publisher · year', published, wide: true),
+          if (dated.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(dated,
+                  style: text.secondary(
+                      size: 11,
+                      color:
+                          online ? colors.textSecondary : _amber(context))),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CbrNotice extends StatelessWidget {
   const _CbrNotice();
 
   @override
   Widget build(BuildContext context) {
     final text = AppText.of(context);
-    final light = Theme.of(context).brightness == Brightness.light;
-    // Amber can't be read on the light theme's pale surfaces.
-    final amber = light ? const Color(0xFF8A5300) : Colors.amber;
+    final amber = _amber(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -249,10 +334,13 @@ class _StatusPill extends StatelessWidget {
 }
 
 class _Fact extends StatelessWidget {
-  const _Fact(this.name, this.value);
+  const _Fact(this.name, this.value, {this.wide = false, this.colour});
 
   final String name;
   final String value;
+  /// Whether the name needs the wider room of the server's facts.
+  final bool wide;
+  final Color? colour;
 
   @override
   Widget build(BuildContext context) {
@@ -264,14 +352,14 @@ class _Fact extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 90,
+            width: wide ? 130 : 90,
             child: Text(name,
                 style: text.secondary(size: 13, color: colors.textSecondary)),
           ),
           Expanded(
               child: Text(value,
-                  style:
-                      text.secondary(size: 13, color: colors.textPrimary))),
+                  style: text.secondary(
+                      size: 13, color: colour ?? colors.textPrimary))),
         ],
       ),
     );

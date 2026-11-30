@@ -57,6 +57,28 @@ class _NotSynced extends StatelessWidget {
   }
 }
 
+// A matched issue the server has as a favourite. On its own fill, so it reads
+// over any cover and in either theme.
+class _Favourite extends StatelessWidget {
+  const _Favourite();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Favourite',
+        container: true,
+        child: Container(
+          width: 20,
+          height: 20,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.55),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.favorite, size: 12, color: Color(0xFFFF6B83)),
+        ),
+      );
+}
+
 class LocalFileCard extends StatelessWidget {
   const LocalFileCard({super.key, required this.file, required this.onTap});
 
@@ -90,6 +112,8 @@ class LocalFileCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     LocalCover(file.coverPath),
+                    if (file.favorite)
+                      const Positioned(left: 6, top: 6, child: _Favourite()),
                     if (file.readState == 'reading')
                       Positioned(
                         left: 6,
@@ -213,7 +237,13 @@ class LocalFileRow extends StatelessWidget {
               Text(file.supported ? progressWords(file) : _unsupported,
                   style: text.label(size: 12)),
               const SizedBox(width: 16),
-              // The badge's room is kept, so that the words line up.
+              // The mark's and the badge's room is kept, so that the words line
+              // up.
+              SizedBox(
+                  width: 26,
+                  child: file.favorite
+                      ? const Center(child: _Favourite())
+                      : null),
               switch (file.status) {
                 final status? => StatusBadge(status),
                 null => const SizedBox(width: 26),
