@@ -31,6 +31,23 @@ void main() {
     expect(isContentLink('/storage/emulated/0/a.cbz'), isFalse);
   });
 
+  group('letting go', () {
+    test('a link gives up its access', () async {
+      await service.release(_link);
+
+      expect(android.argumentsOf('releaseAccess'), [_link]);
+      expect(android.argumentsOf('deleteCopy'), isEmpty);
+    });
+
+    // Android only deletes it if it is one of the app's own copies.
+    test('a path is offered up for deleting', () async {
+      await service.release(_cachePath);
+
+      expect(android.argumentsOf('deleteCopy'), [_cachePath]);
+      expect(android.argumentsOf('releaseAccess'), isEmpty);
+    });
+  });
+
   group('picking', () {
     setUp(() {
       android.picks = {
@@ -48,7 +65,7 @@ void main() {
       expect(file.name, 'comic.cbz');
       expect(file.lasting, isTrue);
       expect(file.oldPath, _cachePath);
-      expect(android.argumentsOf('copyToCache'), isEmpty);
+      expect(android.argumentsOf('copyToApp'), isEmpty);
       expect(android.argumentsOf('releaseAccess'), isEmpty);
       // Only looked at: nothing is left open.
       expect(io.open, isEmpty);
@@ -82,7 +99,7 @@ void main() {
         expect(file.name, 'comic.cbz');
         expect(file.lasting, isTrue);
         expect(file.oldPath, _cachePath);
-        expect(android.argumentsOf('copyToCache'), [_link]);
+        expect(android.argumentsOf('copyToApp'), [_link]);
         expect(android.argumentsOf('releaseAccess'), [_link]);
         expect(io.open, isEmpty);
       });
@@ -132,7 +149,7 @@ void main() {
       expect(file.lasting, isFalse);
       expect(file.oldPath, _cachePath);
       expect(android.argumentsOf('resolveSharedUri'), [_link]);
-      expect(android.argumentsOf('copyToCache'), isEmpty);
+      expect(android.argumentsOf('copyToApp'), isEmpty);
       expect(io.open, isEmpty);
     });
 
@@ -277,13 +294,5 @@ void main() {
     service.close('/books/a.cbz');
 
     expect(android.calls, isEmpty);
-  });
-
-  test('access is given up for links only, and failure is ignored', () async {
-    await service.release('/books/a.cbz');
-    expect(android.calls, isEmpty);
-
-    await service.release(_link);
-    expect(android.argumentsOf('releaseAccess'), [_link]);
   });
 }

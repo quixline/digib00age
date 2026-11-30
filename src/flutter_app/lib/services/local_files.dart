@@ -283,6 +283,16 @@ class LocalFilesService {
     ]..sort(_byLastRead);
   }
 
+  /// Where the card showing the file at [location] has it, which may be by
+  /// another link; null if no card shows it.
+  Future<String?> listedAs(String location) async {
+    final same = _sameFile(location);
+    return (await list())
+        .where((f) => _sameFile(f.location) == same)
+        .firstOrNull
+        ?.location;
+  }
+
   /// One card, rebuilt; null if the file is no longer listed.
   Future<LocalFile?> file(String location) async {
     for (final d in downloads.list()) {
@@ -492,9 +502,14 @@ class LocalFilesService {
 
   LocalFile _opened(OpenedFile f, FileDetails? details, DeviceComic? comic,
       _Known known, _Linked? linked) {
+    // CBR isn't read yet. Anything else listed earlier is left to the reader.
+    final supported = p.extension(f.name).toLowerCase() != '.cbr';
     final record = linked?.record;
-    final place =
-        record != null ? _placeFrom(record) : _placeOf(f.location, comic);
+    final place = !supported
+        ? _unread
+        : record != null
+            ? _placeFrom(record)
+            : _placeOf(f.location, comic);
     final where = describeLocation(f.location, provider: f.provider);
     return LocalFile(
       location: f.location,
@@ -502,8 +517,9 @@ class LocalFilesService {
       fileName: f.name,
       shortLocation: where.short,
       fullLocation: where.full,
-      status: known.status,
+      status: supported ? known.status : null,
       server: known.server,
+      supported: supported,
       sizeBytes: details?.sizeBytes,
       pageCount: details?.pageCount ?? comic?.pageCount,
       coverPath: details?.coverPath,

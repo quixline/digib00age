@@ -10,15 +10,16 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 // Handles local CBZ picking natively instead of via file_selector, which loads
 // the entire picked document into a single Java byte array before returning
 // it to Dart — comic archives commonly run 300+ MB and blow past Android's
 // default 256 MB per-app heap ceiling (BUG-020). The picked document is not
 // copied: the app is given its link, and reads it where it is through a file
-// descriptor (v2.7 Item 5). One that can't be read that way is copied to a
-// cache file in fixed-size chunks, so memory use stays flat regardless of file
-// size. Uses a broad "*/*" filter rather than a
+// descriptor (v2.7 Item 5). One that can't be read that way is copied into the
+// app's storage in fixed-size chunks, so memory use stays flat regardless of
+// file size. Uses a broad "*/*" filter rather than a
 // cbz-specific MIME type — Android's MIME mapping for .cbz has drifted across
 // files depending on when each was indexed (some application/x-cbz, some
 // application/vnd.comicbook+zip), and filtering on either one silently hides
@@ -26,6 +27,10 @@ import java.io.FileOutputStream
 // zip reading validates the picked file's actual content afterward.
 class MainActivity : FlutterActivity() {
     private val channelName = "digib00age/local_file_picker"
+    // The app's copies of files that can't be read where they are. Kept until
+    // taken off the list, and left out of Android's backup, which has little
+    // room.
+    private val copiesDir get() = File(noBackupFilesDir, "added")
     private val pickCbzRequestCode = 4242
     private var pendingResult: MethodChannel.Result? = null
     private val pickFolderRequestCode = 4243
@@ -47,7 +52,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
-            // Every call but the two pickers is about one link.
+            // Every call but the two pickers is about one link or path.
             fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
             when (call.method) {
                 "pickCbz" -> {
@@ -64,7 +69,11 @@ class MainActivity : FlutterActivity() {
                         "Unable to open the file"
                     }.detachFd()
                 }
-                "copyToCache" -> inBackground(result, "COPY_FAILED") { copyToCache(uri()) }
+                "copyToApp" -> inBackground(result, "COPY_FAILED") { copyToApp(uri()) }
+                "deleteCopy" -> inBackground(result, "DELETE_FAILED") {
+                    deleteCopy(requireNotNull(call.arguments as? String) { "No path provided" })
+                    null
+                }
                 "releaseAccess" -> inBackground(result, "RELEASE_FAILED") {
                     try {
                         contentResolver.releasePersistableUriPermission(
@@ -227,7 +236,7 @@ class MainActivity : FlutterActivity() {
             "uri" to uri.toString(),
             "name" to (displayName ?: "Comic"),
             "lasting" to lasting,
-            // Where copyToCache put this file before files were read in place.
+            // Where this file's copy was kept before files were read in place.
             "oldPath" to displayName?.let { File(cacheDir, it).absolutePath },
             "provider" to providerName(uri),
         )
@@ -240,20 +249,47 @@ class MainActivity : FlutterActivity() {
         return provider.loadLabel(packageManager).toString()
     }
 
-    private fun copyToCache(uri: Uri): String {
-        val name = queryDisplayName(uri) ?: "picked_${System.currentTimeMillis()}.cbz"
-        val outFile = File(cacheDir, name)
-        contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "Unable to open input stream for $uri" }
-            FileOutputStream(outFile).use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var read: Int
-                while (input.read(buffer).also { read = it } != -1) {
-                    output.write(buffer, 0, read)
+    private fun copyToApp(uri: Uri): String {
+        val name = queryDisplayName(uri)?.replace('/', '_')
+            ?.takeUnless { it == "." || it == ".." }
+            ?: "picked_${System.currentTimeMillis()}.cbz"
+        // A folder for each source, so that two files of one name don't
+        // overwrite each other, and picking one again replaces its own copy.
+        val source = MessageDigest.getInstance("SHA-256")
+            .digest(uri.toString().toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val folder = File(copiesDir, source)
+        folder.mkdirs()
+        val outFile = File(folder, name)
+        // Written to one side, so that a failure leaves an earlier copy whole.
+        val part = File(folder, ".part")
+        try {
+            contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Unable to open input stream for $uri" }
+                FileOutputStream(part).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
+                    }
                 }
             }
+            check(part.renameTo(outFile)) { "Unable to keep the copy of $uri" }
+        } finally {
+            part.delete()
+            // Only goes if nothing was kept in it.
+            folder.delete()
         }
         return outFile.absolutePath
+    }
+
+    // Deletes only a copy the app made: any other path is the user's own file.
+    private fun deleteCopy(path: String) {
+        val file = File(path).canonicalFile
+        val folder = file.parentFile ?: return
+        if (folder.parentFile != copiesDir.canonicalFile) return
+        file.delete()
+        folder.delete()
     }
 
     private fun queryDisplayName(uri: Uri): String? {

@@ -104,11 +104,11 @@ class DeviceFile {
     this.provider,
   });
 
-  /// A content link, or the path of a copy.
+  /// A content link, or the path of the app's own copy.
   final String location;
   /// The file's own name, which a link doesn't show.
   final String name;
-  /// Whether it can be opened again later, and so listed in Recent.
+  /// Whether it can be opened again later, and so listed.
   final bool lasting;
   /// Where this file's cache copy was kept, when every file was copied.
   final String? oldPath;
@@ -159,8 +159,8 @@ class LocalCbzService {
     return picked == null ? null : _deviceFile(picked);
   }
 
-  // A file that can't be read where it is gets copied to the cache, as every
-  // file once was.
+  // A file that can't be read where it is gets copied into the app's own
+  // storage, where it stays until it is taken off the list.
   Future<DeviceFile> _deviceFile(Map<String, Object?> picked) async {
     final link = picked['uri'] as String;
     final lasting = picked['lasting'] as bool;
@@ -179,7 +179,7 @@ class LocalCbzService {
     String? copy;
     try {
       copy = await _localFilePickerChannel.invokeMethod<String>(
-          'copyToCache', link);
+          'copyToApp', link);
     } on PlatformException {
       // Nothing can be done with it: the reader says it can't be opened.
     }
@@ -231,14 +231,15 @@ class LocalCbzService {
     held.pending.then((source) => source.close(), onError: (Object _) {});
   }
 
-  /// Gives up lasting access to a link that is no longer needed. Never throws.
+  /// Lets go of a file that is no longer needed: gives up lasting access to a
+  /// link, or deletes the app's own copy. Android leaves any other path alone.
+  /// Never throws.
   Future<void> release(String location) async {
-    if (!isContentLink(location)) return;
     try {
       await _localFilePickerChannel.invokeMethod<void>(
-          'releaseAccess', location);
+          isContentLink(location) ? 'releaseAccess' : 'deleteCopy', location);
     } catch (_) {
-      // Kept access does no harm.
+      // Kept access, or a copy left behind, does no harm.
     }
   }
 

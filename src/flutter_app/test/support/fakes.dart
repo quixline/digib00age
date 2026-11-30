@@ -414,10 +414,11 @@ class FakeDeviceChannel {
         final bytes = files[call.arguments];
         if (bytes == null) throw PlatformException(code: 'OPEN_FAILED');
         return io.add(bytes);
-      case 'copyToCache':
+      case 'copyToApp':
         if (copiesTo == null) throw PlatformException(code: 'COPY_FAILED');
         return copiesTo;
       case 'releaseAccess':
+      case 'deleteCopy':
         return null;
       case 'pickFolder':
         return picksFolder;

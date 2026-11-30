@@ -79,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SingleChildScrollView(
           child: EmptyLibraryNotice(
             message: "Your library's empty — add comics to your digib00age "
-                'server, or open a local CBZ file to read right away.',
+                'server, or add a comic from this tablet.',
             onBrowseLocal: widget.onBrowseLocal,
           ),
         ),
