@@ -247,6 +247,14 @@ void main() {
     expect(rail('Saved one'), findsOneWidget);
   });
 
+  testWidgets('a download in the shell can be moved', (tester) async {
+    await show(tester, reachable: false, downloaded: [7]);
+
+    await tap(tester, find.byType(LocalFileCard));
+
+    expect(find.text('Move to a folder'), findsOneWidget);
+  });
+
   testWidgets('library names are saved while connected', (tester) async {
     await show(tester);
 

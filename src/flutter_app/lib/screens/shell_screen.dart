@@ -11,6 +11,7 @@ import '../services/file_catalogue.dart';
 import '../services/file_details.dart';
 import '../services/device_folders.dart';
 import '../services/folder_service.dart';
+import '../services/download_mover.dart';
 import '../services/local_files.dart';
 import '../services/match_service.dart';
 import '../services/match_store.dart';
@@ -88,6 +89,17 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   );
   late final _details =
       widget.details ?? FileDetailsReader(widget.localCbz, widget.files);
+  // Needs the links, to hand a download's place to its file.
+  late final _mover = switch (widget.syncService.copies) {
+    final copies? => DownloadMover(
+        downloads: widget.downloads,
+        folders: _folders,
+        files: widget.files,
+        details: _details,
+        copies: copies,
+      ),
+    null => null,
+  };
   late final _matcher = MatchService(
     api: widget.api,
     settings: widget.settings,
@@ -291,6 +303,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             onAddFile: widget.localCbz.canPickFiles ? _addFile : null,
             onSettingsReturn: _checkAndLoad,
             onRetry: _checkAndLoad,
+            mover: _mover,
           ),
         );
       case '/browse':
@@ -330,6 +343,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             downloads: widget.downloads,
             sync: widget.syncService,
             onDevice: _localFiles.copyOf,
+            mover: _mover,
           ),
         );
       default:
