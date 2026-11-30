@@ -1,5 +1,6 @@
 import '../models/downloaded_issue.dart';
 import '../models/issue.dart';
+import '../models/server_details.dart';
 import 'api_service.dart';
 
 /// How the server's issue differs from the one that was downloaded.
@@ -42,6 +43,14 @@ IssueChange compareLabels(
   if (names) return pages ? IssueChange.differentComic : IssueChange.labels;
   return pages && stored != null ? IssueChange.pages : IssueChange.none;
 }
+
+/// Whether what the server says under this download's id is about another comic.
+bool isAnotherComic(DownloadedIssue download, ServerDetails server) =>
+    compareLabels(download,
+        series: server.series,
+        number: server.number,
+        pageCount: server.pageCount) ==
+    IssueChange.differentComic;
 
 /// [download] with what follows it, taken from the server's [server] issue. The
 /// next issue is asked for its number; if that fails, what was already known is

@@ -152,6 +152,7 @@ void main() {
             library: page.library,
             files: page.files,
             localCbz: localCbz,
+            matches: MemoryMatchStore(),
           ),
           details: page.reader,
           online: page.online,

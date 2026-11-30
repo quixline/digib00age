@@ -12,6 +12,7 @@ import '../services/file_details.dart';
 import '../services/device_folders.dart';
 import '../services/folder_service.dart';
 import '../services/local_files.dart';
+import '../services/match_store.dart';
 import '../models/local_file.dart';
 import '../route_observer.dart';
 import '../theme/tokens.dart';
@@ -35,6 +36,8 @@ class ShellScreen extends StatefulWidget {
   final SyncStore syncStore;
   final DeviceLibrary library;
   final FileCatalogue files;
+  /// The server's saved answers about device files.
+  final MatchStore matches;
   /// The app uses the default; tests pass their own.
   final FileDetailsReader? details;
   final bool startOnLocalFiles;
@@ -51,6 +54,7 @@ class ShellScreen extends StatefulWidget {
     required this.syncStore,
     required this.library,
     required this.files,
+    required this.matches,
     this.details,
     this.startOnLocalFiles = false,
     this.ready,
@@ -79,6 +83,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     library: widget.library,
     files: widget.files,
     localCbz: widget.localCbz,
+    matches: widget.matches,
   );
   late final _details =
       widget.details ?? FileDetailsReader(widget.localCbz, widget.files);
