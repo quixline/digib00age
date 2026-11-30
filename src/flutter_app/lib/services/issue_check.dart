@@ -17,15 +17,27 @@ enum IssueChange {
   differentComic,
 }
 
-IssueChange compareWithServer(DownloadedIssue download, Issue server) {
-  final names =
-      server.series != download.series || server.number != download.number;
+IssueChange compareWithServer(DownloadedIssue download, Issue server) =>
+    compareLabels(download,
+        series: server.series,
+        number: server.number,
+        pageCount: server.pageCount);
+
+/// The same comparison, from what the server says the issue is called and how
+/// many pages it has.
+IssueChange compareLabels(
+  DownloadedIssue download, {
+  required String series,
+  String? number,
+  int? pageCount,
+}) {
+  final names = series != download.series || number != download.number;
   // Compared with the count the server gave before, because the server and the
   // device count a file's pages differently. An older download has no such
   // count, and its own is only trusted together with a name difference.
   final stored = download.serverPageCount;
-  final pages = server.pageCount != null &&
-      server.pageCount != (stored ?? download.pageCount);
+  final pages =
+      pageCount != null && pageCount != (stored ?? download.pageCount);
 
   if (names) return pages ? IssueChange.differentComic : IssueChange.labels;
   return pages && stored != null ? IssueChange.pages : IssueChange.none;

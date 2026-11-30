@@ -114,6 +114,42 @@ void main() {
     expect(updated.serverPageCount, 3);
   });
 
+  test('labels alone can be compared', () {
+    IssueChange compare({String series = 'The Foundry', int? pages = 3}) =>
+        compareLabels(download(),
+            series: series, number: '1', pageCount: pages);
+
+    expect(compare(), IssueChange.none);
+    expect(compare(series: 'Other'), IssueChange.labels);
+    expect(compare(series: 'Other', pages: 4), IssueChange.differentComic);
+  });
+
+  test('being another comic takes the place of being missing', () {
+    final other = download(notOnServer: true).withOtherComic();
+
+    expect((other.otherComic, other.notOnServer, other.isOnServer),
+        (true, false, false));
+    expect(download().isOnServer, isTrue);
+    expect(download(notOnServer: true).isOnServer, isFalse);
+  });
+
+  test('another comic is remembered until the issue matches again', () {
+    final other = download().withOtherComic();
+
+    expect(DownloadedIssue.fromJson(other.toJson()).otherComic, isTrue);
+    expect(other.withNext(8, '2').otherComic, isTrue);
+    expect(other.withNotOnServer(true).otherComic, isTrue);
+    expect(other.updatedFrom(serverIssue(7), IssueChange.none).otherComic,
+        isFalse);
+  });
+
+  test('older records still load, and are stored as before', () {
+    final saved = download().toJson();
+
+    expect(saved.containsKey('otherComic'), isFalse);
+    expect(DownloadedIssue.fromJson(saved).otherComic, isFalse);
+  });
+
   test('the new fields survive being saved', () {
     final saved = DownloadedIssue.fromJson(download()
         .updatedFrom(serverIssue(7, volume: 2), IssueChange.none)
