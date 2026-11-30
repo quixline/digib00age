@@ -132,13 +132,23 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
     await _rescan();
     if (!mounted || !widget.online.value) return;
     if (await widget.matcher.checkAll() && mounted) await _reload();
+    await _send();
   }
 
   // Asks about files that have no answer yet. Reloading brings us back here,
   // where there is then nothing new to be told.
   Future<void> _checkNew() async {
     if (!mounted || !widget.online.value) return;
-    if (await widget.matcher.checkNew() && mounted) await _reload();
+    if (await widget.matcher.checkNew() && mounted) {
+      await _reload();
+      unawaited(_send());
+    }
+  }
+
+  // Sends what a check queued, and shows that it has gone.
+  Future<void> _send() async {
+    if (!mounted) return;
+    if ((await widget.sync.syncNow()).hadWork && mounted) await _reload();
   }
 
   Future<void> _reload() async {
@@ -260,7 +270,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   }
 
   Future<void> _tapped(LocalFile file) async {
-    final issueId = file.issueId;
+    final issueId = file.progressIssueId;
     if (file.status == LocalStatus.serverAndDevice &&
         widget.online.value &&
         issueId != null) {
@@ -290,7 +300,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
         case LocalFileAction.markUnread:
           await widget.service
               .markRead(file, read: action == LocalFileAction.markRead);
-          if (file.isDownload) unawaited(widget.sync.syncNow());
+          if (file.progressIssueId != null) unawaited(widget.sync.syncNow());
         case LocalFileAction.deleteDownload:
           if (!await _confirmDelete()) return;
           await widget.service.deleteDownload(file);
