@@ -31,6 +31,7 @@ from PIL import Image
 from sqlalchemy.orm import Session
 
 from backend import archive_formats, config, image_utils, scan_logs
+from backend.page_fingerprint import page_fingerprint
 from backend.editor.archive_io import extract_xml_from_archive, find_xml_in_archive
 from backend.models import Issue, IssueCredit, IssueGenre, Person, ReadingProgress
 from backend.path_utils import is_under
@@ -535,6 +536,13 @@ def _hash_file(file_path: str) -> str:
     return h.hexdigest()
 
 
+def _fingerprint_for(file_path: str) -> Optional[str]:
+    """What matches a device's copy to this issue; only CBZ is matched."""
+    if archive_formats.format_for_path(file_path) != "cbz":
+        return None
+    return page_fingerprint(file_path)
+
+
 def _apply_metadata(issue: Issue, meta: dict, source: str,
                     file_path: str, mtime: datetime, file_size: int):
     """Write parsed metadata dict into an Issue ORM object."""
@@ -565,6 +573,7 @@ def _apply_metadata(issue: Issue, meta: dict, source: str,
     issue.date_modified   = mtime
     issue.file_size       = file_size
     issue.content_hash    = _hash_file(file_path)
+    issue.page_fingerprint = _fingerprint_for(file_path)
     issue.missing         = False
 
 
@@ -685,6 +694,16 @@ def scan_single_file(file_path: str, db: Session, details: dict | None = None,
                     # known until scan_library() drains the future, so no
                     # commit/flush here; its own batch-commit covers this row.
                     _make_thumbnail(file_path, existing, thumbnail_pool, details)
+            # Rows from before v2.8, and files that couldn't be opened last
+            # time, get their fingerprint here (v2.8 Item 4).
+            if existing.page_fingerprint is None:
+                fingerprint = _fingerprint_for(file_path)
+                if fingerprint is not None:
+                    existing.page_fingerprint = fingerprint
+                    if commit:
+                        db.commit()
+                    else:
+                        db.flush()
             return "skipped"
 
     # --- Parse metadata ---
