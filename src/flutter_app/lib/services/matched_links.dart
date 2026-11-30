@@ -28,7 +28,13 @@ class MatchedLinks {
       all().values.where((l) => l.fingerprint == fingerprint).firstOrNull;
 
   /// Adds the link, or replaces that of the same issue.
-  void put(MatchedIssue link) => _save(all()..[link.issueId] = link);
+  void put(MatchedIssue link) => putAll([link]);
+
+  /// [put] for many links, saved once.
+  void putAll(Iterable<MatchedIssue> links) {
+    if (links.isEmpty) return;
+    _save(all()..addAll({for (final l in links) l.issueId: l}));
+  }
 
   void remove(int issueId) {
     final links = all();
