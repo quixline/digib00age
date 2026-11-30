@@ -56,6 +56,9 @@ class SyncStore {
 
   PendingProgress? find(int issueId) => _load()[issueId];
 
+  /// Every record, by issue id.
+  Map<int, PendingProgress> all() => _load();
+
   // Called on every page turn / status change for a DOWNLOADED issue, and for
   // a streamed one whose post failed. Times are in UTC — see
   // backend/routers/sync.py's _parse_client_ts docstring for why local time

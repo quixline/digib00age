@@ -1,4 +1,5 @@
 import '../models/downloaded_issue.dart';
+import '../models/held_issue.dart';
 import '../models/issue.dart';
 import '../models/server_details.dart';
 import 'api_service.dart';
@@ -52,18 +53,20 @@ bool isAnotherComic(DownloadedIssue download, ServerDetails server) =>
         pageCount: server.pageCount) ==
     IssueChange.differentComic;
 
-/// [download] with what follows it, taken from the server's [server] issue. The
+/// [copy] with what follows it, taken from the server's [server] issue. The
 /// next issue is asked for its number; if that fails, what was already known is
 /// kept only if it is about the same issue.
-Future<DownloadedIssue> withNextFrom(
-    ApiService api, DownloadedIssue download, Issue server) async {
+Future<T> withNextFrom<T extends HeldIssue>(
+    ApiService api, T copy, Issue server) async {
+  T noted(int? id, String? number, {bool checked = true}) =>
+      copy.withNext(id, number, checked: checked) as T;
   final nextId = server.nextIssueId;
-  if (nextId == null) return download.withNext(null, null);
+  if (nextId == null) return noted(null, null);
   try {
-    return download.withNext(nextId, (await api.getIssue(nextId)).number);
+    return noted(nextId, (await api.getIssue(nextId)).number);
   } catch (_) {
-    return download.nextIssueId == nextId
-        ? download
-        : download.withNext(null, null, checked: false);
+    return copy.nextIssueId == nextId
+        ? copy
+        : noted(null, null, checked: false);
   }
 }

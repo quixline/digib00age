@@ -1,6 +1,6 @@
 // What the reader can offer after a downloaded issue when the server can't be
 // asked, worked out from what is saved on the device.
-import '../models/downloaded_issue.dart';
+import '../models/held_issue.dart';
 
 sealed class NextStep {
   const NextStep();
@@ -22,14 +22,14 @@ class OfferIssue extends NextStep {
 /// The next issue isn't on this device. [later] is the next one that is.
 class NotDownloaded extends NextStep {
   final String? number;
-  final DownloadedIssue? later;
+  final HeldIssue? later;
   const NotDownloaded(this.number, this.later);
 }
 
-/// The order of downloads within a series, as the server orders them: numbered
+/// The order of issues within a series, as the server orders them: numbered
 /// issues by value, then the rest by id.
-int compareDownloaded(DownloadedIssue a, DownloadedIssue b) {
-  int rank(DownloadedIssue d) => double.tryParse(d.number ?? '') != null ? 0 : 1;
+int compareIssues(HeldIssue a, HeldIssue b) {
+  int rank(HeldIssue d) => double.tryParse(d.number ?? '') != null ? 0 : 1;
   final ra = rank(a), rb = rank(b);
   if (ra != rb) return ra.compareTo(rb);
   if (ra == 0) {
@@ -39,20 +39,19 @@ int compareDownloaded(DownloadedIssue a, DownloadedIssue b) {
   return a.issueId.compareTo(b.issueId);
 }
 
-NextStep nextFromDownloads(
-    DownloadedIssue current, List<DownloadedIssue> all) {
-  // The downloads that follow this one, nearest first.
-  List<DownloadedIssue> after(bool Function(DownloadedIssue) sameSeries) =>
-      all
-          .where((d) => sameSeries(d) && compareDownloaded(d, current) > 0)
-          .toList()
-        ..sort(compareDownloaded);
+/// [all] are the copies on this device, [current] among them or not.
+NextStep nextFromCopies(HeldIssue current, List<HeldIssue> all) {
+  // The copies that follow this one, nearest first.
+  List<HeldIssue> after(bool Function(HeldIssue) sameSeries) => all
+      .where((d) => sameSeries(d) && compareIssues(d, current) > 0)
+      .toList()
+    ..sort(compareIssues);
 
-  OfferIssue offer(DownloadedIssue d) =>
+  OfferIssue offer(HeldIssue d) =>
       OfferIssue(d.issueId, d.series, d.number);
 
-  // Never connected since it was downloaded: the next download is the best
-  // that can be said.
+  // What follows isn't known: the next copy of the series is the best that can
+  // be said.
   if (!current.nextChecked) {
     final following = after((d) => d.series == current.series);
     return following.isEmpty ? const NoNext() : offer(following.first);

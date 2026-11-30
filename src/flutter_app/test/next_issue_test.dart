@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/models/issue.dart';
+import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
@@ -50,7 +51,7 @@ void main() {
     test('#1 and #5 downloaded, #2 next: reports #2 missing and offers #5', () {
       final one = download(1, nextIssueId: 2, nextNumber: '2');
 
-      final step = nextFromDownloads(one, [download(5), one]);
+      final step = nextFromCopies(one, [download(5), one]);
 
       expect(step, isA<NotDownloaded>());
       expect((step as NotDownloaded).number, '2');
@@ -60,7 +61,7 @@ void main() {
     test('the nearest later download is the one offered', () {
       final one = download(1, nextIssueId: 2, nextNumber: '2');
 
-      final step = nextFromDownloads(one, [download(9), download(5), one]);
+      final step = nextFromCopies(one, [download(9), download(5), one]);
 
       expect((step as NotDownloaded).later!.issueId, 5);
     });
@@ -68,7 +69,7 @@ void main() {
     test('an earlier download is not offered', () {
       final five = download(5, nextIssueId: 6, nextNumber: '6');
 
-      final step = nextFromDownloads(five, [download(1), five]);
+      final step = nextFromCopies(five, [download(1), five]);
 
       expect((step as NotDownloaded).later, isNull);
     });
@@ -76,7 +77,7 @@ void main() {
     test('a same-named series of another volume is not offered', () {
       final one = download(1, nextIssueId: 2, nextNumber: '2');
 
-      final step = nextFromDownloads(one, [one, download(5, volume: 2)]);
+      final step = nextFromCopies(one, [one, download(5, volume: 2)]);
 
       expect((step as NotDownloaded).later, isNull);
     });
@@ -84,7 +85,7 @@ void main() {
     test('another series is not offered', () {
       final one = download(1, nextIssueId: 2, nextNumber: '2');
 
-      final step = nextFromDownloads(one, [one, download(5, series: 'Other')]);
+      final step = nextFromCopies(one, [one, download(5, series: 'Other')]);
 
       expect((step as NotDownloaded).later, isNull);
     });
@@ -100,7 +101,7 @@ void main() {
         volume: 1,
       );
 
-      final step = nextFromDownloads(one, [one, unnumbered]);
+      final step = nextFromCopies(one, [one, unnumbered]);
 
       expect((step as NotDownloaded).later, isNull);
     });
@@ -108,21 +109,52 @@ void main() {
     test('no next issue means no prompt', () {
       final one = download(1);
 
-      expect(nextFromDownloads(one, [one, download(5)]), isA<NoNext>());
+      expect(nextFromCopies(one, [one, download(5)]), isA<NoNext>());
     });
 
     test('next downloaded is offered', () {
       final one = download(1, nextIssueId: 2, nextNumber: '2');
 
-      expectOffer(nextFromDownloads(one, [one, download(2)]), 2, '2');
+      expectOffer(nextFromCopies(one, [one, download(2)]), 2, '2');
+    });
+
+    test('a matched copy is offered as the next issue', () {
+      final one = download(1, nextIssueId: 2, nextNumber: '2');
+      const matched = MatchedIssue(
+          issueId: 2, fingerprint: 'two', series: 'The Foundry', number: '2');
+
+      expectOffer(nextFromCopies(one, [one, matched]), 2, '2');
+    });
+
+    test('a matched copy is the later one offered', () {
+      const one = MatchedIssue(
+        issueId: 1,
+        fingerprint: 'one',
+        series: 'The Foundry',
+        number: '1',
+        volume: 1,
+        nextIssueId: 2,
+        nextNumber: '2',
+        nextChecked: true,
+      );
+      const five = MatchedIssue(
+          issueId: 5,
+          fingerprint: 'five',
+          series: 'The Foundry',
+          number: '5',
+          volume: 1);
+
+      final step = nextFromCopies(one, [one, download(9), five]);
+
+      expect((step as NotDownloaded).later!.issueId, 5);
     });
 
     test('not yet checked behaves as before', () {
       final one = download(1, nextChecked: false);
 
       expectOffer(
-          nextFromDownloads(one, [download(5, volume: 2), one]), 5, '5');
-      expect(nextFromDownloads(one, [one]), isA<NoNext>());
+          nextFromCopies(one, [download(5, volume: 2), one]), 5, '5');
+      expect(nextFromCopies(one, [one]), isA<NoNext>());
     });
   });
 

@@ -297,7 +297,7 @@ class SyncService {
     final download = downloads.findByIssueId(issueId);
     if (download == null) return const NoNext();
     final server = answer;
-    if (server == null) return nextFromDownloads(download, downloads.list());
+    if (server == null) return nextFromCopies(download, downloads.list());
 
     final nextId = server.nextIssueId;
     if (nextId == null) return const NoNext();
