@@ -1,0 +1,251 @@
+// Moving a download into a folder on the tablet (v2.8 Item 6).
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:digib00age/models/server_details.dart';
+import 'package:digib00age/services/device_folders.dart';
+import 'package:digib00age/services/download_mover.dart';
+import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/file_details.dart';
+import 'package:digib00age/services/folder_service.dart';
+import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/local_files.dart';
+import 'package:digib00age/services/matched_copies.dart';
+import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'support/fakes.dart';
+
+const _tree = 'content://com.android.externalstorage.documents/tree/'
+    'primary%3ADownload%2FComics';
+const _moved = '$_tree/The Foundry 1.cbz';
+
+Future<R> _inline<R>(R Function() work) async => work();
+
+// Like cbzBytes(), but other pages of the same sizes.
+List<int> _otherPages() {
+  final archive = Archive();
+  for (var i = 1; i <= 3; i++) {
+    final data = utf8.encode('PAGE $i');
+    archive.addFile(ArchiveFile('p$i.jpg', data.length, data));
+  }
+  return ZipEncoder().encode(archive)!;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory docs;
+  late SettingsService settings;
+  late FakeDeviceChannel android;
+  late LocalCbzService localCbz;
+  late DownloadService downloads;
+  late SyncStore store;
+  late MemoryFileCatalogue files;
+  late MemoryDeviceLibrary library;
+  late MemoryMatchStore matches;
+  late FolderService folders;
+  late DownloadMover mover;
+  late String downloaded;
+  late List<int> bytes;
+  var started = 0;
+
+  setUp(() async {
+    docs = await useTempDocumentsDir();
+    settings = await loadSettings();
+    final io = FakeDescriptors();
+    android = FakeDeviceChannel(io)
+      ..picksFolder = {'uri': _tree, 'name': 'Comics'}
+      ..folders[_tree] = [];
+    localCbz = LocalCbzService(descriptors: io, onAndroid: true);
+    final api = FakeApi();
+    bytes = api.downloadBytes;
+    downloads = DownloadService(api, settings, localCbz);
+    downloaded =
+        (await downloads.download(7, series: 'The Foundry', number: '1'))
+            .localFilePath;
+    store = SyncStore(settings.prefs);
+    files = MemoryFileCatalogue();
+    library = MemoryDeviceLibrary();
+    matches = MemoryMatchStore();
+    folders = FolderService(DeviceFolders(onAndroid: true), files);
+    final details = FileDetailsReader(
+      localCbz,
+      files,
+      coverDir: Directory(p.join(docs.path, 'covers')),
+      thumbnail: (page) async => Uint8List.fromList(page),
+      background: _inline,
+    );
+    mover = DownloadMover(
+      downloads: downloads,
+      folders: folders,
+      files: files,
+      details: details,
+      copies: MatchedCopies(
+        api: api,
+        settings: settings,
+        syncStore: store,
+        downloads: downloads,
+        library: library,
+        files: files,
+        matches: matches,
+      ),
+    );
+    started = 0;
+  });
+
+  Future<MoveResult> move() => mover.move(7, onCopying: () => started++);
+
+  // Nothing was moved, and nothing made is left in the folder.
+  void expectUnchanged() {
+    expect(downloads.findByIssueId(7), isNotNull);
+    expect(File(downloaded).readAsBytesSync(), bytes);
+    expect(android.made, isEmpty);
+    expect(android.files, isEmpty);
+    expect(files.listings[_tree] ?? const [], isEmpty);
+  }
+
+  test("a download moves into the folder and the app's copy goes", () async {
+    final result = await move();
+
+    expect(result, (outcome: MoveOutcome.moved, folder: 'Download/Comics'));
+    expect(started, 1);
+    expect(android.files, {_moved: bytes});
+    expect(downloads.list(), isEmpty);
+    expect(File(downloaded).existsSync(), isFalse);
+    expect([for (final f in await files.folderFiles(_tree)) f.name],
+        ['The Foundry 1.cbz']);
+    expect(files.known[_moved]!.fingerprint, isNotNull);
+    expect(files.known[_moved]!.pageCount, 3);
+  });
+
+  test('choosing no folder changes nothing', () async {
+    android.picksFolder = null;
+
+    expect((await move()).outcome, MoveOutcome.cancelled);
+
+    expect(started, 0);
+    expect(android.argumentsOf('copyIntoFolder'), isEmpty);
+    expectUnchanged();
+  });
+
+  test('a copy cut short is refused and removed', () async {
+    android.copiesAs = bytes.sublist(0, bytes.length - 5);
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expectUnchanged();
+  });
+
+  test('a copy with other pages of the same size is refused', () async {
+    final other = _otherPages();
+    expect(other.length, bytes.length);
+    android.copiesAs = other;
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expectUnchanged();
+  });
+
+  test("a copy that can't be written leaves the download", () async {
+    android.failsToCopy = true;
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expectUnchanged();
+  });
+
+  test("a copy that can't be named is removed", () async {
+    android.failsToRename = true;
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expectUnchanged();
+  });
+
+  test("a copy the folder's listing doesn't show is removed", () async {
+    android.onCopied = () => android.folders.remove(_tree);
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expectUnchanged();
+  });
+
+  test("a place that can't be saved removes the copy", () async {
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+    library.failsToSave = true;
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expectUnchanged();
+    expect(store.find(7)!.currentPage, 2);
+  });
+
+  test('a download deleted while copying removes the copy', () async {
+    android.onCopied = () => downloads.delete(7);
+
+    expect((await move()).outcome, MoveOutcome.failed);
+
+    expect(android.made, isEmpty);
+    expect(android.files, isEmpty);
+    expect(files.listings[_tree] ?? const [], isEmpty);
+  });
+
+  test('a taken name gets a number, and the file there is left alone',
+      () async {
+    android
+      ..names[_tree] = ['the foundry 1.CBZ', 'The Foundry 1 (2).cbz']
+      ..files[_moved] = [9];
+
+    expect((await move()).outcome, MoveOutcome.moved);
+
+    expect(android.files, {
+      _moved: [9],
+      '$_tree/The Foundry 1 (3).cbz': bytes,
+    });
+  });
+
+  test('a second move asked for while one is under way does nothing', () async {
+    final hold = Completer<void>();
+    android.onCopied = () => hold.future;
+    final first = move();
+    await pumpEventQueue();
+
+    expect((await move()).outcome, MoveOutcome.cancelled);
+
+    hold.complete();
+    expect((await first).outcome, MoveOutcome.moved);
+    expect(android.argumentsOf('pickFolder'), hasLength(1));
+  });
+
+  test('the moved comic shows once, with its place and its issue', () async {
+    matches.issues[7] =
+        const ServerDetails(issueId: 7, series: 'The Foundry', number: '1');
+    store.recordProgress(7, currentPage: 2, status: 'reading');
+
+    await move();
+
+    final local = LocalFilesService(
+      settings: settings,
+      downloads: downloads,
+      syncStore: store,
+      library: library,
+      files: files,
+      folders: folders,
+      localCbz: localCbz,
+      matches: matches,
+    );
+    final card = (await local.list()).single;
+    expect(
+        (card.location, card.title, card.linkedIssueId, card.currentPage),
+        (_moved, 'The Foundry #1', 7, 2));
+    expect(card.status!.label, 'Server + Device');
+    expect(card.notSynced, isTrue);
+    expect((await local.copyOf(7))!.location, _moved);
+  });
+}

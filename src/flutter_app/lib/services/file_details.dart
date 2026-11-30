@@ -52,6 +52,15 @@ class FileDetailsReader {
   // Reads under way, so that a file asked for again is read once.
   final _reading = <(String, int?, int?), Future<FileDetails?>>{};
 
+  /// What the file at [location] holds now, read afresh and not saved. Throws
+  /// if it can't be read.
+  Future<ComicFacts> inspect(String location) {
+    final background = _background;
+    return background == null
+        ? localCbz.inspect(location)
+        : localCbz.inspect(location, background: background);
+  }
+
   /// The saved details, read afresh if [stamp] or [size] differs from what was
   /// saved, or the cover has gone. [stamp] and [size] are what is known about
   /// the file without opening it. Null if it can't be read. Never throws.
@@ -72,10 +81,7 @@ class FileDetailsReader {
           _complete(saved)) {
         return saved;
       }
-      final background = _background;
-      final facts = background == null
-          ? await localCbz.inspect(location)
-          : await localCbz.inspect(location, background: background);
+      final facts = await inspect(location);
       final cover = await _saveCover(facts);
       if (cover == null) _noCover.add(location);
       final details = FileDetails(
