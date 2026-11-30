@@ -12,6 +12,7 @@ import '../services/file_details.dart';
 import '../services/folder_service.dart';
 import '../services/issue_check.dart';
 import '../services/local_files.dart';
+import '../services/match_service.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_top_bar.dart';
@@ -37,6 +38,8 @@ class LocalFilesScreen extends StatefulWidget {
     required this.details,
     required this.online,
     required this.sync,
+    required this.matcher,
+    required this.detailsAsOf,
     required this.refresh,
     required this.onOpenIssue,
     required this.onRead,
@@ -52,6 +55,10 @@ class LocalFilesScreen extends StatefulWidget {
   /// Whether the server can be reached.
   final ValueListenable<bool> online;
   final SyncService sync;
+  final MatchService matcher;
+
+  /// When the server last answered about these files, if it has.
+  final DateTime? Function() detailsAsOf;
 
   /// Changes when the list may be out of date.
   final Listenable refresh;
@@ -118,6 +125,20 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Future<void> _rescan() async {
     await widget.folders.scan();
     if (mounted) await _reload();
+  }
+
+  // Pulled down: the folders again, then the server about everything.
+  Future<void> _pulled() async {
+    await _rescan();
+    if (!mounted || !widget.online.value) return;
+    if (await widget.matcher.checkAll() && mounted) await _reload();
+  }
+
+  // Asks about files that have no answer yet. Reloading brings us back here,
+  // where there is then nothing new to be told.
+  Future<void> _checkNew() async {
+    if (!mounted || !widget.online.value) return;
+    if (await widget.matcher.checkNew() && mounted) await _reload();
   }
 
   Future<void> _reload() async {
@@ -219,8 +240,11 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
     // cards don't move while covers arrive.
     if (reordered) {
       final sorted = await widget.service.list();
-      if (mounted && load == _load) setState(() => _files = sorted);
+      if (!mounted || load != _load) return;
+      setState(() => _files = sorted);
     }
+    // Their fingerprints are known now, so the server can be asked.
+    await _checkNew();
   }
 
   // The server is given this long to produce an issue before the panel opens.
@@ -254,7 +278,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
       if (!mounted) return;
       file = updated ?? file;
     }
-    final action = await showLocalFilePanel(context, file);
+    final action = await showLocalFilePanel(context, file,
+        online: widget.online.value, asOf: widget.detailsAsOf());
     if (action == null || !mounted) return;
     try {
       switch (action) {
@@ -357,14 +382,16 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
                   valueListenable: widget.online,
                   builder: (_, online, _) => online
                       ? const SizedBox.shrink()
-                      : _OfflineBanner(onRetry: widget.onRetry),
+                      : _OfflineBanner(
+                          asOf: widget.detailsAsOf(),
+                          onRetry: widget.onRetry),
                 ),
                 _header(context, shown?.length),
                 Expanded(
                   child: shown == null
                       ? const Center(child: CircularProgressIndicator())
                       : RefreshIndicator(
-                          onRefresh: _rescan, child: _body(files!, shown)),
+                          onRefresh: _pulled, child: _body(files!, shown)),
                 ),
               ],
             ),
@@ -584,8 +611,10 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
 }
 
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner({required this.onRetry});
+  const _OfflineBanner({this.asOf, required this.onRetry});
 
+  /// How old the server details shown are, if there are any.
+  final DateTime? asOf;
   final VoidCallback onRetry;
 
   @override
@@ -601,7 +630,12 @@ class _OfflineBanner extends StatelessWidget {
             const Icon(Icons.wifi_off, size: 16, color: Colors.white),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('Server offline. Showing files on this tablet.',
+              child: Text(
+                  [
+                    'Server offline. Showing files on this tablet.',
+                    if (asOf case final at?)
+                      'Server details are as of ${asOfWords(at)}.',
+                  ].join(' '),
                   style: text.label(size: 13, color: Colors.white)),
             ),
             OutlinedButton(

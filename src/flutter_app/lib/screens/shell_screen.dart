@@ -12,6 +12,7 @@ import '../services/file_details.dart';
 import '../services/device_folders.dart';
 import '../services/folder_service.dart';
 import '../services/local_files.dart';
+import '../services/match_service.dart';
 import '../services/match_store.dart';
 import '../models/local_file.dart';
 import '../route_observer.dart';
@@ -87,6 +88,14 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   );
   late final _details =
       widget.details ?? FileDetailsReader(widget.localCbz, widget.files);
+  late final _matcher = MatchService(
+    api: widget.api,
+    settings: widget.settings,
+    downloads: widget.downloads,
+    syncStore: widget.syncStore,
+    local: _localFiles,
+    matches: widget.matches,
+  );
 
   bool _loading = true;
   bool? _collapsedOverride;
@@ -130,6 +139,11 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   Future<void> _checkAndLoad() async {
     final check = ++_check;
     await widget.ready;
+    // Before anything else, and with or without the server: answers from a
+    // server no longer set mustn't show.
+    if (await _matcher.forgetIfServerChanged() && mounted) {
+      _libraryRefresh.value++;
+    }
     final online = await widget.api.checkConnection();
     if (!mounted || check != _check) return;
     if (!online) {
@@ -160,6 +174,11 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   Future<void> _sync() async {
     await widget.syncService.syncAndRefresh();
     // Downloads may have been brought up to date.
+    _reloadLocalFiles();
+    if (await _matcher.checkAll()) _reloadLocalFiles();
+  }
+
+  void _reloadLocalFiles() {
     if (mounted && _active.kind == NavKind.local) _libraryRefresh.value++;
   }
 
@@ -257,6 +276,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             details: _details,
             online: _online,
             sync: widget.syncService,
+            matcher: _matcher,
+            detailsAsOf: () => widget.settings.matchCheckedAt,
             refresh: _libraryRefresh,
             onOpenIssue: (id) => _contentNavKey.currentState
                 ?.pushNamed('/issue', arguments: id),

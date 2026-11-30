@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:digib00age/main.dart';
 import 'package:digib00age/models/custom_tab.dart';
 import 'package:digib00age/models/series.dart';
+import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/route_observer.dart';
 import 'package:digib00age/screens/browse_screen.dart';
 import 'package:digib00age/screens/issue_detail_screen.dart';
@@ -16,6 +17,7 @@ import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/match_store.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
@@ -71,6 +73,7 @@ void main() {
   late _Api api;
   late SettingsService settings;
   late MemoryFileCatalogue files;
+  late MemoryMatchStore matches;
   late FakeDeviceChannel android;
   late List<RouteSettings> routes;
   late GlobalKey<NavigatorState> navigator;
@@ -111,6 +114,7 @@ void main() {
     api = _Api()..reachable = reachable;
     api.onGetIssue = (id) async => serverIssue(id);
     files = MemoryFileCatalogue();
+    matches = MemoryMatchStore();
     final io = FakeDescriptors();
     android = FakeDeviceChannel(io)..files[_link] = cbzBytes();
     final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
@@ -149,7 +153,7 @@ void main() {
               syncStore: store,
               library: MemoryDeviceLibrary(),
               files: files,
-              matches: MemoryMatchStore(),
+              matches: matches,
               details: _NoDetails(localCbz, files),
               startOnLocalFiles: startOnLocalFiles,
             ),
@@ -406,6 +410,73 @@ void main() {
 
     await androidBack();
     expect(left, 1);
+  });
+
+  group('matching', () {
+    String at(String name) =>
+        '$_tree/document/${Uri.encodeComponent('primary:Comics/$name')}';
+
+    // A folder file already read, and a server that has it.
+    void matchable() {
+      files.known[at('One.cbz')] = FileDetails(
+          location: at('One.cbz'), stamp: 1, sizeBytes: 100, fingerprint: 'one');
+      api.onMatch = (prints, ids) async => const MatchReply(files: {
+            'one': 9
+          }, issues: [
+            ServerDetails(issueId: 9, series: 'Paper Moons')
+          ]);
+    }
+
+    testWidgets('files are checked on connecting', (tester) async {
+      // Not yet on the page: connecting is enough.
+      await show(tester, folder: ['One.cbz'], prepare: matchable);
+
+      expect(api.matchCalls.single.fingerprints, ['one']);
+
+      await tap(tester, rail('Local files'));
+      expect(find.text('Paper Moons'), findsOneWidget);
+    });
+
+    testWidgets('nothing is asked offline, and everything on reconnecting',
+        (tester) async {
+      await show(tester,
+          reachable: false, folder: ['One.cbz'], prepare: matchable);
+      expect(api.matchCalls, isEmpty);
+
+      api.reachable = true;
+      await tap(tester, find.text('Retry'));
+
+      expect(api.matchCalls, isNotEmpty);
+      expect(find.text('Paper Moons'), findsOneWidget);
+    });
+
+    testWidgets('a changed address drops the answers, even offline',
+        (tester) async {
+      await show(tester,
+          reachable: false,
+          folder: ['One.cbz'],
+          prefs: {'match_server': 'http://old:9800'},
+          prepare: () {
+        matchable();
+        matches.files['one'] = const FileAnswer(9);
+        matches.issues[9] =
+            const ServerDetails(issueId: 9, series: 'Old answer');
+      });
+
+      expect(matches.files, isEmpty);
+      expect(find.text('Old answer'), findsNothing);
+      expect(find.text('One'), findsOneWidget);
+    });
+
+    testWidgets('the banner keeps the time of the last check', (tester) async {
+      await show(tester,
+          startOnLocalFiles: true, folder: ['One.cbz'], prepare: matchable);
+
+      api.reachable = false;
+      await comeBack(tester);
+
+      expect(find.textContaining('Server details are as of '), findsOneWidget);
+    });
   });
 
   testWidgets('old Recent entries show on the page after an update',
