@@ -23,6 +23,9 @@ class Series {
   final int? pageCount; // singles only
   final int currentPage; // singles only — page-level reading position
   final List<String> writers;
+  // A card standing for one issue (a queue), and that issue's number.
+  final bool linkAsIssue;
+  final String? number;
 
   const Series({
     required this.seriesAnchorId,
@@ -45,6 +48,8 @@ class Series {
     this.pageCount,
     this.currentPage = 0,
     required this.writers,
+    this.linkAsIssue = false,
+    this.number,
   });
 
   factory Series.fromJson(Map<String, dynamic> json) {
@@ -75,6 +80,8 @@ class Series {
       pageCount: json['page_count'] as int?,
       currentPage: json['current_page'] as int? ?? 0,
       writers: List<String>.from(json['writers'] as List? ?? []),
+      linkAsIssue: json['link_as_issue'] as bool? ?? false,
+      number: json['number'] as String?,
     );
   }
 

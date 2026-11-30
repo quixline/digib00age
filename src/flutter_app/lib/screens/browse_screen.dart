@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../services/settings_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/card_face.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/nav_rail.dart' show NavKind;
 import '../widgets/page_backdrop.dart';
@@ -293,16 +294,15 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
   }
 
   Widget _buildGrid(List<Series> items) {
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: AppSpacing.cardMin,
-        childAspectRatio: 0.5,
-        crossAxisSpacing: AppSpacing.cardGap,
-        mainAxisSpacing: AppSpacing.cardGap,
+    return LayoutBuilder(
+      builder: (context, constraints) => GridView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+        gridDelegate: cardGridDelegate(constraints.maxWidth - 40,
+            (width) => CoverCard.heightFor(context, width)),
+        itemCount: items.length,
+        itemBuilder: (context, i) =>
+            CoverCard(data: _cardFor(context, items[i])),
       ),
-      itemCount: items.length,
-      itemBuilder: (context, i) => CoverCard(data: _cardFor(context, items[i])),
     );
   }
 
@@ -317,9 +317,6 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
 
   CoverCardData _cardFor(BuildContext context, Series s) {
     final isSingle = s.formatGroup == 'Singles';
-    final meta = isSingle
-        ? [if (s.year != null) '${s.year}', if (s.pageCount != null) '${s.pageCount} pages'].join(' · ')
-        : [if (s.year != null) '${s.year}', '${s.issueCount} issues'].join(' · ');
     final credLabel = [
       if (s.publisher != null) s.publisher!,
       if (s.writers.isNotEmpty) s.writers.first,
@@ -327,14 +324,16 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
 
     return CoverCardData(
       title: s.name,
-      meta: meta,
+      year: s.year?.toString(),
+      count: libraryCount(s),
       coverUrl: '${widget.api.baseUrl}${s.coverPath}',
       state: s.readState,
       progressPercent: s.progressPercent,
       favourite: s.favorites,
       unreadCount: isSingle ? 0 : s.unreadCount,
       summary: s.summary,
-      genresLabel: s.genres.join(' · '),
+      genres: s.genres,
+      rating: s.personalRating,
       credLabel: credLabel,
       onTap: () {
         if (isSingle) {

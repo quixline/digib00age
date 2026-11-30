@@ -1,5 +1,5 @@
-// Soft, static tinted glow blobs behind the library grid — gives the page a
-// little depth. Deliberately not a blurred-photo backdrop (tried porting the
+// Soft, static tinted glow blobs behind the library grid — gives the light
+// theme's pages a little depth; the dark theme's are plain. Deliberately not a blurred-photo backdrop (tried porting the
 // web's `.page-bg` cover-blur effect directly; ImageFiltered+ShaderMask
 // composited into hard-edged patches on device, likely an Impeller quirk).
 // Native RadialGradient decorations render identically everywhere and can't
@@ -26,10 +26,13 @@ class PageBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      return const SizedBox.shrink();
+    }
     final colors = AppColors.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final base = [colors.accent, colors.readGreen, colors.favouriteGold, colors.accent];
-    final tints = isLight ? base.map(_invert).toList() : base;
+    final tints = [colors.accent, colors.readGreen, colors.favouriteGold, colors.accent]
+        .map(_invert)
+        .toList();
 
     return IgnorePointer(
       child: ClipRect(

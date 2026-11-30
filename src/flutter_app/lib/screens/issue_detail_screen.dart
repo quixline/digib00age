@@ -378,7 +378,7 @@ class _OnThisDevice extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: colors.surfaceCard,
+        color: colors.cardFill,
         border: Border.all(color: colors.border),
         borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
       ),

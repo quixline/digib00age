@@ -102,6 +102,9 @@ class _StripRow extends StatelessWidget {
 
   const _StripRow({required this.strip, required this.api});
 
+  // As wide as the web's strip cards.
+  static const _cardWidth = 160.0;
+
   @override
   Widget build(BuildContext context) {
     final title = strip['title'] as String? ?? '';
@@ -116,13 +119,13 @@ class _StripRow extends StatelessWidget {
           Text(title, style: AppText.of(context).eyebrow()),
           const SizedBox(height: 14),
           SizedBox(
-            height: 300,
+            height: CoverCard.heightFor(context, _cardWidth),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, i) => SizedBox(
-                width: 150,
+                width: _cardWidth,
                 child: CoverCard(data: _cardFor(context, items[i])),
               ),
             ),
@@ -135,7 +138,6 @@ class _StripRow extends StatelessWidget {
   CoverCardData _cardFor(BuildContext context, Map<String, dynamic> card) {
     final id = card['id'] as int;
     final series = card['series'] as String? ?? '';
-    final number = card['number'] as String?;
     final year = card['year'] as int?;
     final formatGroup = card['format_group'] as String? ?? 'Series';
     final coverPath = card['cover_path'] as String? ?? '';
@@ -143,19 +145,19 @@ class _StripRow extends StatelessWidget {
     final currentPage = card['current_page'] as int? ?? 0;
     final pageCount = card['page_count'] as int?;
 
-    final title = number != null && number.isNotEmpty ? '$series #$number' : series;
-    final meta = formatGroup == 'Singles' && pageCount != null
-        ? [if (year != null) '$year', '$pageCount pages'].join(' · ')
-        : (year != null ? '$year' : '');
-
     final state = readStatus == 'read' ? 'read' : (readStatus == 'reading' ? 'progress' : 'unread');
     final progressPercent = (pageCount != null && pageCount > 0)
         ? ((currentPage / pageCount) * 100).round()
         : 0;
 
     return CoverCardData(
-      title: title,
-      meta: meta,
+      // The number goes on the count line, as on the web.
+      title: series,
+      year: year?.toString(),
+      count: stripCount(card),
+      genres: List<String>.from(card['genres'] as List? ?? []),
+      rating: card['personal_rating'] as int?,
+      favourite: card['favorites'] as bool? ?? false,
       coverUrl: '${api.baseUrl}$coverPath',
       state: state,
       progressPercent: progressPercent,
