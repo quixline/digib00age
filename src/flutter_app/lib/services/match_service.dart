@@ -1,5 +1,6 @@
 // Asking the server which of its comics the files on this device are, and
-// keeping what it says (v2.8 Item 4). The page shows what is kept.
+// keeping what it says (v2.8 Item 4). The page shows what is kept. A matched
+// file is linked to its issue and takes its place from the server (v2.8 Item 5).
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -11,6 +12,7 @@ import 'download_service.dart';
 import 'issue_check.dart';
 import 'local_files.dart';
 import 'match_store.dart';
+import 'matched_copies.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
 
@@ -22,6 +24,7 @@ class MatchService {
     required this.syncStore,
     required this.local,
     required this.matches,
+    this.copies,
   });
 
   final ApiService api;
@@ -30,6 +33,7 @@ class MatchService {
   final SyncStore syncStore;
   final LocalFilesService local;
   final MatchStore matches;
+  final MatchedCopies? copies;
 
   /// The most the server takes in one call.
   static const batchSize = 500;
@@ -49,6 +53,8 @@ class MatchService {
     } catch (_) {
       return false;
     }
+    // The links go with the answers, and their places stay on the device.
+    await copies?.reconcile();
     settings.matchServer = server;
     settings.matchCheckedAt = null;
     return previous != null;
@@ -124,8 +130,11 @@ class MatchService {
         i += someIds.length;
 
         final server = api.baseUrl;
+        // When each saved place was dated as the question was sent.
         final before = {
-          for (final id in someIds) id: syncStore.find(id)?.updatedAt,
+          for (final MapEntry(key: id, value: record)
+              in syncStore.all().entries)
+            id: record.updatedAt,
         };
         final MatchReply reply;
         try {
@@ -136,7 +145,7 @@ class MatchService {
         }
         // An answer from the old server says nothing about the new one.
         if (api.baseUrl != server) return (changed, true);
-        changed |= await _keep(reply, somePrints, before);
+        changed |= await _keep(reply, somePrints, someIds, before);
       }
       return (changed, true);
     } catch (_) {
@@ -144,10 +153,10 @@ class MatchService {
     }
   }
 
-  // Saves one reply. [before] holds, for each download asked about, when its
-  // saved place was dated as the question was sent.
-  Future<bool> _keep(MatchReply reply, List<String> asked,
-      Map<int, DateTime?> before) async {
+  // Saves one reply. [before] holds when each saved place was dated as the
+  // question was sent.
+  Future<bool> _keep(MatchReply reply, List<String> asked, List<int> askedIds,
+      Map<int, DateTime> before) async {
     final answers = <String, FileAnswer>{};
     final unanswered = <String>[];
     for (final print in asked) {
@@ -165,7 +174,7 @@ class MatchService {
     final byId = {for (final issue in reply.issues) issue.issueId: issue};
     // The downloads whose id is still the comic that was downloaded.
     final same = <int, (DownloadedIssue, ServerDetails)>{};
-    for (final id in before.keys) {
+    for (final id in askedIds) {
       final download = downloads.findByIssueId(id);
       final issue = byId[id];
       if (download == null || issue == null || !download.isOnServer) continue;
@@ -193,17 +202,44 @@ class MatchService {
         files: answers, unanswered: unanswered, issues: issues);
     settings.matchCheckedAt = DateTime.now().toUtc();
 
+    // The files just matched are linked, and links the reply disagrees with
+    // are broken.
+    final matched = {
+      for (final print in asked)
+        print: ?byId[reply.files[print]],
+    };
+    final copies = this.copies;
+    if (copies != null) {
+      changed |= await copies.linkAll(matched);
+      changed |= await copies.reconcile();
+    }
+
     for (final MapEntry(key: id, value: (download, issue)) in same.entries) {
-      changed |= _takePlace(download, issue, before[id]);
+      changed |=
+          _takePlace(issue, before[id], untimed: download.downloadedAt);
+    }
+    if (copies != null) {
+      final links = copies.links.all();
+      for (final MapEntry(key: print, value: issue) in matched.entries) {
+        final id = issue.issueId;
+        // A download's place is dealt with above.
+        if (links[id]?.fingerprint != print ||
+            downloads.findByIssueId(id) != null) {
+          continue;
+        }
+        changed |=
+            _takePlace(issue, before[id], untimed: MatchedCopies.untimed);
+      }
     }
     return changed;
   }
 
-  // Keeps the server's place for a download, unless something on the device is
-  // newer or waiting to be sent. True if the place changed.
-  bool _takePlace(
-      DownloadedIssue download, ServerDetails issue, DateTime? before) {
-    final held = syncStore.find(download.issueId);
+  // Keeps the server's place for an issue held on this device, unless something
+  // here is newer or waiting to be sent. [untimed] dates a place the server
+  // can't date, when nothing is held. True if the place changed.
+  bool _takePlace(ServerDetails issue, DateTime? before,
+      {required DateTime untimed}) {
+    final held = syncStore.find(issue.issueId);
     if (held?.updatedAt != before || (held?.isDirty ?? false)) return false;
     if (held == null) {
       // Never read anywhere: there is no place to keep.
@@ -212,11 +248,11 @@ class MatchService {
         held.status == issue.readStatus) {
       return false;
     }
-    syncStore.saveFromServer(download.issueId,
+    syncStore.saveFromServer(issue.issueId,
         currentPage: issue.currentPage,
         status: issue.readStatus,
         // Without a time from the server, it mustn't look just read.
-        readAt: issue.lastReadAt ?? held?.updatedAt ?? download.downloadedAt);
+        readAt: issue.lastReadAt ?? held?.updatedAt ?? untimed);
     return true;
   }
 }

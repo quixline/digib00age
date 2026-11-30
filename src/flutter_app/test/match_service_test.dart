@@ -14,6 +14,7 @@ import 'package:digib00age/services/folder_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/local_files.dart';
 import 'package:digib00age/services/match_service.dart';
+import 'package:digib00age/services/matched_copies.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,7 @@ void main() {
   late MemoryMatchStore matches;
   late LocalFilesService local;
   late MatchService matcher;
+  late MatchedCopies copies;
 
   Future<void> start([Map<String, Object> prefs = const {}]) async {
     settings = await loadSettings(prefs);
@@ -78,7 +80,17 @@ void main() {
       localCbz: localCbz,
       matches: matches,
     );
+    copies = MatchedCopies(
+      api: api,
+      settings: settings,
+      syncStore: store,
+      downloads: downloads,
+      library: library,
+      files: files,
+      matches: matches,
+    );
     matcher = MatchService(
+      copies: copies,
       api: api,
       settings: settings,
       downloads: downloads,
@@ -174,7 +186,7 @@ void main() {
     expect(card.status, LocalStatus.serverAndDevice);
     expect((card.title, card.fileName), ('Paper Moons #2', 'moons.cbz'));
     expect((card.favorite, card.server!.issueId), (true, 7));
-    // Not a download, and its place stays the tablet's.
+    // Not a download, and the place read on the tablet is what shows.
     expect((card.issueId, card.isDownload), (null, false));
     expect((card.currentPage, card.readState), (1, 'reading'));
     expect(settings.matchCheckedAt, isNotNull);
@@ -402,6 +414,141 @@ void main() {
 
     expect(await matcher.checkAll(), isFalse);
     expect(await matcher.checkNew(), isFalse);
+  });
+
+  group('matched files', () {
+    final readThen = DateTime.utc(2026, 11, 1, 9);
+
+    DeviceComic comic({int page = 0, String status = 'unread', DateTime? at}) =>
+        DeviceComic(
+            fingerprint: 'moons',
+            name: 'moons.cbz',
+            location: _link('moons'),
+            pageCount: 3,
+            currentPage: page,
+            status: status,
+            lastReadAt: at);
+
+    // The server has the file as issue 8, read as far as [page].
+    void readOnServer({int page = 2, DateTime? at}) => serve(has: {
+          'moons': 8
+        }, issues: [
+          _server(8,
+              series: 'Paper Moons',
+              readStatus: page == 0 ? 'unread' : 'reading',
+              currentPage: page,
+              lastReadAt: at ?? readThen)
+        ]);
+
+    test('a first match queues the tablet\'s place', () async {
+      await start();
+      await folder(['moons']);
+      await library.save(comic(page: 1, status: 'reading', at: readThen));
+      readOnServer();
+
+      expect(await matcher.checkAll(), isTrue);
+
+      final record = store.find(8)!;
+      expect((record.currentPage, record.updatedAt, record.isDirty),
+          (1, readThen, true));
+      final card = await only();
+      expect((card.linkedIssueId, card.currentPage, card.notSynced),
+          (8, 1, true));
+    });
+
+    test('a never-read matched file takes the server\'s place', () async {
+      await start();
+      await folder(['moons']);
+      await library.save(comic());
+      readOnServer();
+
+      await matcher.checkAll();
+
+      final card = await only();
+      expect((card.currentPage, card.readState, card.lastReadAt),
+          (2, 'reading', readThen));
+      expect(store.dirtyItems(), isEmpty);
+    });
+
+    test('a later place from the server is taken at the next check', () async {
+      await start();
+      await folder(['moons']);
+      readOnServer(page: 1);
+      await matcher.checkAll();
+      readOnServer(page: 2, at: DateTime.utc(2026, 11, 2));
+
+      expect(await matcher.checkAll(), isTrue);
+
+      expect(store.find(8)!.currentPage, 2);
+    });
+
+    test('unsent progress is kept', () async {
+      await start();
+      await folder(['moons']);
+      readOnServer(page: 0);
+      await matcher.checkAll();
+      store.recordProgress(8, currentPage: 1, status: 'reading');
+      readOnServer();
+
+      await matcher.checkAll();
+
+      expect(store.find(8)!.currentPage, 1);
+      expect(store.dirtyItems(), hasLength(1));
+    });
+
+    test('progress read during the check is kept', () async {
+      await start();
+      await folder(['moons']);
+      readOnServer(page: 0);
+      await matcher.checkAll();
+      final reply = Completer<MatchReply>();
+      api.onMatch = (_, _) => reply.future;
+      final check = matcher.checkAll();
+      await pumpEventQueue();
+
+      // Read and sent while the answer was on its way.
+      store.saveFromServer(8, currentPage: 1, status: 'reading');
+      reply.complete(MatchReply(files: {
+        'moons': 8
+      }, issues: [
+        _server(8, readStatus: 'reading', currentPage: 2)
+      ]));
+      await check;
+
+      expect(store.find(8)!.currentPage, 1);
+    });
+
+    test('a match the server takes back leaves the place on the tablet',
+        () async {
+      await start();
+      await folder(['moons']);
+      readOnServer();
+      await matcher.checkAll();
+      serve();
+
+      await matcher.checkAll();
+
+      expect(store.all(), isEmpty);
+      expect(copies.links.all(), isEmpty);
+      final card = await only();
+      expect((card.linkedIssueId, card.currentPage, card.status),
+          (null, 2, LocalStatus.deviceOnly));
+    });
+
+    test('changing the address breaks links and keeps places', () async {
+      await start();
+      await folder(['moons']);
+      expect(await matcher.forgetIfServerChanged(), isFalse);
+      readOnServer();
+      await matcher.checkAll();
+
+      settings.serverUrl = 'http://elsewhere:9800';
+      await matcher.forgetIfServerChanged();
+
+      expect(copies.links.all(), isEmpty);
+      expect(store.all(), isEmpty);
+      expect(library.comics['moons']!.currentPage, 2);
+    });
   });
 
   group('downloads', () {

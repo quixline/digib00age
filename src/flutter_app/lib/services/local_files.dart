@@ -1,6 +1,9 @@
 // Every comic on this device, as one list (v2.8 Items 2 and 3): downloads, the
 // files in added folders and those opened one at a time, with the place saved
-// for each and what the server last said about it (v2.8 Item 4).
+// for each and what the server last said about it (v2.8 Item 4). A matched
+// file's place is its issue's, as a download's is (v2.8 Item 5).
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 
 import '../models/downloaded_issue.dart';
@@ -15,6 +18,7 @@ import 'folder_service.dart';
 import 'issue_check.dart';
 import 'local_cbz_service.dart';
 import 'match_store.dart';
+import 'matched_links.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
 
@@ -160,6 +164,19 @@ typedef _Place = ({int page, String status, DateTime? readAt});
 
 const _Place _unread = (page: 0, status: 'unread', readAt: null);
 
+_Place _placeFrom(PendingProgress record) {
+  // Taking the server's place on opening isn't reading.
+  final untouched = record.status == 'unread' && record.currentPage == 0;
+  return (
+    page: record.currentPage,
+    status: record.status,
+    readAt: untouched ? null : record.updatedAt,
+  );
+}
+
+// The issue a matched file is, and its sync record if there is one.
+typedef _Linked = ({int issueId, PendingProgress? record});
+
 // Where a file is, going by the server's answer about its pages, and what the
 // server said of the issue.
 typedef _Known = ({LocalStatus status, ServerDetails? server});
@@ -220,6 +237,15 @@ class LocalFilesService {
         await _orElse(matches.fileAnswers, <String, FileAnswer>{});
     final issues =
         await _orElse(matches.serverIssues, <int, ServerDetails>{});
+    final links = {
+      for (final l in _links.all().values) l.fingerprint: l.issueId,
+    };
+    final records = syncStore.all();
+    _Linked? linked(String? fingerprint) {
+      final id = links[fingerprint];
+      return id == null ? null : (issueId: id, record: records[id]);
+    }
+
     _Known known(String? fingerprint) {
       final answer = answers[fingerprint];
       return _knownFrom(answer, issues[answer?.issueId]);
@@ -235,14 +261,16 @@ class LocalFilesService {
                         found,
                         _current(found, details[found.location]),
                         (fingerprint) => comics[fingerprint],
-                        known),
+                        known,
+                        linked),
             ],
         <LocalFile>[]);
     // A file also opened on its own shows once, as the folder's.
     final covered = {for (final f in inFolders) _sameFile(f.location)};
     return [
       for (final d in downloads.list())
-        _download(d, details[d.localFilePath], issues[d.issueId]),
+        _download(d, details[d.localFilePath], issues[d.issueId],
+            records[d.issueId]),
       ...inFolders,
       for (final f in await _openedFiles())
         if (!covered.contains(_sameFile(f.location)))
@@ -250,7 +278,8 @@ class LocalFilesService {
               f,
               details[f.location],
               comics[details[f.location]?.fingerprint],
-              known(details[f.location]?.fingerprint)),
+              known(details[f.location]?.fingerprint),
+              linked(details[f.location]?.fingerprint)),
     ]..sort(_byLastRead);
   }
 
@@ -258,8 +287,11 @@ class LocalFilesService {
   Future<LocalFile?> file(String location) async {
     for (final d in downloads.list()) {
       if (d.localFilePath == location) {
-        return _download(d, await _details(location),
-            await _orElse(() => matches.serverIssue(d.issueId), null));
+        return _download(
+            d,
+            await _details(location),
+            await _orElse(() => matches.serverIssue(d.issueId), null),
+            syncStore.find(d.issueId));
       }
     }
     final listed = await _orElse(() => files.folderFile(location), null);
@@ -272,14 +304,15 @@ class LocalFilesService {
       final details = _current(listed.file, await _details(location));
       final comic = await _comic(details?.fingerprint);
       final known = await _known(details?.fingerprint);
-      return _folderCard(
-          folder, listed.file, details, (_) => comic, (_) => known);
+      final linked = _linked(details?.fingerprint);
+      return _folderCard(folder, listed.file, details, (_) => comic,
+          (_) => known, (_) => linked);
     }
     for (final f in await _openedFiles()) {
       if (f.location != location) continue;
       final details = await _details(location);
       return _opened(f, details, await _comic(details?.fingerprint),
-          await _known(details?.fingerprint));
+          await _known(details?.fingerprint), _linked(details?.fingerprint));
     }
     return null;
   }
@@ -297,6 +330,33 @@ class LocalFilesService {
             : await _orElse(() => matches.serverIssue(id), null));
   }
 
+  MatchedLinks get _links => MatchedLinks(settings.prefs);
+
+  _Linked? _linked(String? fingerprint) {
+    final link =
+        fingerprint == null ? null : _links.forFingerprint(fingerprint);
+    return link == null
+        ? null
+        : (issueId: link.issueId, record: syncStore.find(link.issueId));
+  }
+
+  /// The card of the copy of an issue on this device: its download, or else a
+  /// matched file. Null if there is none.
+  Future<LocalFile?> copyOf(int issueId) async {
+    final all = await list();
+    final found = all.where((f) => f.issueId == issueId).firstOrNull ??
+        all.where((f) => f.linkedIssueId == issueId).firstOrNull;
+    if (found == null || !found.isDownload || found.sizeBytes != null) {
+      return found;
+    }
+    // A download made since the files were last read.
+    try {
+      return found.withSize(File(found.location).lengthSync());
+    } catch (_) {
+      return found;
+    }
+  }
+
   // What tells one file from another, however its link was come by.
   static String _sameFile(String location) => storageId(location) ?? location;
 
@@ -304,11 +364,11 @@ class LocalFilesService {
   Future<List<OpenedFile>> _openedFiles() =>
       _orElse(files.opened, <OpenedFile>[]);
 
-  /// Returns the place to the first page. A download's mark is queued for the
-  /// server: the caller sends it.
+  /// Returns the place to the first page. The mark of a download or a matched
+  /// file is queued for the server: the caller sends it.
   Future<void> markRead(LocalFile file, {required bool read}) async {
     final status = read ? 'read' : 'unread';
-    final issueId = file.issueId;
+    final issueId = file.progressIssueId;
     if (issueId != null) {
       syncStore.recordProgress(issueId, currentPage: 0, status: status);
       return;
@@ -324,7 +384,9 @@ class LocalFilesService {
           currentPage: 0,
           status: status,
         );
-    await library.save(comic.copyWith(currentPage: 0, status: status));
+    // Dated, so that it is carried to the server if the file is matched later.
+    await library.save(comic.copyWith(
+        currentPage: 0, status: status, lastReadAt: DateTime.now().toUtc()));
     settings.removeLocalProgress(file.location);
   }
 
@@ -337,8 +399,8 @@ class LocalFilesService {
   Future<void> deleteDownload(LocalFile file) =>
       downloads.delete(file.issueId!);
 
-  LocalFile _download(
-      DownloadedIssue d, FileDetails? saved, ServerDetails? issue) {
+  LocalFile _download(DownloadedIssue d, FileDetails? saved,
+      ServerDetails? issue, PendingProgress? record) {
     // Never what is said of another comic that now has its id.
     final server = d.isOnServer &&
             issue != null &&
@@ -348,19 +410,8 @@ class LocalFilesService {
     final stamp = d.downloadedAt.millisecondsSinceEpoch;
     final details = saved?.stamp == stamp ? saved : null;
 
-    final record = syncStore.find(d.issueId);
-    final _Place place;
-    if (record == null) {
-      place = _placeByPath(d.localFilePath);
-    } else {
-      // Taking the server's place on opening isn't reading.
-      final untouched = record.status == 'unread' && record.currentPage == 0;
-      place = (
-        page: record.currentPage,
-        status: record.status,
-        readAt: untouched ? null : record.updatedAt,
-      );
-    }
+    final place =
+        record == null ? _placeByPath(d.localFilePath) : _placeFrom(record);
     final where = describeLocation(d.localFilePath, download: true);
     return LocalFile(
       location: d.localFilePath,
@@ -398,13 +449,20 @@ class LocalFilesService {
       FoundFile found,
       FileDetails? current,
       DeviceComic? Function(String?) comicFor,
-      _Known Function(String?) knownFor) {
+      _Known Function(String?) knownFor,
+      _Linked? Function(String?) linkedFor) {
     // CBR isn't read yet, so nothing is known or kept about one.
     final supported = p.extension(found.name).toLowerCase() == '.cbz';
     final details = supported ? current : null;
     final comic = comicFor(details?.fingerprint);
     final known = knownFor(details?.fingerprint);
-    final place = supported ? _placeOf(found.location, comic) : _unread;
+    final linked = linkedFor(details?.fingerprint);
+    final record = linked?.record;
+    final place = !supported
+        ? _unread
+        : record != null
+            ? _placeFrom(record)
+            : _placeOf(found.location, comic);
     final where = describeLocation(found.location,
         provider: [folder.name, if (found.path.isNotEmpty) found.path]
             .join('/'));
@@ -427,12 +485,16 @@ class LocalFilesService {
       currentPage: place.page,
       readState: place.status,
       lastReadAt: place.readAt,
+      notSynced: record?.isDirty ?? false,
+      linkedIssueId: linked?.issueId,
     );
   }
 
-  LocalFile _opened(
-      OpenedFile f, FileDetails? details, DeviceComic? comic, _Known known) {
-    final place = _placeOf(f.location, comic);
+  LocalFile _opened(OpenedFile f, FileDetails? details, DeviceComic? comic,
+      _Known known, _Linked? linked) {
+    final record = linked?.record;
+    final place =
+        record != null ? _placeFrom(record) : _placeOf(f.location, comic);
     final where = describeLocation(f.location, provider: f.provider);
     return LocalFile(
       location: f.location,
@@ -449,6 +511,8 @@ class LocalFilesService {
       currentPage: place.page,
       readState: place.status,
       lastReadAt: place.readAt,
+      notSynced: record?.isDirty ?? false,
+      linkedIssueId: linked?.issueId,
     );
   }
 
