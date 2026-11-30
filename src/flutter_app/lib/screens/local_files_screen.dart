@@ -16,6 +16,7 @@ import '../services/match_service.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/card_face.dart';
 import '../widgets/folder_tile.dart';
 import '../widgets/local_file_card.dart';
 import '../widgets/local_file_panel.dart';
@@ -576,27 +577,15 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Widget _grid(int count, Widget Function(int) item, {Key? key}) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // As many to a row as the library's grids have, with a height that
-        // holds the words whatever the text size.
-        final width = constraints.maxWidth - _bodyPadding.horizontal;
-        final columns = (width / (AppSpacing.cardMin + AppSpacing.cardGap))
-            .ceil()
-            .clamp(1, 20);
-        final cardWidth =
-            (width - AppSpacing.cardGap * (columns - 1)) / columns;
-        final textHeight = MediaQuery.textScalerOf(context)
-            .scale(LocalFileCard.textHeight);
         return GridView.builder(
           key: key,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: _bodyPadding,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: AppSpacing.cardGap,
-            mainAxisSpacing: AppSpacing.cardGap,
-            mainAxisExtent:
-                (cardWidth - 8) / AppSpacing.coverRatio + textHeight + 14,
-          ),
+          // As many to a row as the library's grids have, with a height that
+          // holds the words whatever the text size.
+          gridDelegate: cardGridDelegate(
+              constraints.maxWidth - _bodyPadding.horizontal,
+              (width) => LocalFileCard.heightFor(context, width)),
           itemCount: count,
           itemBuilder: (_, i) => item(i),
         );

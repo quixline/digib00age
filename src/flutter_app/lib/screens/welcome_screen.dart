@@ -150,7 +150,7 @@ class _FeatureCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 15),
       decoration: BoxDecoration(
-        color: colors.surfaceCard,
+        color: colors.cardFill,
         border: Border.all(color: colors.border),
         borderRadius: BorderRadius.circular(14),
       ),

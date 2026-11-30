@@ -698,7 +698,7 @@ void main() {
         prepare: (page) => page.store
             .recordProgress(7, currentPage: 2, status: 'reading'));
 
-    expect(find.text('67% Read'), findsOneWidget);
+    expect(find.bySemanticsLabel('67% Read'), findsOneWidget);
     expect(find.text('Not synced'), findsOneWidget);
     await tap(tester, find.text('The Foundry #1'));
     expect(find.text('Continue reading'), findsOneWidget);
@@ -1180,7 +1180,7 @@ void main() {
       },
     );
 
-    expect(find.text('50% Read'), findsOneWidget);
+    expect(find.bySemanticsLabel('50% Read'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Moons')).dx,
         lessThan(tester.getTopLeft(find.text('Alpha')).dx));
   });

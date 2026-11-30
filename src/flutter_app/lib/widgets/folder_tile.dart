@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/local_files.dart';
 import '../theme/tokens.dart';
+import 'card_face.dart';
 
 /// "2 folders · 4 files", leaving out folders where there are none.
 String folderWords(FolderEntryTile tile) {
@@ -24,41 +25,40 @@ class FolderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    return InkWell(
+    return CardFace(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(3, 3, 3, 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          border: Border.all(color: colors.cardBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: AppSpacing.coverRatio,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: colors.surfaceRaised,
-                  borderRadius:
-                      BorderRadius.circular(AppSpacing.radiusLg - 3),
-                ),
-                child: Icon(Icons.folder_outlined,
-                    size: 56, color: colors.textSecondary),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: AppSpacing.coverRatio,
+            child: ColoredBox(
+              color: colors.surfaceRaised,
+              child: Icon(Icons.folder_outlined,
+                  size: 56, color: colors.textSecondary),
             ),
-            const SizedBox(height: 5),
-            Text(tile.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.label(size: 13)),
-            Text(folderWords(tile),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.meta(size: 11, color: colors.textSecondary)),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(5, 10, 5, 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tile.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.label(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: colors.cardTitle)),
+                const SizedBox(height: 3),
+                Text(folderWords(tile),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.meta(size: 11, color: colors.cardMeta)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

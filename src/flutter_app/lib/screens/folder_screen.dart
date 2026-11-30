@@ -8,6 +8,7 @@ import '../models/issue.dart';
 import '../services/api_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_top_bar.dart';
+import '../widgets/card_face.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/page_backdrop.dart';
 
@@ -69,13 +70,10 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   CoverCardData _folderCard(FolderEntry entry) {
-    final meta = [
-      if (entry.yearLabel != null) entry.yearLabel!,
-      '${entry.issueCount} issue${entry.issueCount == 1 ? '' : 's'}',
-    ].join(' · ');
     return CoverCardData(
       title: entry.name,
-      meta: meta,
+      year: entry.yearLabel,
+      count: issuesWords(entry.issueCount),
       coverUrl: entry.coverPath == null ? null : '${widget.api.baseUrl}${entry.coverPath}',
       state: 'unread',
       onTap: () => _openSubfolder(entry.name),
@@ -83,10 +81,6 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   CoverCardData _fileCard(Issue issue) {
-    final meta = [
-      if (issue.year != null) '${issue.year}',
-      if (issue.pageCount != null) '${issue.pageCount} pages',
-    ].join(' · ');
     final isProgress = issue.readStatus == 'reading';
     final progressPercent = isProgress && issue.pageCount != null && issue.pageCount! > 0
         ? ((issue.currentPage / issue.pageCount!) * 100).round()
@@ -95,7 +89,10 @@ class _FolderScreenState extends State<FolderScreen> {
       title: issue.number != null && issue.number!.isNotEmpty
           ? '${issue.series} #${issue.number}'
           : (issue.title ?? issue.series),
-      meta: meta,
+      year: issue.year?.toString(),
+      count: pagesWords(issue.pageCount),
+      genres: issue.genres,
+      rating: issue.personalRating,
       coverUrl: '${widget.api.baseUrl}${issue.coverPath}',
       state: issue.readStatus == 'read' ? 'read' : (isProgress ? 'progress' : 'unread'),
       progressPercent: progressPercent,
@@ -182,21 +179,19 @@ class _FolderScreenState extends State<FolderScreen> {
 
     return RefreshIndicator(
       onRefresh: _load,
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: AppSpacing.cardMin,
-          childAspectRatio: 0.5,
-          crossAxisSpacing: AppSpacing.cardGap,
-          mainAxisSpacing: AppSpacing.cardGap,
+      child: LayoutBuilder(
+        builder: (context, constraints) => GridView.builder(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+          gridDelegate: cardGridDelegate(constraints.maxWidth - 40,
+              (width) => CoverCard.heightFor(context, width)),
+          itemCount: _folders.length + _files.length,
+          itemBuilder: (context, i) {
+            if (i < _folders.length) {
+              return CoverCard(data: _folderCard(_folders[i]));
+            }
+            return CoverCard(data: _fileCard(_files[i - _folders.length]));
+          },
         ),
-        itemCount: _folders.length + _files.length,
-        itemBuilder: (context, i) {
-          if (i < _folders.length) {
-            return CoverCard(data: _folderCard(_folders[i]));
-          }
-          return CoverCard(data: _fileCard(_files[i - _folders.length]));
-        },
       ),
     );
   }

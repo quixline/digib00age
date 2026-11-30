@@ -235,7 +235,9 @@ class _IssueRowState extends State<_IssueRow> {
     final borderColor = readStatus == 'read'
         ? colors.readGreen
         : (readStatus == 'reading' ? colors.accent : colors.border);
-    final bgColor = readStatus == 'reading' ? colors.accent.withValues(alpha: 0.08) : colors.surfaceCard;
+    final bgColor = readStatus == 'reading'
+        ? Color.alphaBlend(colors.accent.withValues(alpha: 0.08), colors.cardFill)
+        : colors.cardFill;
 
     // BoxDecoration.border rejects a borderRadius when side colors aren't
     // uniform, so the 3px status-colored left edge is layered separately

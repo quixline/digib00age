@@ -24,7 +24,14 @@ class AppColors extends ThemeExtension<AppColors> {
 
   final Color readGreen;
   final Color favouriteGold;
-  final Color cardBorder;
+
+  // The library's card face (cover cards, folder tiles, list rows).
+  final Color cardTop;
+  final Color cardBottom;
+  final Color cardTitle;
+  final Color cardMeta;
+  // Other cards: issue rows and information boxes.
+  final Color cardFill;
 
   final double pagebgBlobOpacity;
 
@@ -44,7 +51,11 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onAccent,
     required this.readGreen,
     required this.favouriteGold,
-    required this.cardBorder,
+    required this.cardTop,
+    required this.cardBottom,
+    required this.cardTitle,
+    required this.cardMeta,
+    required this.cardFill,
     required this.pagebgBlobOpacity,
   });
 
@@ -68,7 +79,12 @@ class AppColors extends ThemeExtension<AppColors> {
     onAccent: Colors.white,
     readGreen: Color(0xFF3FB877),
     favouriteGold: Color(0xFFF0C419), // tokens-base.css --favourite, theme-neutral
-    cardBorder: Colors.white,
+    // style.css .cover-card--redesign
+    cardTop: Color(0xFF1B2028),
+    cardBottom: Color(0xFF12161D),
+    cardTitle: Color(0xFFF3ECE0),
+    cardMeta: Color(0xFFC9B79F),
+    cardFill: Color(0xFF13171E),
     pagebgBlobOpacity: 0.14,
   );
 
@@ -89,7 +105,12 @@ class AppColors extends ThemeExtension<AppColors> {
     onAccent: Colors.white,
     readGreen: Color(0xFF2E9E60),
     favouriteGold: Color(0xFFF0C419), // tokens-base.css --favourite, theme-neutral
-    cardBorder: Colors.black,
+    // style.css's light card: the card surface, with the theme's own text.
+    cardTop: Color(0xFFd8e3ef),
+    cardBottom: Color(0xFFd8e3ef),
+    cardTitle: Color(0xFF14161A),
+    cardMeta: Color(0xFF565C66),
+    cardFill: Color(0xFFd8e3ef),
     pagebgBlobOpacity: 0.10,
   );
 
@@ -113,7 +134,11 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onAccent,
     Color? readGreen,
     Color? favouriteGold,
-    Color? cardBorder,
+    Color? cardTop,
+    Color? cardBottom,
+    Color? cardTitle,
+    Color? cardMeta,
+    Color? cardFill,
     double? pagebgBlobOpacity,
   }) {
     return AppColors(
@@ -132,7 +157,11 @@ class AppColors extends ThemeExtension<AppColors> {
       onAccent: onAccent ?? this.onAccent,
       readGreen: readGreen ?? this.readGreen,
       favouriteGold: favouriteGold ?? this.favouriteGold,
-      cardBorder: cardBorder ?? this.cardBorder,
+      cardTop: cardTop ?? this.cardTop,
+      cardBottom: cardBottom ?? this.cardBottom,
+      cardTitle: cardTitle ?? this.cardTitle,
+      cardMeta: cardMeta ?? this.cardMeta,
+      cardFill: cardFill ?? this.cardFill,
       pagebgBlobOpacity: pagebgBlobOpacity ?? this.pagebgBlobOpacity,
     );
   }
@@ -156,7 +185,11 @@ class AppColors extends ThemeExtension<AppColors> {
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       readGreen: Color.lerp(readGreen, other.readGreen, t)!,
       favouriteGold: Color.lerp(favouriteGold, other.favouriteGold, t)!,
-      cardBorder: Color.lerp(cardBorder, other.cardBorder, t)!,
+      cardTop: Color.lerp(cardTop, other.cardTop, t)!,
+      cardBottom: Color.lerp(cardBottom, other.cardBottom, t)!,
+      cardTitle: Color.lerp(cardTitle, other.cardTitle, t)!,
+      cardMeta: Color.lerp(cardMeta, other.cardMeta, t)!,
+      cardFill: Color.lerp(cardFill, other.cardFill, t)!,
       pagebgBlobOpacity: pagebgBlobOpacity + (other.pagebgBlobOpacity - pagebgBlobOpacity) * t,
     );
   }

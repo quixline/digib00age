@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';
 import '../theme/tokens.dart';
+import 'card_face.dart';
 import 'status_badge.dart';
 
 const _unsupported = 'CBR not supported yet';
@@ -57,128 +58,88 @@ class _NotSynced extends StatelessWidget {
   }
 }
 
-// A matched issue the server has as a favourite. On its own fill, so it reads
-// over any cover and in either theme.
-class _Favourite extends StatelessWidget {
-  const _Favourite();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'Favourite',
-        container: true,
-        child: Container(
-          width: 20,
-          height: 20,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.55),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.favorite, size: 12, color: Color(0xFFFF6B83)),
-        ),
-      );
-}
-
 class LocalFileCard extends StatelessWidget {
   const LocalFileCard({super.key, required this.file, required this.onTap});
 
   final LocalFile file;
   final VoidCallback onTap;
 
-  /// The room the words under the cover take, at normal text size.
-  static const textHeight = 76.0;
+  /// The room the words take at normal text size, and the space round them.
+  static const _textHeight = 68.0;
+  static const _spacing = 26.0;
+
+  /// How tall a card [width] wide is, at the reader's text size.
+  static double heightFor(BuildContext context, double width) =>
+      width / AppSpacing.coverRatio +
+      MediaQuery.textScalerOf(context).scale(_textHeight) +
+      _spacing;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    return _dimmed(file, InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(3, 3, 3, 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          border: Border.all(color: colors.cardBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: AppSpacing.coverRatio,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusLg - 3),
+    final small = text.meta(size: 11, color: colors.cardMeta);
+    Widget line(String words, TextStyle style) => Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Text(words,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+        );
+    return _dimmed(
+        file,
+        CardFace(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AspectRatio(
+                aspectRatio: AppSpacing.coverRatio,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     LocalCover(file.coverPath),
                     if (file.favorite)
-                      const Positioned(left: 6, top: 6, child: _Favourite()),
+                      const Positioned(
+                          left: 6, top: 6, child: FavouriteMark()),
                     if (file.readState == 'reading')
                       Positioned(
-                        left: 6,
-                        bottom: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(progressWords(file),
-                              style:
-                                  text.label(size: 11, color: Colors.white)),
-                        ),
+                        left: 28,
+                        // Clear of the status badge, where there is one.
+                        right: file.status == null ? 28 : 38,
+                        bottom: 9,
+                        child: CardProgress(file.progressPercent),
                       ),
                     if (file.readState == 'read')
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Semantics(
-                          label: 'Read',
-                          child: Container(
-                            key: const Key('read-mark'),
-                            width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: colors.readGreen,
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: Colors.white, width: 2),
-                            ),
-                          ),
-                        ),
-                      ),
+                      const Positioned(right: 6, top: 6, child: ReadMark()),
                     if (file.status case final status?)
                       Positioned(
                           right: 6, bottom: 6, child: StatusBadge(status)),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 5),
-            Text(file.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.label(size: 13)),
-            Text(file.fileName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.meta(size: 11, color: colors.textSecondary)),
-            Text(file.shortLocation,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.meta(size: 11, color: colors.textSecondary)),
-            if (file.notSynced) const _NotSynced(),
-            if (!file.supported)
-              Text(_unsupported,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.label(size: 11)),
-          ],
-        ),
-      ),
-    ));
+              Padding(
+                padding: const EdgeInsets.fromLTRB(5, 10, 5, 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(file.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.label(
+                            size: 12,
+                            weight: FontWeight.w600,
+                            color: colors.cardTitle)),
+                    line(file.fileName, small),
+                    line(file.shortLocation, small),
+                    if (file.notSynced) const _NotSynced(),
+                    if (!file.supported)
+                      line(_unsupported,
+                          text.label(size: 11, color: colors.cardTitle)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ));
   }
 }
 
@@ -192,66 +153,59 @@ class LocalFileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    final small = text.meta(color: colors.textSecondary);
-    return _dimmed(file, Material(
-      color: colors.surfaceCard,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(3, 3, 14, 3),
-          decoration: BoxDecoration(
-            border: Border.all(color: colors.cardBorder),
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: SizedBox(
+    final small = text.meta(size: 11, color: colors.cardMeta);
+    return _dimmed(
+        file,
+        CardFace(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Row(
+              children: [
+                SizedBox(
                     width: 56, height: 84, child: LocalCover(file.coverPath)),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(file.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.label()),
-                    Text(file.fileName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small),
-                    Text(file.shortLocation,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small),
-                    if (file.notSynced) const _NotSynced(),
-                  ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(file.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.label(
+                              size: 12,
+                              weight: FontWeight.w600,
+                              color: colors.cardTitle)),
+                      Text(file.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small),
+                      Text(file.shortLocation,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small),
+                      if (file.notSynced) const _NotSynced(),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Text(file.supported ? progressWords(file) : _unsupported,
-                  style: text.label(size: 12)),
-              const SizedBox(width: 16),
-              // The mark's and the badge's room is kept, so that the words line
-              // up.
-              SizedBox(
-                  width: 26,
-                  child: file.favorite
-                      ? const Center(child: _Favourite())
-                      : null),
-              switch (file.status) {
-                final status? => StatusBadge(status),
-                null => const SizedBox(width: 26),
-              },
-            ],
+                const SizedBox(width: 12),
+                Text(file.supported ? progressWords(file) : _unsupported,
+                    style: text.label(size: 12, color: colors.cardTitle)),
+                const SizedBox(width: 16),
+                // The mark's and the badge's room is kept, so that the words
+                // line up.
+                SizedBox(
+                    width: 26,
+                    child: file.favorite
+                        ? const Center(child: FavouriteMark())
+                        : null),
+                switch (file.status) {
+                  final status? => StatusBadge(status),
+                  null => const SizedBox(width: 26),
+                },
+              ],
+            ),
           ),
-        ),
-      ),
-    ));
+        ));
   }
 }
