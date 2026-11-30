@@ -7,11 +7,13 @@ import 'dart:math' as math;
 
 import 'package:archive/archive.dart';
 import 'package:digib00age/models/issue.dart';
+import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/fd_source.dart';
 import 'package:digib00age/services/file_catalogue.dart';
+import 'package:digib00age/services/match_store.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +61,22 @@ class FakeApi extends ApiService {
     return onGetIssue!(id);
   }
 
+  final matchCalls =
+      <({List<String> fingerprints, List<int> issueIds})>[];
+  Future<MatchReply> Function(List<String> fingerprints, List<int> issueIds)?
+      onMatch;
+
+  /// A server without the endpoint, unless [onMatch] is set.
+  @override
+  Future<MatchReply> match({
+    List<String> fingerprints = const [],
+    List<int> issueIds = const [],
+  }) async {
+    matchCalls.add((fingerprints: fingerprints, issueIds: issueIds));
+    if (onMatch == null) throw ApiException(404, 'Not Found');
+    return onMatch!(fingerprints, issueIds);
+  }
+
   final markCalls = <(int, bool)>[];
   bool markSucceeds = true;
 
@@ -72,6 +90,64 @@ class FakeApi extends ApiService {
   Future<bool> markUnread(int issueId) async {
     markCalls.add((issueId, false));
     return markSucceeds;
+  }
+}
+
+/// The server's saved answers held in memory; the database is covered in
+/// file_catalogue_test.dart.
+class MemoryMatchStore implements MatchStore {
+  final files = <String, FileAnswer>{};
+  final issues = <int, ServerDetails>{};
+  bool failsToRead = false;
+  bool failsToSave = false;
+  /// How often one answer or issue, and everything, were asked for.
+  var singleReads = 0;
+  var allReads = 0;
+
+  @override
+  Future<Map<String, FileAnswer>> fileAnswers() async {
+    allReads++;
+    if (failsToRead) throw Exception('unreadable');
+    return Map.of(files);
+  }
+
+  @override
+  Future<FileAnswer?> fileAnswer(String fingerprint) async {
+    singleReads++;
+    if (failsToRead) throw Exception('unreadable');
+    return files[fingerprint];
+  }
+
+  @override
+  Future<Map<int, ServerDetails>> serverIssues() async {
+    allReads++;
+    if (failsToRead) throw Exception('unreadable');
+    return Map.of(issues);
+  }
+
+  @override
+  Future<ServerDetails?> serverIssue(int issueId) async {
+    singleReads++;
+    if (failsToRead) throw Exception('unreadable');
+    return issues[issueId];
+  }
+
+  @override
+  Future<void> saveAnswers({
+    Map<String, FileAnswer> files = const {},
+    Iterable<String> unanswered = const [],
+    List<ServerDetails> issues = const [],
+  }) async {
+    if (failsToSave) throw Exception('full');
+    unanswered.forEach(this.files.remove);
+    this.files.addAll(files);
+    this.issues.addAll({for (final i in issues) i.issueId: i});
+  }
+
+  @override
+  Future<void> forgetAnswers() async {
+    files.clear();
+    issues.clear();
   }
 }
 

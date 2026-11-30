@@ -149,6 +149,24 @@ class SettingsService {
   set savedTabs(List<CustomTabInfo> tabs) => _prefs.setString(
       _keySavedTabs, jsonEncode([for (final t in tabs) t.toJson()]));
 
+  // The server the saved answers about device files came from, and when it last
+  // answered (v2.8 Item 4).
+  static const _keyMatchServer = 'match_server';
+  static const _keyMatchCheckedAt = 'match_checked_at';
+
+  String? get matchServer => _prefs.getString(_keyMatchServer);
+
+  set matchServer(String? url) => url == null
+      ? _prefs.remove(_keyMatchServer)
+      : _prefs.setString(_keyMatchServer, url);
+
+  DateTime? get matchCheckedAt =>
+      DateTime.tryParse(_prefs.getString(_keyMatchCheckedAt) ?? '');
+
+  set matchCheckedAt(DateTime? at) => at == null
+      ? _prefs.remove(_keyMatchCheckedAt)
+      : _prefs.setString(_keyMatchCheckedAt, at.toIso8601String());
+
   // Recently opened device files, newest first, as once kept. Only read now, to
   // move them into the device database (moveRecentFiles). An entry with a name
   // was saved as JSON; one without is the path itself.

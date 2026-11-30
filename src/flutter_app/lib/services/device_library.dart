@@ -1,13 +1,17 @@
 // Saved places for comics that exist only on this device, kept in their own
 // database by the fingerprint of their pages, along with what is listed about
-// device files (file_catalogue.dart). Nothing here is ever synced.
+// device files (file_catalogue.dart) and what the server last said about them
+// (match_store.dart). Nothing here is ever synced.
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/server_details.dart';
 import 'device_folders.dart';
 import 'file_catalogue.dart';
+import 'match_store.dart';
 import 'settings_service.dart';
 
 class DeviceComic {
@@ -68,7 +72,7 @@ abstract class DeviceLibrary {
   Future<void> save(DeviceComic comic);
 }
 
-class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
+class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
   /// The app uses the defaults; tests pass a desktop factory and a path.
   SqliteDeviceLibrary({this._factory, this._path});
 
@@ -81,6 +85,8 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
   static const _detailsTable = 'file_details';
   static const _foldersTable = 'folders';
   static const _folderFilesTable = 'folder_files';
+  static const _matchesTable = 'file_matches';
+  static const _serverIssuesTable = 'server_issues';
 
   // Opened on first use. A failure isn't remembered, so a later call tries
   // again.
@@ -96,7 +102,7 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE $_table (
@@ -110,12 +116,14 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
             )''');
           await _createFileTables(db);
           await _createFolderTables(db);
+          await _createAnswerTables(db);
         },
-        // Version 1 held only the comics, version 2 added the file tables.
-        // What is there is left as it is.
+        // Version 1 held only the comics, version 2 added the file tables and
+        // version 3 the folders. What is there is left as it is.
         onUpgrade: (db, from, _) async {
           if (from < 2) await _createFileTables(db);
           if (from < 3) await _createFolderTables(db);
+          if (from < 4) await _createAnswerTables(db);
         },
       ),
     );
@@ -160,6 +168,87 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue {
     await db.execute(
         'CREATE INDEX folder_files_tree ON $_folderFilesTable (tree)');
   }
+
+  static Future<void> _createAnswerTables(Database db) async {
+    // No issue: the server has no such comic.
+    await db.execute('''
+      CREATE TABLE $_matchesTable (
+        fingerprint TEXT PRIMARY KEY,
+        issue_id INTEGER
+      )''');
+    await db.execute('''
+      CREATE TABLE $_serverIssuesTable (
+        issue_id INTEGER PRIMARY KEY,
+        details TEXT NOT NULL
+      )''');
+  }
+
+  @override
+  Future<Map<String, FileAnswer>> fileAnswers() async => {
+        for (final row in await (await _open()).query(_matchesTable))
+          row['fingerprint'] as String: FileAnswer(row['issue_id'] as int?),
+      };
+
+  @override
+  Future<FileAnswer?> fileAnswer(String fingerprint) async {
+    final rows = await (await _open()).query(_matchesTable,
+        where: 'fingerprint = ?', whereArgs: [fingerprint]);
+    return rows.isEmpty ? null : FileAnswer(rows.single['issue_id'] as int?);
+  }
+
+  static ServerDetails _serverFrom(Map<String, Object?> row) =>
+      ServerDetails.fromJson(
+          jsonDecode(row['details'] as String) as Map<String, dynamic>);
+
+  @override
+  Future<Map<int, ServerDetails>> serverIssues() async => {
+        for (final row in await (await _open()).query(_serverIssuesTable))
+          row['issue_id'] as int: _serverFrom(row),
+      };
+
+  @override
+  Future<ServerDetails?> serverIssue(int issueId) async {
+    final rows = await (await _open()).query(_serverIssuesTable,
+        where: 'issue_id = ?', whereArgs: [issueId]);
+    return rows.isEmpty ? null : _serverFrom(rows.single);
+  }
+
+  @override
+  Future<void> saveAnswers({
+    Map<String, FileAnswer> files = const {},
+    Iterable<String> unanswered = const [],
+    List<ServerDetails> issues = const [],
+  }) async =>
+      (await _open()).transaction((db) async {
+        final batch = db.batch();
+        for (final fingerprint in unanswered) {
+          batch.delete(_matchesTable,
+              where: 'fingerprint = ?', whereArgs: [fingerprint]);
+        }
+        for (final MapEntry(key: fingerprint, value: answer)
+            in files.entries) {
+          batch.insert(
+            _matchesTable,
+            {'fingerprint': fingerprint, 'issue_id': answer.issueId},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        for (final issue in issues) {
+          batch.insert(
+            _serverIssuesTable,
+            {'issue_id': issue.issueId, 'details': jsonEncode(issue.toJson())},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+
+  @override
+  Future<void> forgetAnswers() async =>
+      (await _open()).transaction((db) async {
+        await db.delete(_matchesTable);
+        await db.delete(_serverIssuesTable);
+      });
 
   @override
   Future<List<OpenedFile>> opened() async =>

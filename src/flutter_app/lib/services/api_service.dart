@@ -4,6 +4,7 @@ import '../models/series.dart';
 import '../models/issue.dart';
 import '../models/custom_tab.dart';
 import '../models/folder_entry.dart';
+import '../models/server_details.dart';
 
 class ApiService {
   String baseUrl; // e.g. "http://192.168.1.10:9800"
@@ -231,6 +232,24 @@ class ApiService {
         .timeout(requestTimeout);
     _assertOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  /// Which of the server's issues these files and ids are (v2.8 Item 4) — see
+  /// backend/routers/match.py. At most 500 of the two together.
+  Future<MatchReply> match({
+    List<String> fingerprints = const [],
+    List<int> issueIds = const [],
+  }) async {
+    final res = await http
+        .post(
+          Uri.parse('$apiBase/match'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(
+              {'fingerprints': fingerprints, 'issue_ids': issueIds}),
+        )
+        .timeout(requestTimeout);
+    _assertOk(res);
+    return MatchReply.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
   Future<List<Map<String, dynamic>>> getPublishers() async {

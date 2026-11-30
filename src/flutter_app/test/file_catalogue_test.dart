@@ -1,9 +1,11 @@
 // Files opened one at a time, and what is kept about files (v2.8 Item 2).
 import 'dart:io';
 
+import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/file_catalogue.dart';
+import 'package:digib00age/services/match_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -79,6 +81,130 @@ void main() {
   Future<List<String>> names(String tree) async =>
       [for (final f in await files.folderFiles(tree)) f.name]..sort();
 
+  ServerDetails details(int id, {String? series}) => ServerDetails.fromJson(
+      {'issue_id': id, 'series': series ?? 'Series $id'});
+
+  test('a version 3 database keeps its lists and gains the answer tables',
+      () async {
+    final made = await databaseFactoryFfi.openDatabase(
+      path(),
+      options: OpenDatabaseOptions(
+        version: 3,
+        onCreate: (db, _) async {
+          await db.execute(comicsTable);
+          await db.execute('''
+            CREATE TABLE opened_files (
+              location TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              provider TEXT,
+              added_at INTEGER NOT NULL
+            )''');
+          await db.execute('''
+            CREATE TABLE file_details (
+              location TEXT PRIMARY KEY,
+              size INTEGER,
+              stamp INTEGER,
+              page_count INTEGER,
+              fingerprint TEXT,
+              cover_path TEXT
+            )''');
+          await db.execute('''
+            CREATE TABLE folders (
+              tree TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              added_at INTEGER NOT NULL
+            )''');
+          await db.execute('''
+            CREATE TABLE folder_files (
+              location TEXT PRIMARY KEY,
+              tree TEXT NOT NULL,
+              name TEXT NOT NULL,
+              path TEXT NOT NULL,
+              size INTEGER NOT NULL,
+              modified INTEGER NOT NULL
+            )''');
+        },
+      ),
+    );
+    await made.insert('comics', comicRow);
+    await made.insert('folders', {'tree': tree, 'name': 'Kept', 'added_at': 1});
+    await made.close();
+
+    expect((await files.find('abc'))!.currentPage, 4);
+    expect([for (final f in await files.folders()) f.name], ['Kept']);
+    expect(await files.fileAnswers(), isEmpty);
+    expect(await files.serverIssues(), isEmpty);
+    await files.saveAnswers(
+        files: {'abc': const FileAnswer(7)}, issues: [details(7)]);
+    expect((await files.serverIssue(7))!.series, 'Series 7');
+  });
+
+  test('an answer of none differs from no answer', () async {
+    await files.saveAnswers(
+        files: {'none': const FileAnswer(null), 'seven': const FileAnswer(7)});
+
+    expect(await files.fileAnswer('unasked'), isNull);
+    expect((await files.fileAnswer('none'))!.issueId, isNull);
+    expect((await files.fileAnswer('seven'))!.issueId, 7);
+    final all = await files.fileAnswers();
+    expect({for (final e in all.entries) e.key: e.value.issueId},
+        {'none': null, 'seven': 7});
+  });
+
+  test('a later reply replaces answers and details', () async {
+    await files.saveAnswers(
+        files: {'abc': const FileAnswer(7)}, issues: [details(7)]);
+
+    await files.saveAnswers(
+        files: {'abc': const FileAnswer(8)},
+        issues: [details(7, series: 'Renamed'), details(8)]);
+
+    expect((await files.fileAnswer('abc'))!.issueId, 8);
+    expect((await files.serverIssue(7))!.series, 'Renamed');
+    expect((await files.serverIssues()).keys.toSet(), {7, 8});
+    expect(await files.serverIssue(9), isNull);
+  });
+
+  test('unanswered fingerprints are cleared', () async {
+    await files.saveAnswers(
+        files: {'a': const FileAnswer(null), 'b': const FileAnswer(7)});
+
+    await files.saveAnswers(unanswered: ['a', 'never asked']);
+
+    expect(await files.fileAnswer('a'), isNull);
+    expect((await files.fileAnswer('b'))!.issueId, 7);
+  });
+
+  test('forgetting clears both tables and nothing else', () async {
+    await files.addFolder(folder(tree, 1));
+    await files.addOpened(opened(1));
+    await files.saveDetails(const FileDetails(location: 'x'));
+    await files.saveAnswers(
+        files: {'a': const FileAnswer(7)}, issues: [details(7)]);
+
+    await files.forgetAnswers();
+
+    expect(await files.fileAnswers(), isEmpty);
+    expect(await files.serverIssues(), isEmpty);
+    expect(await files.folders(), hasLength(1));
+    expect(await files.opened(), hasLength(1));
+    expect(await files.details('x'), isNotNull);
+  });
+
+  test('where the answers came from, and when, are kept', () async {
+    final settings = await loadSettings({});
+    expect((settings.matchServer, settings.matchCheckedAt), (null, null));
+
+    settings.matchServer = 'http://a:9800';
+    settings.matchCheckedAt = DateTime.utc(2026, 11, 28, 18, 40);
+    expect(settings.matchServer, 'http://a:9800');
+    expect(settings.matchCheckedAt, DateTime.utc(2026, 11, 28, 18, 40));
+
+    settings.matchServer = null;
+    settings.matchCheckedAt = null;
+    expect((settings.matchServer, settings.matchCheckedAt), (null, null));
+  });
+
   test('a version 1 database gains every table', () async {
     final old = await databaseFactoryFfi.openDatabase(
       path(),
@@ -95,6 +221,8 @@ void main() {
     await files.addFolder(folder(tree, 1));
     await files.replaceFolderFiles(tree, [found('a.cbz')]);
     expect(await names(tree), ['a.cbz']);
+    await files.saveAnswers(files: {'abc': const FileAnswer(7)});
+    expect((await files.fileAnswer('abc'))!.issueId, 7);
   });
 
   test('a version 2 database keeps its lists and gains the folder tables',
@@ -138,6 +266,8 @@ void main() {
     await files.addFolder(folder(tree, 1));
     await files.replaceFolderFiles(tree, [found('a.cbz')]);
     expect(await names(tree), ['a.cbz']);
+    await files.saveAnswers(files: {'abc': const FileAnswer(7)});
+    expect((await files.fileAnswer('abc'))!.issueId, 7);
   });
 
   test('folders are listed oldest first, each once', () async {
