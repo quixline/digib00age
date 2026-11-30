@@ -14,6 +14,7 @@ import 'api_service.dart';
 import 'device_library.dart';
 import 'download_service.dart';
 import 'file_catalogue.dart';
+import 'issue_check.dart';
 import 'match_store.dart';
 import 'matched_links.dart';
 import 'settings_service.dart';
@@ -76,7 +77,7 @@ class MatchedCopies {
           var changed = false;
           for (final link in links.all().values) {
             if (answers[link.fingerprint]?.issueId != link.issueId ||
-                _blocked(link.issueId)) {
+                _blocked(link.issueId, issues[link.issueId])) {
               changed |= await _unlink(link.issueId);
             }
           }
@@ -88,7 +89,7 @@ class MatchedCopies {
               in answers.entries) {
             final issue = issues[answer.issueId];
             if (issue == null ||
-                _blocked(issue.issueId) ||
+                _blocked(issue.issueId, issue) ||
                 prints.contains(fingerprint) ||
                 !ids.add(issue.issueId)) {
               continue;
@@ -184,16 +185,21 @@ class MatchedCopies {
       ];
 
   // A download of the issue that no longer matches the server keeps its record
-  // to itself.
-  bool _blocked(int issueId) =>
-      downloads.findByIssueId(issueId)?.isOnServer == false;
+  // to itself, whether or not it has been marked as such yet.
+  bool _blocked(int issueId, [ServerDetails? issue]) {
+    final download = downloads.findByIssueId(issueId);
+    return download != null &&
+        (!download.isOnServer ||
+            (issue != null && isAnotherComic(download, issue)));
+  }
 
   Future<bool> _link(Map<String, ServerDetails> found) async {
     try {
       // Whatever holds an issue or a file wanted here goes first.
       for (final MapEntry(key: fingerprint, value: issue) in found.entries) {
         final existing = links.find(issue.issueId);
-        if (existing?.fingerprint == fingerprint || _blocked(issue.issueId)) {
+        if (existing?.fingerprint == fingerprint ||
+            _blocked(issue.issueId, issue)) {
           continue;
         }
         if (existing != null) await _unlink(issue.issueId);
@@ -220,7 +226,9 @@ class MatchedCopies {
           continue;
         }
         // Still held if it couldn't be freed above.
-        if (_blocked(id) || existing != null || prints.contains(fingerprint)) {
+        if (_blocked(id, issue) ||
+            existing != null ||
+            prints.contains(fingerprint)) {
           continue;
         }
         final comic = comics[fingerprint];

@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:digib00age/models/local_file.dart';
+import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/download_service.dart';
@@ -9,11 +10,31 @@ import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/folder_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/local_files.dart';
+import 'package:digib00age/services/matched_links.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
+
+class _CountingStore extends SyncStore {
+  _CountingStore(super.prefs);
+
+  var finds = 0;
+  var allReads = 0;
+
+  @override
+  PendingProgress? find(int issueId) {
+    finds++;
+    return super.find(issueId);
+  }
+
+  @override
+  Map<int, PendingProgress> all() {
+    allReads++;
+    return super.all();
+  }
+}
 
 const _link = 'content://docs/comic';
 
@@ -31,7 +52,7 @@ void main() {
 
   late SettingsService settings;
   late DownloadService downloads;
-  late SyncStore store;
+  late _CountingStore store;
   late MemoryDeviceLibrary library;
   late MemoryFileCatalogue files;
   late FakeDeviceChannel android;
@@ -44,7 +65,7 @@ void main() {
     android = FakeDeviceChannel(io);
     final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
     downloads = DownloadService(FakeApi(), settings, localCbz);
-    store = SyncStore(settings.prefs);
+    store = _CountingStore(settings.prefs);
     library = MemoryDeviceLibrary();
     files = MemoryFileCatalogue();
     folders = FolderService(DeviceFolders(onAndroid: true), files);
@@ -124,6 +145,112 @@ void main() {
           fingerprint: fingerprint,
           pageCount: 10,
           coverPath: '/covers/$fingerprint.png'));
+
+  group('matched files', () {
+    void link(String fingerprint, int id) =>
+        MatchedLinks(settings.prefs).put(MatchedIssue(
+            issueId: id, fingerprint: fingerprint, series: 'Paper Moons'));
+
+    test('a linked card shows the record\'s place and Not synced', () async {
+      await start();
+      await open(_link, 'moons.cbz', fingerprint: 'moons');
+      await library.save(comic('moons', page: 1, status: 'reading'));
+      link('moons', 8);
+      store.recordProgress(8, currentPage: 5, status: 'reading');
+
+      for (final card in [await only(), (await service.file(_link))!]) {
+        expect((card.linkedIssueId, card.progressIssueId, card.issueId),
+            (8, 8, null));
+        expect((card.currentPage, card.readState, card.notSynced),
+            (5, 'reading', true));
+        expect(card.lastReadAt, store.find(8)!.updatedAt);
+        expect(card.isDownload, isFalse);
+      }
+    });
+
+    test('a linked file with no record shows the tablet\'s place', () async {
+      await start();
+      await open(_link, 'moons.cbz', fingerprint: 'moons');
+      await library.save(comic('moons', page: 1, status: 'reading'));
+      link('moons', 8);
+
+      final card = await only();
+
+      expect((card.currentPage, card.notSynced), (1, false));
+    });
+
+    test('two copies share progress', () async {
+      await start();
+      await folder(['Moons.cbz', 'Zines/Moons copy.cbz']);
+      await read('Moons.cbz', 'moons');
+      await read('Zines/Moons copy.cbz', 'moons');
+      link('moons', 8);
+      store.recordProgress(8, currentPage: 5, status: 'reading');
+
+      expect((await service.list()).map((f) => f.currentPage), [5, 5]);
+    });
+
+    test('marking a linked file queues it', () async {
+      await start();
+      await open(_link, 'moons.cbz', fingerprint: 'moons');
+      link('moons', 8);
+
+      await service.markRead(await only(), read: true);
+
+      final record = store.find(8)!;
+      expect((record.currentPage, record.status, record.isDirty),
+          (0, 'read', true));
+      expect(library.comics, isEmpty);
+    });
+
+    test('copyOf gives a linked file', () async {
+      await start();
+      await folder(['Moons.cbz']);
+      await read('Moons.cbz', 'moons');
+      link('moons', 8);
+
+      final copy = (await service.copyOf(8))!;
+
+      expect((copy.fileName, copy.sizeBytes), ('Moons.cbz', 100));
+      expect(await service.copyOf(9), isNull);
+    });
+
+    test('copyOf prefers the download', () async {
+      await start(downloaded([7]));
+      await open(_link, 'moons.cbz', fingerprint: 'moons');
+      link('moons', 7);
+
+      expect((await service.copyOf(7))!.isDownload, isTrue);
+    });
+
+    test('copyOf is null for an unreachable folder', () async {
+      await start();
+      await folder(['Moons.cbz']);
+      await read('Moons.cbz', 'moons');
+      link('moons', 8);
+      // Listing it fails, so it counts as out of reach.
+      await folders.scan();
+
+      expect(await service.copyOf(8), isNull);
+    });
+
+    test('a thousand matched files are listed with the records read once',
+        () async {
+      await start();
+      final names = [for (var i = 0; i < 1000; i++) 'f$i.cbz'];
+      await folder(names);
+      for (var i = 0; i < 1000; i++) {
+        await read('f$i.cbz', 'f$i');
+        link('f$i', 100 + i);
+      }
+      store.finds = store.allReads = 0;
+
+      final listed = await service.list();
+
+      expect(listed.where((f) => f.linkedIssueId != null), hasLength(1000));
+      expect((store.allReads, store.finds), (1, 0));
+    });
+  });
 
   group('folders', () {
     test('folder files list with their folder as location', () async {
@@ -631,7 +758,8 @@ void main() {
     expect(store.dirtyItems().single.status, 'unread');
   });
 
-  test('marking an opened file changes its saved place and queues nothing',
+  test('marking an opened file saves its place with the time and queues '
+      'nothing',
       () async {
     await start();
     await open(_link, 'a.cbz', fingerprint: 'abc');
@@ -642,8 +770,8 @@ void main() {
 
     final saved = library.comics['abc']!;
     expect((saved.currentPage, saved.status), (0, 'read'));
-    // Marking isn't reading.
-    expect(saved.lastReadAt, readAt);
+    // So that the mark is carried to the server if the file is matched later.
+    expect(saved.lastReadAt!.isAfter(readAt), isTrue);
     expect(store.dirtyItems(), isEmpty);
   });
 

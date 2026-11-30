@@ -35,6 +35,7 @@ class LocalFile {
     this.lastReadAt,
     this.notSynced = false,
     this.server,
+    this.linkedIssueId,
   });
 
   /// A path or a content link.
@@ -73,12 +74,42 @@ class LocalFile {
   /// What the server last said about the issue this file is matched to.
   final ServerDetails? server;
 
+  /// The issue a matched file shares its place with.
+  final int? linkedIssueId;
+
+  /// The issue whose sync record holds this file's place, if one does.
+  int? get progressIssueId => issueId ?? linkedIssueId;
+
   bool get favorite => server?.favorite ?? false;
 
   bool get isDownload => issueId != null;
 
   /// A saved place needs something to be kept under.
   bool get canBeMarked => isDownload || fingerprint != null;
+
+  LocalFile withSize(int bytes) => LocalFile(
+        location: location,
+        title: title,
+        fileName: fileName,
+        shortLocation: shortLocation,
+        fullLocation: fullLocation,
+        status: status,
+        folder: folder,
+        path: path,
+        supported: supported,
+        issueId: issueId,
+        stamp: stamp,
+        sizeBytes: bytes,
+        pageCount: pageCount,
+        coverPath: coverPath,
+        fingerprint: fingerprint,
+        currentPage: currentPage,
+        readState: readState,
+        lastReadAt: lastReadAt,
+        notSynced: notSynced,
+        server: server,
+        linkedIssueId: linkedIssueId,
+      );
 
   int get progressPercent {
     final pages = pageCount ?? 0;
