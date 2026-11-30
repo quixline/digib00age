@@ -1,5 +1,5 @@
 // Adding, removing and listing the folders on the tablet (v2.8 Item 3). Nothing
-// is ever written into a folder or deleted from it.
+// here writes into a folder or deletes from it.
 import 'device_folders.dart';
 import 'device_location.dart';
 import 'file_catalogue.dart';
@@ -21,6 +21,10 @@ class FolderState {
   /// False once it couldn't be listed.
   final bool reachable;
 }
+
+/// Where a move writes: [folder] is the one chosen, [tree] the added folder
+/// that is or holds it, and [label] what to call it.
+typedef MoveTarget = ({String tree, String folder, String label});
 
 /// Whether the folder at [innerTree] is the one at [outerTree] or inside it.
 /// Only Android's own storage says where a folder is; for any other link this is
@@ -57,12 +61,41 @@ class FolderService {
   Future<AddResult> add() async {
     final picked = await device.pick();
     if (picked == null) return AddResult.cancelled;
+    return await _include(picked) == null
+        ? AddResult.added
+        : AddResult.alreadyIncluded;
+  }
+
+  /// Asks for the folder to move a comic into, adding it if no added folder
+  /// covers it. Null if none was chosen.
+  Future<MoveTarget?> pickDestination() async {
+    final picked = await device.pick();
+    if (picked == null) return null;
+    final covering = await _include(picked);
+    return (
+      tree: covering ?? picked.tree,
+      folder: picked.tree,
+      label: folderLabel(picked.tree, picked.name),
+    );
+  }
+
+  /// Lists a folder again, after any scan under way, which may have looked
+  /// before the folder changed. Never throws.
+  Future<void> relist(String tree) async {
+    await settled;
+    await _list(tree);
+  }
+
+  // Adds and lists [picked], unless an added folder covers it: that folder's
+  // link is then returned.
+  Future<String?> _include(PickedFolder picked) async {
     final added = await files.folders();
-    final same = added.any((f) => f.tree == picked.tree);
-    if (same || added.any((f) => folderContains(f.tree, picked.tree))) {
+    final covering = added.where((f) => f.tree == picked.tree).firstOrNull ??
+        added.where((f) => folderContains(f.tree, picked.tree)).firstOrNull;
+    if (covering != null) {
       // The same link's access is the one in use.
-      if (!same) await device.release(picked.tree);
-      return AddResult.alreadyIncluded;
+      if (covering.tree != picked.tree) await device.release(picked.tree);
+      return covering.tree;
     }
     await files.addFolder(AddedFolder(
         tree: picked.tree, name: picked.name, addedAt: DateTime.now().toUtc()));
@@ -71,7 +104,7 @@ class FolderService {
       if (folderContains(picked.tree, inner.tree)) await remove(inner.tree);
     }
     await _list(picked.tree);
-    return AddResult.added;
+    return null;
   }
 
   /// Takes a folder off the list. Its files and their saved places are kept.
