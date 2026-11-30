@@ -45,13 +45,25 @@ ServerDetails _server(
       lastReadAt: lastReadAt,
     );
 
+class _CountingStore extends SyncStore {
+  _CountingStore(super.prefs);
+
+  var finds = 0;
+
+  @override
+  PendingProgress? find(int issueId) {
+    finds++;
+    return super.find(issueId);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late SettingsService settings;
   late FakeApi api;
   late DownloadService downloads;
-  late SyncStore store;
+  late _CountingStore store;
   late MemoryDeviceLibrary library;
   late MemoryFileCatalogue files;
   late MemoryMatchStore matches;
@@ -66,7 +78,7 @@ void main() {
     FakeDeviceChannel(io);
     final localCbz = LocalCbzService(descriptors: io, onAndroid: true);
     downloads = DownloadService(api, settings, localCbz);
-    store = SyncStore(settings.prefs);
+    store = _CountingStore(settings.prefs);
     library = MemoryDeviceLibrary();
     files = MemoryFileCatalogue();
     matches = MemoryMatchStore();
@@ -533,6 +545,27 @@ void main() {
       final card = await only();
       expect((card.linkedIssueId, card.currentPage, card.status),
           (null, 2, LocalStatus.deviceOnly));
+    });
+
+    test('checking many linked files reads the records once a batch',
+        () async {
+      await start();
+      await folder([for (var i = 0; i < 50; i++) 'f$i']);
+      serve(has: {
+        for (var i = 0; i < 50; i++) 'f$i': 100 + i
+      }, issues: [
+        for (var i = 0; i < 50; i++)
+          _server(100 + i,
+              readStatus: 'reading', currentPage: 1, lastReadAt: readThen)
+      ]);
+      await matcher.checkAll();
+      store.finds = 0;
+
+      await matcher.checkAll();
+
+      // One record at a time would unpack them all for each file.
+      expect(store.finds, 0);
+      expect(store.all(), hasLength(50));
     });
 
     test('changing the address breaks links and keeps places', () async {

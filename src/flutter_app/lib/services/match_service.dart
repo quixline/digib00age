@@ -214,9 +214,12 @@ class MatchService {
       changed |= await copies.reconcile();
     }
 
+    // Read once, and nothing is waited for from here: there may be a thousand
+    // matched files.
+    final records = syncStore.all();
     for (final MapEntry(key: id, value: (download, issue)) in same.entries) {
-      changed |=
-          _takePlace(issue, before[id], untimed: download.downloadedAt);
+      changed |= _takePlace(issue, records[id], before[id],
+          untimed: download.downloadedAt);
     }
     if (copies != null) {
       final links = copies.links.all();
@@ -227,19 +230,20 @@ class MatchService {
             downloads.findByIssueId(id) != null) {
           continue;
         }
-        changed |=
-            _takePlace(issue, before[id], untimed: MatchedCopies.untimed);
+        changed |= _takePlace(issue, records[id], before[id],
+            untimed: MatchedCopies.untimed);
       }
     }
     return changed;
   }
 
-  // Keeps the server's place for an issue held on this device, unless something
-  // here is newer or waiting to be sent. [untimed] dates a place the server
-  // can't date, when nothing is held. True if the place changed.
-  bool _takePlace(ServerDetails issue, DateTime? before,
+  // Keeps the server's place for an issue held on this device, unless the record
+  // [held] is newer than the question or waiting to be sent. [untimed] dates a
+  // place the server can't date, when nothing is held. True if the place
+  // changed.
+  bool _takePlace(
+      ServerDetails issue, PendingProgress? held, DateTime? before,
       {required DateTime untimed}) {
-    final held = syncStore.find(issue.issueId);
     if (held?.updatedAt != before || (held?.isDirty ?? false)) return false;
     if (held == null) {
       // Never read anywhere: there is no place to keep.
