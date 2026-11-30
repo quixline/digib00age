@@ -49,6 +49,69 @@ void main() {
           (s.folder.tree, s.fileCount, s.reachable),
       ];
 
+  Future<MoveTarget?> destination(String tree) {
+    android.picksFolder = {'uri': tree, 'name': Uri.decodeComponent(tree)};
+    android.folders.putIfAbsent(tree, () => []);
+    return folders.pickDestination();
+  }
+
+  test('a new folder chosen for a move is added', () async {
+    expect(await destination(_comics),
+        (tree: _comics, folder: _comics, label: 'Download/Comics'));
+
+    expect(added(), [_comics]);
+  });
+
+  test('an added folder is used as it is', () async {
+    await add(_comics);
+
+    expect(await destination(_comics),
+        (tree: _comics, folder: _comics, label: 'Download/Comics'));
+
+    expect(added(), [_comics]);
+    expect(android.argumentsOf('releaseFolder'), isEmpty);
+  });
+
+  test('a subfolder is written through its added folder', () async {
+    await add(_comics);
+
+    expect(await destination(_zines),
+        (tree: _comics, folder: _zines, label: 'Download/Comics/Zines'));
+
+    expect(added(), [_comics]);
+    expect(android.argumentsOf('releaseFolder'), [_zines]);
+  });
+
+  test('a folder chosen around added ones replaces them', () async {
+    await add(_zines);
+
+    expect((await destination(_comics))!.tree, _comics);
+
+    expect(added(), [_comics]);
+  });
+
+  test('choosing no folder gives no destination', () async {
+    expect(await folders.pickDestination(), isNull);
+
+    expect(added(), isEmpty);
+  });
+
+  test('relisting follows a scan under way', () async {
+    await add(_comics);
+    android.calls.clear();
+    final hold = android.holdListing = Completer<void>();
+    final scan = folders.scan();
+    await pumpEventQueue();
+
+    final relisted = folders.relist(_comics);
+    await pumpEventQueue();
+    expect(android.argumentsOf('listFolder'), hasLength(1));
+
+    hold.complete();
+    await Future.wait([scan, relisted]);
+    expect(android.argumentsOf('listFolder'), hasLength(2));
+  });
+
   test('adding a folder lists its files', () async {
     final result = await add(_comics, ['a.cbz', 'b.cbr']);
 
