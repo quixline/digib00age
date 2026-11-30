@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
@@ -56,6 +57,32 @@ void main() {
     await downloads.download(8, series: 'B');
 
     expect(downloads.list().map((d) => d.issueId), unorderedEquals([7, 8]));
+  });
+
+  test('forgetting a download leaves its file and its place', () async {
+    final entry = await downloads.download(7, series: 'A');
+    SyncStore(settings.prefs).saveFromServer(7, currentPage: 1, status: 'reading');
+
+    downloads.forget(7);
+
+    expect(downloads.list(), isEmpty);
+    expect(File(entry.localFilePath).existsSync(), isTrue);
+    expect(SyncStore(settings.prefs).find(7), isNotNull);
+  });
+
+  test('a moved file is named for its series, never hidden, as a CBZ', () {
+    String name(String series, String? number) => DownloadedIssue(
+          issueId: 1,
+          series: series,
+          number: number,
+          localFilePath: '/app/1.cbr',
+          pageCount: 1,
+          downloadedAt: DateTime.utc(2026),
+        ).movedName;
+
+    expect(name('Paper Moons: Dawn', '2'), 'Paper Moons - Dawn 2.cbz');
+    expect(name('.hack', null), 'hack.cbz');
+    expect(name('...', null), 'Comic.cbz');
   });
 
   test('delete removes the file and only that manifest entry', () async {

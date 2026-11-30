@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
@@ -12,6 +13,7 @@ import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/match_store.dart';
 import 'package:digib00age/services/matched_copies.dart';
 import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -93,6 +95,231 @@ void main() {
           complete: complete,
         );
       };
+
+  // v2.8 Item 6: a download moved into a folder.
+  group('a download moved out of the app', () {
+    const location = 'content://x/tree/comics/Paper Moons 7.cbz';
+
+    // The download of issue 7, which the server has described.
+    Future<void> held(
+        {Map<String, Object> also = const {},
+        Map<String, Object> prefs = const {},
+        bool answeredByServer = true}) async {
+      await start({...downloaded(7, also: also), ...prefs});
+      if (answeredByServer) {
+        matches.issues[7] =
+            _server(7, series: 'The Foundry', number: '1');
+      }
+    }
+
+    Future<void> adopt() => copies.adopt(downloads.findByIssueId(7)!,
+        fingerprint: 'moons',
+        location: location,
+        name: 'The Foundry 1.cbz');
+
+    SyncService syncing() =>
+        SyncService(api, store, settings, downloads, copies: copies);
+
+    // The server takes what it is sent.
+    void takes() => api.onSync = (payload) async => {
+          'results': [
+            for (final item in payload['items'] as List)
+              {'issue_id': item['issue_id'], 'outcome': 'applied'},
+          ],
+        };
+
+    test('is linked and keeps its record', () async {
+      await held();
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+
+      await adopt();
+
+      expect(downloads.findByIssueId(7), isNull);
+      expect(copies.links.find(7)!.fingerprint, 'moons');
+      expect(store.find(7)!.currentPage, 2);
+      expect(matches.files['moons']!.issueId, 7);
+    });
+
+    test("sends what was waiting only once the server confirms the file",
+        () async {
+      await held();
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      takes();
+      serve({}, complete: false);
+      await adopt();
+      final sync = syncing();
+
+      await sync.syncNow();
+      expect(api.syncPayloads, isEmpty);
+
+      serve({'moons': 7});
+      await sync.syncNow();
+      expect(api.syncPayloads, hasLength(1));
+    });
+
+    test('keeps its link when the links are checked again', () async {
+      await held();
+      await adopt();
+
+      await copies.reconcile();
+
+      expect(copies.links.find(7)!.fingerprint, 'moons');
+    });
+
+    test('carries what follows it to the link', () async {
+      await held(also: {
+        'volume': 2,
+        'nextIssueId': 8,
+        'nextNumber': '2',
+        'nextChecked': true,
+      });
+
+      await adopt();
+
+      final link = copies.links.find(7)!;
+      expect(
+          (link.volume, link.nextIssueId, link.nextNumber, link.nextChecked),
+          (2, 8, '2', true));
+    });
+
+    test('that the server no longer has leaves its place on the file',
+        () async {
+      await held(also: {'notOnServer': true});
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      final readAt = store.find(7)!.updatedAt;
+
+      await adopt();
+
+      expect(downloads.findByIssueId(7), isNull);
+      expect(copies.links.all(), isEmpty);
+      expect(store.all(), isEmpty);
+      final comic = library.comics['moons']!;
+      expect(
+          (comic.currentPage, comic.status, comic.lastReadAt, comic.location,
+              comic.name, comic.pageCount),
+          (2, 'reading', readAt, location, 'The Foundry 1.cbz', 3));
+    });
+
+    test('whose id is now another comic never sends its place', () async {
+      await held(also: {'otherComic': true});
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      takes();
+
+      await adopt();
+      await syncing().syncNow();
+
+      expect(api.syncPayloads, isEmpty);
+      expect(library.comics['moons']!.currentPage, 2);
+    });
+
+    test('that was never answered about is linked by a later match, which '
+        'queues the place', () async {
+      await held(answeredByServer: false);
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      final readAt = store.find(7)!.updatedAt;
+
+      await adopt();
+      expect(copies.links.all(), isEmpty);
+      expect(store.all(), isEmpty);
+
+      expect(await copies.link('moons', _server(7)), isTrue);
+      final record = store.find(7)!;
+      expect((record.currentPage, record.updatedAt, record.isDirty),
+          (2, readAt, true));
+    });
+
+    test('is not linked if the file is known to be something else', () async {
+      await held();
+      matches.files['moons'] = const FileAnswer(null);
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+
+      await adopt();
+
+      expect(copies.links.all(), isEmpty);
+      expect(library.comics['moons']!.currentPage, 2);
+      expect(matches.files['moons']!.issueId, isNull);
+    });
+
+    test('leaves another file of the issue its link', () async {
+      await held();
+      copies.links.put(const MatchedIssue(
+          issueId: 7, fingerprint: 'other', series: 'The Foundry'));
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+
+      await adopt();
+
+      expect(copies.links.find(7)!.fingerprint, 'other');
+      expect(store.find(7)!.currentPage, 2);
+      expect(library.comics['moons']!.currentPage, 2);
+    });
+
+    test('keeps a newer place already saved for the file', () async {
+      await held(also: {'notOnServer': true});
+      store.recordProgress(7,
+          currentPage: 1, status: 'reading', readAt: DateTime.utc(2026, 1, 1));
+      await library.save(_comic('moons',
+          page: 6, status: 'reading', readAt: DateTime.utc(2026, 6, 1)));
+
+      await adopt();
+
+      expect(library.comics['moons']!.currentPage, 6);
+    });
+
+    test('carries a place saved the old way, by path', () async {
+      const key = 'local_progress:/nowhere/7.cbz';
+      await held(also: {'notOnServer': true}, prefs: {key: '2/3'});
+
+      await adopt();
+
+      expect(library.comics['moons']!.currentPage, 2);
+      expect(settings.prefs.getString(key), isNull);
+    });
+
+    test('queues a place saved the old way when it links', () async {
+      await held(prefs: {'local_progress:/nowhere/7.cbz': '1/3'});
+
+      await adopt();
+
+      final record = store.find(7)!;
+      expect(
+          (record.currentPage, record.status, record.updatedAt, record.isDirty),
+          (1, 'reading', DateTime.utc(1970), true));
+    });
+
+    test("stays a download if the place can't be saved", () async {
+      await held(also: {'notOnServer': true});
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      library.failsToSave = true;
+
+      await expectLater(adopt(), throwsException);
+
+      expect(downloads.findByIssueId(7), isNotNull);
+      expect(store.find(7)!.currentPage, 2);
+    });
+
+    test("stays a download if the answer can't be saved", () async {
+      await held();
+      matches.failsToSave = true;
+
+      await expectLater(adopt(), throwsException);
+
+      expect(downloads.findByIssueId(7), isNotNull);
+      expect(copies.links.all(), isEmpty);
+    });
+
+    test('is refused if it has been deleted meanwhile', () async {
+      await held();
+      final download = downloads.findByIssueId(7)!;
+      downloads.forget(7);
+
+      await expectLater(
+          copies.adopt(download,
+              fingerprint: 'moons', location: location, name: 'a.cbz'),
+          throwsStateError);
+
+      expect(copies.links.all(), isEmpty);
+    });
+  });
 
   test('linking queues a place read on the tablet with its time', () async {
     final readAt = DateTime.utc(2026, 11, 1);

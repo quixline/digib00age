@@ -144,6 +144,10 @@ class DownloadService {
     );
   }
 
+  /// Takes an issue off the download list. Its file and its place are left.
+  void forget(int issueId) =>
+      _saveAll(list().where((d) => d.issueId != issueId).toList());
+
   Future<void> delete(int issueId) async {
     final entry = findByIssueId(issueId);
     if (entry == null) return;
@@ -152,7 +156,7 @@ class DownloadService {
     } catch (_) {
       // File already gone / inaccessible — manifest cleanup still proceeds.
     }
-    _saveAll(list().where((d) => d.issueId != issueId).toList());
+    forget(issueId);
     // Progress still waiting to be sent is kept until it has gone, and a
     // matched file of this issue keeps its place.
     if (MatchedLinks(settings.prefs).find(issueId) == null) {
