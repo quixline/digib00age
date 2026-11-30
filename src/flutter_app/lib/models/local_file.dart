@@ -1,5 +1,6 @@
 // One card on the Local files page (v2.8 Item 2): a file on this device, with
 // what is known about it.
+import 'server_details.dart';
 
 /// Where a comic exists.
 enum LocalStatus {
@@ -33,6 +34,7 @@ class LocalFile {
     this.readState = 'unread',
     this.lastReadAt,
     this.notSynced = false,
+    this.server,
   });
 
   /// A path or a content link.
@@ -51,7 +53,7 @@ class LocalFile {
   /// Whether the app can read this kind of file. CBR can't be, yet.
   final bool supported;
 
-  /// Set for a download.
+  /// Set for a download only; a matched file's issue is [server]'s.
   final int? issueId;
   /// A download: when it was downloaded; a file in a folder: when it last
   /// changed. In milliseconds. Details read from an earlier version don't count.
@@ -67,6 +69,11 @@ class LocalFile {
   final DateTime? lastReadAt;
   /// Whether progress is waiting to be sent to the server.
   final bool notSynced;
+
+  /// What the server last said about the issue this file is matched to.
+  final ServerDetails? server;
+
+  bool get favorite => server?.favorite ?? false;
 
   bool get isDownload => issueId != null;
 

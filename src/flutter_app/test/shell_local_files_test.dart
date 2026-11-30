@@ -149,6 +149,7 @@ void main() {
               syncStore: store,
               library: MemoryDeviceLibrary(),
               files: files,
+              matches: MemoryMatchStore(),
               details: _NoDetails(localCbz, files),
               startOnLocalFiles: startOnLocalFiles,
             ),
@@ -427,7 +428,10 @@ void main() {
 
     // No server answers a test, so the app comes up on Local files.
     await tester.pumpWidget(Digib00ageApp(
-        settings: settings, library: MemoryDeviceLibrary(), files: files));
+        settings: settings,
+        library: MemoryDeviceLibrary(),
+        files: files,
+        matches: MemoryMatchStore()));
     await settle(tester);
 
     expect(find.text('Old One'), findsOneWidget);

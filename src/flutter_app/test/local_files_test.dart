@@ -56,6 +56,7 @@ void main() {
       library: library,
       files: files,
       localCbz: localCbz,
+      matches: MemoryMatchStore(),
     );
   }
 

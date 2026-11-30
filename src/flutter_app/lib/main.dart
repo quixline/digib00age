@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:app_links/app_links.dart';
 import 'services/file_catalogue.dart';
+import 'services/match_store.dart';
 import 'services/api_service.dart';
 import 'services/settings_service.dart';
 import 'services/local_cbz_service.dart';
@@ -28,8 +29,13 @@ class Digib00ageApp extends StatefulWidget {
   /// The app uses the device database; tests pass their own.
   final DeviceLibrary? library;
   final FileCatalogue? files;
+  final MatchStore? matches;
   const Digib00ageApp(
-      {super.key, required this.settings, this.library, this.files});
+      {super.key,
+      required this.settings,
+      this.library,
+      this.files,
+      this.matches});
 
   @override
   State<Digib00ageApp> createState() => _Digib00ageAppState();
@@ -43,6 +49,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   late final SyncService _syncService;
   late final DeviceLibrary _deviceLibrary;
   late final FileCatalogue _files;
+  late final MatchStore _matches;
   late final Future<void> _recentMoved;
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final AppLinks _appLinks;
@@ -58,6 +65,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     final database = SqliteDeviceLibrary();
     _deviceLibrary = widget.library ?? database;
     _files = widget.files ?? database;
+    _matches = widget.matches ?? database;
     // A move that fails loses nothing, and is tried again next time.
     _recentMoved =
         moveRecentFiles(widget.settings, _files).catchError((Object _) {});
@@ -160,6 +168,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             syncStore: _syncStore,
             library: _deviceLibrary,
             files: _files,
+            matches: _matches,
             api: _api,
             settings: widget.settings,
             localCbz: _localCbz,
