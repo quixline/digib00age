@@ -51,18 +51,24 @@ class DownloadedIssue implements HeldIssue {
   /// Whether the server had this comic when last asked.
   bool get isOnServer => !notOnServer && !otherComic;
 
-  /// The name shown for this download's file, and the one to give it if it is
-  /// moved out of the app: "Series Number.cbz", without the characters a file
-  /// name can't hold. The app's own copy is named by the issue's id.
-  String get fileName {
-    final name = [series, ?number]
-        .join(' ')
-        .replaceAll(':', ' -')
-        .replaceAll(RegExp(r'[\\/*?"<>|]'), '-')
-        .replaceAll(RegExp(' {2,}'), ' ')
-        .trim();
-    return '$name${p.extension(localFilePath)}';
+  /// The name shown for this download's file: "Series Number.cbz", without the
+  /// characters a file name can't hold. The app's own copy is named by the
+  /// issue's id.
+  String get fileName => '$_label${p.extension(localFilePath)}';
+
+  /// The name to give the file if it is moved out of the app. A download that
+  /// opens is a zip, and a name starting with a dot would be hidden.
+  String get movedName {
+    final name = _label.replaceFirst(RegExp(r'^[. ]+'), '');
+    return '${name.isEmpty ? 'Comic' : name}.cbz';
   }
+
+  String get _label => [series, ?number]
+      .join(' ')
+      .replaceAll(':', ' -')
+      .replaceAll(RegExp(r'[\\/*?"<>|]'), '-')
+      .replaceAll(RegExp(' {2,}'), ' ')
+      .trim();
 
   DownloadedIssue withNotOnServer(bool value) =>
       _marked(notOnServer: value, otherComic: otherComic);

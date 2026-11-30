@@ -1,4 +1,5 @@
-// Which server issue each matched file on this device is (v2.8 Item 5).
+// Which server issue each matched file on this device is (v2.8 Item 5), and
+// what becomes of a download moved out of the app (v2.8 Item 6).
 //
 // While a file is linked to an issue, the issue's sync record is its place, as
 // for a download. Making a link queues the place saved on the device; breaking
@@ -9,6 +10,7 @@ import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 
+import '../models/downloaded_issue.dart';
 import '../models/matched_issue.dart';
 import '../models/server_details.dart';
 import 'api_service.dart';
@@ -24,7 +26,7 @@ import 'sync_store.dart';
 class MatchedCopies {
   MatchedCopies({
     required this.api,
-    required SettingsService settings,
+    required this.settings,
     required this.syncStore,
     required this.downloads,
     required this.library,
@@ -33,6 +35,7 @@ class MatchedCopies {
   }) : links = MatchedLinks(settings.prefs);
 
   final ApiService api;
+  final SettingsService settings;
   final SyncStore syncStore;
   final DownloadService downloads;
   final DeviceLibrary library;
@@ -76,6 +79,79 @@ class MatchedCopies {
   /// Breaks the link of [issueId], keeping the place on the device. Never
   /// throws.
   Future<void> unlink(int issueId) => _inTurn(() => _unlink(issueId));
+
+  /// Takes [download] off the download list: the file at [location], called
+  /// [name], whose pages give [fingerprint], is now its copy. The app's own file
+  /// is left to the caller. Its place carries on as the issue's if the server
+  /// has said which comic this is; otherwise it stays on the device with the
+  /// file, and nothing of it is sent. Throws, leaving the download as it was, if
+  /// it has changed meanwhile or the place can't be saved.
+  Future<void> adopt(
+    DownloadedIssue download, {
+    required String fingerprint,
+    required String location,
+    required String name,
+  }) =>
+      _inTurn(() async {
+        final id = download.issueId;
+        // As it is now: throws if it is no longer the download that was copied.
+        DownloadedIssue held() {
+          final now = downloads.findByIssueId(id);
+          if (now == null || now.downloadedAt != download.downloadedAt) {
+            throw StateError('The download has changed');
+          }
+          return now;
+        }
+
+        final issue = await matches.serverIssue(id);
+        final answer = await matches.fileAnswer(fingerprint);
+        bool linkable() =>
+            issue != null &&
+            !_blocked(id, issue) &&
+            (answer == null || answer.issueId == id) &&
+            links.find(id) == null &&
+            links.forFingerprint(fingerprint) == null;
+
+        held();
+        if (linkable()) {
+          await matches.saveAnswers(files: {fingerprint: FileAnswer(id)});
+          final now = held();
+          if (linkable()) {
+            // No waiting from here: the issue must never be seen with neither
+            // its download nor its link.
+            _queueOldPlace(now);
+            links.put(MatchedIssue(
+              issueId: id,
+              fingerprint: fingerprint,
+              series: issue!.series,
+              number: issue.number,
+              volume: now.volume,
+              nextIssueId: now.nextIssueId,
+              nextNumber: now.nextNumber,
+              nextChecked: now.nextChecked,
+            ));
+            _dropDownload(now);
+            return;
+          }
+          if (answer == null) {
+            await matches.saveAnswers(unanswered: [fingerprint]);
+          }
+        }
+
+        var record = syncStore.find(id);
+        while (true) {
+          await _keepOnFile(held(), record,
+              fingerprint: fingerprint, location: location, name: name);
+          // More may have come while that was saving.
+          final latest = syncStore.find(id);
+          if (latest?.updatedAt == record?.updatedAt) break;
+          record = latest;
+        }
+        final now = held();
+        _dropDownload(now);
+        // Left behind, it would be sent to whatever has the id now.
+        if (links.find(id) == null) syncStore.remove(id);
+      });
 
   /// Brings the links into line with the server's saved answers. True if any
   /// changed. Never throws.
@@ -272,6 +348,64 @@ class MatchedCopies {
     syncStore.recordProgress(issueId,
         currentPage: comic.currentPage, status: comic.status, readAt: readAt);
     return true;
+  }
+
+  void _dropDownload(DownloadedIssue download) {
+    downloads.forget(download.issueId);
+    settings.removeLocalProgress(download.localFilePath);
+  }
+
+  // A download's place saved by path, before there were sync records.
+  ({int page, String status})? _oldPlace(DownloadedIssue download) {
+    final old = settings.getLocalProgress(download.localFilePath);
+    if (old == null || old.currentPage == 0) return null;
+    return (
+      page: old.currentPage,
+      status: old.currentPage >= old.totalPages - 1 ? 'read' : 'reading',
+    );
+  }
+
+  // Such a place goes with the link, for the server's to win if it has one.
+  void _queueOldPlace(DownloadedIssue download) {
+    final old = _oldPlace(download);
+    if (old == null || syncStore.find(download.issueId) != null) return;
+    syncStore.recordProgress(download.issueId,
+        currentPage: old.page, status: old.status, readAt: untimed);
+  }
+
+  // Saves a download's place with the file it has become, unless the file has a
+  // newer one.
+  Future<void> _keepOnFile(
+    DownloadedIssue download,
+    PendingProgress? record, {
+    required String fingerprint,
+    required String location,
+    required String name,
+  }) async {
+    final old = record == null ? _oldPlace(download) : null;
+    final page = record?.currentPage ?? old?.page;
+    final status = record?.status ?? old?.status;
+    if (page == null || status == null) return;
+    // A place only taken from the server isn't reading.
+    final readAt = record == null ||
+            (!record.isDirty && status == 'unread' && page == 0)
+        ? null
+        : record.updatedAt;
+    final comic = await library.find(fingerprint);
+    if (comic != null &&
+        (readAt == null || (comic.lastReadAt?.isAfter(readAt) ?? false))) {
+      return;
+    }
+    await library.save((comic ??
+            DeviceComic(
+              fingerprint: fingerprint,
+              name: name,
+              location: location,
+              pageCount: download.pageCount,
+              currentPage: 0,
+              status: 'unread',
+            ))
+        .copyWith(currentPage: page, status: status, lastReadAt: readAt));
   }
 
   // True if the link has gone. It stays if the place couldn't be saved.
