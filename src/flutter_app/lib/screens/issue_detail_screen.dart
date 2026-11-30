@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/issue.dart';
 import '../models/local_file.dart';
 import '../services/api_service.dart';
+import '../services/download_mover.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
@@ -10,6 +13,7 @@ import '../widgets/blurred_backdrop.dart';
 import 'browse_screen.dart' show BrowseFilter;
 import '../widgets/nav_rail.dart' show NavKind;
 import '../widgets/local_file_panel.dart' show bytesWords;
+import '../widgets/move_to_folder.dart';
 
 class IssueDetailScreen extends StatefulWidget {
   final int issueId;
@@ -20,6 +24,9 @@ class IssueDetailScreen extends StatefulWidget {
   /// The card of an issue's copy on this device, if it has one.
   final Future<LocalFile?> Function(int issueId)? onDevice;
 
+  /// Moves a download into a folder.
+  final DownloadMover? mover;
+
   const IssueDetailScreen({
     super.key,
     required this.issueId,
@@ -27,6 +34,7 @@ class IssueDetailScreen extends StatefulWidget {
     required this.downloads,
     required this.sync,
     this.onDevice,
+    this.mover,
   });
 
   @override
@@ -120,6 +128,17 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
+  }
+
+  // The box then shows the file the download has become.
+  Future<void> _move() async {
+    final id = _issue!.id;
+    final outcome = await moveToFolder(context, widget.mover!, id);
+    if (outcome != MoveOutcome.moved) return;
+    unawaited(widget.sync.syncNow());
+    if (!mounted || _issue?.id != id) return;
+    setState(() => _copy = null);
+    await _loadCopy(id);
   }
 
   Future<void> _confirmRemoveDownload() async {
@@ -316,7 +335,13 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               ],
                               if (_copy case final copy?) ...[
                                 const SizedBox(height: 12),
-                                _OnThisDevice(copy),
+                                _OnThisDevice(
+                                  copy,
+                                  onMove: copy.isDownload &&
+                                          (widget.mover?.supported ?? false)
+                                      ? _move
+                                      : null,
+                                ),
                               ],
                               Divider(height: 36, color: colors.border),
                               Text('Summary', style: text.eyebrow()),
@@ -367,7 +392,9 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
 // The file this issue is read from on this device.
 class _OnThisDevice extends StatelessWidget {
   final LocalFile file;
-  const _OnThisDevice(this.file);
+  /// Set for a download that can be moved into a folder.
+  final VoidCallback? onMove;
+  const _OnThisDevice(this.file, {this.onMove});
 
   @override
   Widget build(BuildContext context) {
@@ -382,16 +409,45 @@ class _OnThisDevice extends StatelessWidget {
         border: Border.all(color: colors.border),
         borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text('ON THIS DEVICE', style: text.eyebrow()),
-          const SizedBox(height: 4),
-          Text(file.fileName, style: text.label(size: 14)),
-          Text(
-            [file.fullLocation, if (bytes != null) bytesWords(bytes)].join(' · '),
-            style: text.meta(size: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('ON THIS DEVICE', style: text.eyebrow()),
+                const SizedBox(height: 4),
+                Text(file.fileName, style: text.label(size: 14)),
+                Text(
+                  [file.fullLocation, if (bytes != null) bytesWords(bytes)]
+                      .join(' · '),
+                  style: text.meta(size: 12),
+                ),
+                if (onMove != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Move it to a folder to see it in your file manager and '
+                    'keep it if the app is uninstalled. Still one copy.',
+                    style: text.secondary(size: 12),
+                  ),
+                ],
+              ],
+            ),
           ),
+          if (onMove != null) ...[
+            const SizedBox(width: 16),
+            OutlinedButton(
+              onPressed: onMove,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.textPrimary,
+                side: BorderSide(color: colors.borderStrong),
+                minimumSize: const Size(0, 40),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
+              ),
+              child: const Text('Move to a folder'),
+            ),
+          ],
         ],
       ),
     );

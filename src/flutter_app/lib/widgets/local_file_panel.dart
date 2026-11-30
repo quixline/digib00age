@@ -8,7 +8,14 @@ import '../theme/tokens.dart';
 import 'local_file_card.dart';
 import 'status_badge.dart';
 
-enum LocalFileAction { read, markRead, markUnread, deleteDownload, remove }
+enum LocalFileAction {
+  read,
+  markRead,
+  markUnread,
+  moveToFolder,
+  deleteDownload,
+  remove,
+}
 
 /// "48 MB", or "512 KB" under a megabyte.
 String bytesWords(int bytes) => bytes >= 1024 * 1024
@@ -38,10 +45,11 @@ String asOfWords(DateTime at) {
 }
 
 /// Shows the panel; null if it is closed without choosing anything. [asOf] is
-/// when the server last answered, which what it says is dated by.
+/// when the server last answered, which what it says is dated by. [canMove] is
+/// whether a download can be moved into a folder here.
 Future<LocalFileAction?> showLocalFilePanel(
         BuildContext context, LocalFile file,
-        {required bool online, DateTime? asOf}) =>
+        {required bool online, DateTime? asOf, bool canMove = false}) =>
     showGeneralDialog<LocalFileAction>(
       context: context,
       barrierDismissible: true,
@@ -50,7 +58,8 @@ Future<LocalFileAction?> showLocalFilePanel(
       transitionDuration: AppMotion.railDuration,
       pageBuilder: (_, _, _) => Align(
         alignment: Alignment.centerRight,
-        child: LocalFilePanel(file: file, online: online, asOf: asOf),
+        child: LocalFilePanel(
+            file: file, online: online, asOf: asOf, canMove: canMove),
       ),
       transitionBuilder: (_, animation, _, child) => SlideTransition(
         position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(
@@ -61,12 +70,17 @@ Future<LocalFileAction?> showLocalFilePanel(
 
 class LocalFilePanel extends StatelessWidget {
   const LocalFilePanel(
-      {super.key, required this.file, required this.online, this.asOf});
+      {super.key,
+      required this.file,
+      required this.online,
+      this.asOf,
+      this.canMove = false});
 
   final LocalFile file;
   /// Whether the server can be reached.
   final bool online;
   final DateTime? asOf;
+  final bool canMove;
 
   @override
   Widget build(BuildContext context) {
@@ -161,10 +175,26 @@ class LocalFilePanel extends StatelessWidget {
                         : LocalFileAction.markRead),
                   ),
                 if (file.isDownload)
-                  _Button(
-                    'Delete download',
-                    () => choose(LocalFileAction.deleteDownload),
-                    colour: Theme.of(context).colorScheme.error,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (canMove) ...[
+                        Expanded(
+                          child: _Button(
+                            'Move to a folder',
+                            () => choose(LocalFileAction.moveToFolder),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: _Button(
+                          'Delete download',
+                          () => choose(LocalFileAction.deleteDownload),
+                          colour: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
                   )
                 else if (file.folder == null)
                   _Button(

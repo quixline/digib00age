@@ -5,6 +5,7 @@ import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
+import 'package:digib00age/services/download_mover.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
@@ -83,6 +84,7 @@ class _Page {
   late final FolderService folders;
   late final MatchedCopies copies;
   final matches = MemoryMatchStore();
+  final mover = FakeMover();
   DateTime? asOf;
 }
 
@@ -195,6 +197,7 @@ void main() {
           onAddFile: canPick ? () => page.picks++ : null,
           onSettingsReturn: () {},
           onRetry: () => page.retries++,
+          mover: page.mover,
         ),
       ),
     ));
@@ -1125,6 +1128,81 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('moving a download', () {
+    Future<void> openPanel(WidgetTester tester, _Page page) =>
+        tap(tester, find.text('The Foundry #1'));
+
+    testWidgets("a download's panel offers it beside Delete download",
+        (tester) async {
+      final page = await show(tester, downloaded: [7], online: false);
+      await openPanel(tester, page);
+
+      expect(find.text('Move to a folder'), findsOneWidget);
+      expect(tester.getCenter(find.text('Move to a folder')).dy,
+          tester.getCenter(find.text('Delete download')).dy);
+    });
+
+    testWidgets("a folder's file has none", (tester) async {
+      await show(tester, folders: {
+        _tree: ['Moons.cbz']
+      });
+
+      await tap(tester, find.text('Moons'));
+
+      expect(find.byType(LocalFilePanel), findsOneWidget);
+      expect(find.text('Move to a folder'), findsNothing);
+    });
+
+    testWidgets('nor does a download where folders are not supported',
+        (tester) async {
+      final page = await show(tester,
+          downloaded: [7],
+          online: false,
+          prepare: (page) => page.mover.supported = false);
+      await openPanel(tester, page);
+
+      expect(find.text('Delete download'), findsOneWidget);
+      expect(find.text('Move to a folder'), findsNothing);
+    });
+
+    testWidgets('afterwards the card shows the folder and waiting progress '
+        'is sent', (tester) async {
+      final page = await show(tester, downloaded: [7], online: false);
+      page.api.onSync = (_) async => {'results': <Object>[]};
+      page.mover.onMoved = (id) async {
+        page.downloads.forget(id);
+        final listing = _listing(_tree, ['The Foundry 1.cbz']);
+        await page.files.addFolder(AddedFolder(
+            tree: _tree, name: 'Comics', addedAt: DateTime.utc(2026)));
+        await page.files.replaceFolderFiles(_tree, [
+          for (final f in listing)
+            FoundFile(
+                location: f['uri'] as String,
+                name: f['name'] as String,
+                path: '',
+                size: 2048,
+                modified: 1),
+        ]);
+        page.store.recordProgress(7, currentPage: 2, status: 'reading');
+      };
+      await openPanel(tester, page);
+
+      await tester.tap(find.text('Move to a folder'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Moving…'), findsOneWidget);
+      page.mover
+          .finish((outcome: MoveOutcome.moved, folder: 'Download/Comics'));
+      await tester.pumpAndSettle();
+
+      expect(page.mover.calls, [7]);
+      expect(find.text('Moved to Download/Comics'), findsOneWidget);
+      expect(find.text('Download/Comics'), findsOneWidget);
+      expect(find.text('In app'), findsNothing);
+      expect(page.api.syncPayloads, hasLength(1));
     });
   });
 

@@ -11,6 +11,7 @@ import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
+import 'package:digib00age/services/download_mover.dart';
 import 'package:digib00age/services/fd_source.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/match_store.dart';
@@ -90,6 +91,33 @@ class FakeApi extends ApiService {
   Future<bool> markUnread(int issueId) async {
     markCalls.add((issueId, false));
     return markSucceeds;
+  }
+}
+
+/// A move held until the test ends it; the real one is covered in
+/// download_mover_test.dart.
+class FakeMover extends Fake implements DownloadMover {
+  @override
+  bool supported = true;
+  /// False for a move given up before a folder is chosen.
+  bool choosesFolder = true;
+  final calls = <int>[];
+  /// What the move does to the device when it succeeds.
+  Future<void> Function(int issueId)? onMoved;
+  // Made inside move(), so that it belongs to the test's fake-async zone.
+  late Completer<MoveResult> _end;
+
+  void finish(MoveResult result) => _end.complete(result);
+
+  @override
+  Future<MoveResult> move(int issueId,
+      {required void Function() onCopying}) async {
+    calls.add(issueId);
+    _end = Completer<MoveResult>();
+    if (choosesFolder) onCopying();
+    final result = await _end.future;
+    if (result.outcome == MoveOutcome.moved) await onMoved?.call(issueId);
+    return result;
   }
 }
 

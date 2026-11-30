@@ -8,6 +8,7 @@ import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/screens/issue_detail_screen.dart';
 import 'package:digib00age/screens/series_detail_screen.dart';
+import 'package:digib00age/services/download_mover.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/settings_service.dart';
@@ -109,7 +110,7 @@ void main() {
   }
 
   Future<void> hostIssue(WidgetTester tester,
-          {Future<LocalFile?> Function(int)? onDevice}) =>
+          {Future<LocalFile?> Function(int)? onDevice, DownloadMover? mover}) =>
       host(
           tester,
           () => IssueDetailScreen(
@@ -117,7 +118,8 @@ void main() {
               api: api,
               downloads: downloads,
               sync: sync,
-              onDevice: onDevice));
+              onDevice: onDevice,
+              mover: mover));
 
   // A copy of issue 7 on this device: the download if there is one, and
   // otherwise a matched file.
@@ -160,6 +162,54 @@ void main() {
     expect(find.text('ON THIS DEVICE'), findsOneWidget);
     expect(find.text('The Foundry 1.cbz'), findsOneWidget);
     expect(find.text('In app · 3 MB'), findsOneWidget);
+  });
+
+  const note = 'Move it to a folder to see it in your file manager and keep it '
+      'if the app is uninstalled. Still one copy.';
+
+  testWidgets("a download's box offers the move, then shows the moved file",
+      (tester) async {
+    downloads.add(7);
+    final mover = FakeMover()
+      ..onMoved = (id) async => downloads.entries.remove(id);
+    await hostIssue(tester,
+        mover: mover,
+        onDevice: (id) async =>
+            copy(download: downloads.entries.containsKey(id)));
+    expect(find.text(note), findsOneWidget);
+
+    await tester.tap(find.text('Move to a folder'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Moving…'), findsOneWidget);
+
+    mover.finish((outcome: MoveOutcome.moved, folder: 'Download/Comics'));
+    await tester.pumpAndSettle();
+
+    expect(mover.calls, [7]);
+    expect(find.text('foundry.cbz'), findsOneWidget);
+    expect(find.text('✓ On this device'), findsOneWidget);
+    expect(find.text('Move to a folder'), findsNothing);
+    expect(find.text(note), findsNothing);
+  });
+
+  testWidgets('a matched file has no move', (tester) async {
+    await hostIssue(tester,
+        mover: FakeMover(), onDevice: (_) async => copy(download: false));
+
+    expect(find.text('Move to a folder'), findsNothing);
+    expect(find.text(note), findsNothing);
+  });
+
+  testWidgets('no move where folders are not supported', (tester) async {
+    downloads.add(7);
+    await hostIssue(tester,
+        mover: FakeMover()..supported = false,
+        onDevice: (_) async => copy(download: true));
+
+    expect(find.text('ON THIS DEVICE'), findsOneWidget);
+    expect(find.text('Move to a folder'), findsNothing);
+    expect(find.text(note), findsNothing);
   });
 
   testWidgets('no copy, no box', (tester) async {

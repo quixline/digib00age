@@ -1,4 +1,4 @@
-// Local files (v2.8 Items 2 and 3): the comics on this device, shown the same
+// Local files (v2.8 Items 2, 3 and 6): the comics on this device, shown the same
 // way whether or not the server can be reached.
 import 'dart:async';
 
@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../models/local_file.dart';
 import '../route_observer.dart';
 import '../services/device_location.dart';
+import '../services/download_mover.dart';
 import '../services/file_details.dart';
 import '../services/folder_service.dart';
 import '../services/issue_check.dart';
@@ -22,6 +23,7 @@ import '../widgets/local_file_card.dart';
 import '../widgets/local_file_panel.dart';
 import '../widgets/local_search_delegate.dart';
 import '../widgets/manage_folders_dialog.dart';
+import '../widgets/move_to_folder.dart';
 import '../widgets/on_app_resume.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/status_badge.dart';
@@ -47,6 +49,7 @@ class LocalFilesScreen extends StatefulWidget {
     this.onAddFile,
     required this.onSettingsReturn,
     required this.onRetry,
+    this.mover,
   });
 
   final LocalFilesService service;
@@ -74,6 +77,9 @@ class LocalFilesScreen extends StatefulWidget {
 
   /// Asks for the server again.
   final VoidCallback onRetry;
+
+  /// Moves a download into a folder.
+  final DownloadMover? mover;
 
   @override
   State<LocalFilesScreen> createState() => _LocalFilesScreenState();
@@ -290,7 +296,9 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
       file = updated ?? file;
     }
     final action = await showLocalFilePanel(context, file,
-        online: widget.online.value, asOf: widget.detailsAsOf());
+        online: widget.online.value,
+        asOf: widget.detailsAsOf(),
+        canMove: widget.mover?.supported ?? false);
     if (action == null || !mounted) return;
     try {
       switch (action) {
@@ -302,6 +310,11 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
           await widget.service
               .markRead(file, read: action == LocalFileAction.markRead);
           if (file.progressIssueId != null) unawaited(widget.sync.syncNow());
+        case LocalFileAction.moveToFolder:
+          if (await moveToFolder(context, widget.mover!, file.issueId!) ==
+              MoveOutcome.moved) {
+            unawaited(_send());
+          }
         case LocalFileAction.deleteDownload:
           if (!await _confirmDelete()) return;
           await widget.service.deleteDownload(file);
