@@ -1,11 +1,15 @@
 import 'package:path/path.dart' as p;
 
 import '../services/issue_check.dart';
+import 'held_issue.dart';
 import 'issue.dart';
 
-class DownloadedIssue {
+class DownloadedIssue implements HeldIssue {
+  @override
   final int issueId;
+  @override
   final String series;
+  @override
   final String? number;
   final String? title;
   final String localFilePath;
@@ -17,12 +21,14 @@ class DownloadedIssue {
   final bool otherComic;
   // As the server last described it; absent on older downloads. The page count
   // is the server's own, which can differ from [pageCount].
+  @override
   final int? volume;
   final int? serverPageCount;
-  // The issue that follows this one on the server. [nextChecked] is false until
-  // that is known; true with no id means nothing follows.
+  @override
   final int? nextIssueId;
+  @override
   final String? nextNumber;
+  @override
   final bool nextChecked;
 
   DownloadedIssue({
@@ -85,8 +91,7 @@ class DownloadedIssue {
         nextChecked: nextChecked,
       );
 
-  /// This record with what follows it: [id] null means nothing does, and
-  /// [checked] false means it isn't known.
+  @override
   DownloadedIssue withNext(int? id, String? number, {bool checked = true}) =>
       DownloadedIssue(
         issueId: issueId,
