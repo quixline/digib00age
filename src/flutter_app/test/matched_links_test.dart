@@ -53,6 +53,20 @@ void main() {
     expect(links.all().keys, [8]);
   });
 
+  test('a change made elsewhere is seen, and a copy of all is its own',
+      () async {
+    final prefs = (await loadSettings()).prefs;
+    final here = MatchedLinks(prefs), there = MatchedLinks(prefs);
+    here.put(const MatchedIssue(issueId: 7, fingerprint: 'a', series: 'A'));
+    expect(there.find(7), isNotNull);
+
+    here.all().remove(7);
+    expect(there.find(7), isNotNull);
+
+    there.remove(7);
+    expect(here.find(7), isNull);
+  });
+
   test('new labels keep the volume and what follows', () {
     const link = MatchedIssue(
       issueId: 7,

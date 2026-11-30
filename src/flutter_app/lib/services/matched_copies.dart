@@ -4,6 +4,7 @@
 // for a download. Making a link queues the place saved on the device; breaking
 // one copies the record back there. Progress must never reach another comic, so
 // the server is asked to confirm a link before anything is sent for it.
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
@@ -46,13 +47,21 @@ class MatchedCopies {
   /// The most the server takes in one call.
   static const _batchSize = 500;
 
-  Future<void> _last = Future.value();
+  // Done when the change last begun is; null while none is under way.
+  Future<void>? _last;
 
   // Changes run one at a time.
-  Future<T> _inTurn<T>(Future<T> Function() change) {
-    final result = _last.then((_) => change());
-    _last = result.then((_) {}, onError: (Object _) {});
-    return result;
+  Future<T> _inTurn<T>(Future<T> Function() change) async {
+    final before = _last;
+    final done = Completer<void>();
+    _last = done.future;
+    try {
+      if (before != null) await before;
+      return await change();
+    } finally {
+      if (identical(_last, done.future)) _last = null;
+      done.complete();
+    }
   }
 
   /// Links the file with [fingerprint] to [issue]. True if the place saved on

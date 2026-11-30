@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:app_links/app_links.dart';
 import 'services/file_catalogue.dart';
 import 'services/match_store.dart';
+import 'services/matched_copies.dart';
 import 'services/api_service.dart';
 import 'services/settings_service.dart';
 import 'services/local_cbz_service.dart';
@@ -61,11 +62,20 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     _localCbz = LocalCbzService();
     _downloads = DownloadService(_api, widget.settings, _localCbz);
     _syncStore = SyncStore(widget.settings.prefs);
-    _syncService = SyncService(_api, _syncStore, widget.settings, _downloads);
     final database = SqliteDeviceLibrary();
     _deviceLibrary = widget.library ?? database;
     _files = widget.files ?? database;
     _matches = widget.matches ?? database;
+    _syncService = SyncService(_api, _syncStore, widget.settings, _downloads,
+        copies: MatchedCopies(
+          api: _api,
+          settings: widget.settings,
+          syncStore: _syncStore,
+          downloads: _downloads,
+          library: _deviceLibrary,
+          files: _files,
+          matches: _matches,
+        ));
     // A move that fails loses nothing, and is tried again next time.
     _recentMoved =
         moveRecentFiles(widget.settings, _files).catchError((Object _) {});
@@ -199,9 +209,10 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             issueId: args.issueId,
             name: args.name,
             oldPath: args.oldPath,
-            syncStore: args.issueId != null ? _syncStore : null,
-            downloads: args.issueId != null ? _downloads : null,
-            syncService: args.issueId != null ? _syncService : null,
+            // A file that isn't a download may be a matched one.
+            syncStore: _syncStore,
+            downloads: _downloads,
+            syncService: _syncService,
             library: args.issueId == null ? _deviceLibrary : null,
             files: args.issueId == null ? _files : null,
           ),
