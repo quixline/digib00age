@@ -75,14 +75,19 @@ class SettingsService {
   set serverUrl(String v) => _prefs.setString(_keyServerUrl, tidyServerUrl(v));
 
   /// A typed server address as it is used: with "http://" unless it names a
-  /// scheme, and no trailing slash.
+  /// scheme, which is put in small letters, and no trailing slash.
   static String tidyServerUrl(String url) {
-    final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-    return 'http://$trimmed';
+    final typed = url.trim();
+    final scheme = _scheme.matchAsPrefix(typed);
+    final rest =
+        typed.substring(scheme?.end ?? 0).replaceAll(RegExp(r'/+$'), '');
+    return '${scheme?[1]?.toLowerCase() ?? 'http'}://$rest';
   }
+
+  static final _scheme = RegExp('(https?)://', caseSensitive: false);
+
+  /// Whether a typed address names a server at all.
+  static bool namesAServer(String url) => !tidyServerUrl(url).endsWith('://');
 
   // "scroll" or "page"
   String get readingMode => _prefs.getString(_keyReadingMode) ?? 'scroll';

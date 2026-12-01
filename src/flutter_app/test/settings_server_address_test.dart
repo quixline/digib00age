@@ -16,6 +16,11 @@ void main() {
   late ApiService api;
   late List<String> asked;
 
+  Future<void> open(WidgetTester tester) async {
+    await tester.tap(find.text('settings'));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> show(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 2000);
     tester.view.devicePixelRatio = 1;
@@ -25,8 +30,18 @@ void main() {
     asked = [];
     await tester.pumpWidget(MaterialApp(
       theme: buildDarkTheme(),
-      home: SettingsScreen(settings: settings, api: api),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) =>
+                    SettingsScreen(settings: settings, api: api))),
+            child: const Text('settings'),
+          ),
+        ),
+      ),
     ));
+    await open(tester);
   }
 
   // Taps Test connection against a server that answers any ping.
@@ -46,6 +61,9 @@ void main() {
     ('http://192.168.0.151:9800/', 'http://192.168.0.151:9800'),
     ('  quixy:9800//  ', 'http://quixy:9800'),
     ('https://comics.example/', 'https://comics.example'),
+    // A keyboard may capitalise the scheme.
+    ('Http://quixy:9800', 'http://quixy:9800'),
+    ('HTTPS://Comics.example/', 'https://Comics.example'),
   ]) {
     testWidgets('"$typed" is tested as $used', (tester) async {
       await show(tester);
@@ -53,7 +71,8 @@ void main() {
 
       await testConnection(tester);
 
-      expect(asked, ['$used/api/ping']);
+      // A request writes a host name in small letters.
+      expect(asked, [Uri.parse('$used/api/ping').toString()]);
       expect(find.text('Connected successfully'), findsOneWidget);
     });
 
@@ -66,6 +85,30 @@ void main() {
 
       expect(settings.serverUrl, used);
       expect(api.baseUrl, used);
+    });
+  }
+
+  for (final typed in ['', '   ', 'http://', 'HTTPS://', '/']) {
+    testWidgets('saving "$typed" keeps the address there was', (tester) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'quixy:9800');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      // Its message goes before the next one can show.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await open(tester);
+
+      await tester.enterText(find.byType(TextField), typed);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(settings.serverUrl, 'http://quixy:9800');
+      expect(api.baseUrl, 'http://quixy:9800');
+      expect(
+          find.text("Settings saved. The server address was empty, so it "
+              "wasn't changed."),
+          findsOneWidget);
     });
   }
 }

@@ -51,11 +51,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _save() {
-    widget.settings.serverUrl = _urlController.text.trim();
-    // As saved, not as typed.
-    widget.api.baseUrl = widget.settings.serverUrl;
+    final typed = _urlController.text;
+    // An empty address would reach nothing: the one there was stays.
+    final named = SettingsService.namesAServer(typed);
+    if (named) {
+      widget.settings.serverUrl = typed;
+      // As saved, not as typed.
+      widget.api.baseUrl = widget.settings.serverUrl;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Settings saved')),
+      SnackBar(
+        content: Text(named
+            ? 'Settings saved'
+            : "Settings saved. The server address was empty, so it wasn't "
+                'changed.'),
+      ),
     );
     Navigator.of(context).pop(true); // signal that URL changed
   }
