@@ -706,8 +706,10 @@ void main() {
     await copies.link('moons', _server(7));
     await copies.link('unlisted', _server(8));
 
+    // A CBR that has been read is a copy like any other (v2.9 Item 4).
     expect(await copies.locations('moons'), [
       (location: '$_tree/a', name: 'a.cbz'),
+      (location: '$_tree/b', name: 'b.cbr'),
       (location: '/x/c.cbz', name: 'c.cbz'),
     ]);
     expect((await copies.onDevice()).map((l) => l.issueId), [7]);

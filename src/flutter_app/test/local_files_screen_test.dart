@@ -848,8 +848,8 @@ void main() {
       expect(inDialog('Remove'), findsOneWidget);
     });
 
-    testWidgets('a CBR card says it isn\'t supported and opens a panel with no '
-        'reading', (tester) async {
+    testWidgets('a CBR that can\'t be read says it isn\'t supported and opens a '
+        'panel with no reading', (tester) async {
       final page = await show(tester, folders: {
         _tree: ['Ledger.cbr'],
       });
@@ -861,7 +861,8 @@ void main() {
       expect(find.descendant(
               of: card('Ledger'), matching: find.byType(StatusBadge)),
           findsNothing);
-      expect(page.reader.asked, isEmpty);
+      // It was tried, as a CBZ is, and gave no details.
+      expect(page.reader.asked, [_at(_tree, 'Ledger.cbr')]);
 
       await tap(tester, find.byTooltip('List view'));
       expect(find.text('CBR not supported yet'), findsOneWidget);
@@ -890,6 +891,30 @@ void main() {
             findsNothing,
             reason: words);
       }
+    });
+
+    testWidgets('a CBR the app can read is a card that opens for reading '
+        '(v2.9 Item 4)', (tester) async {
+      await show(tester, folders: {
+        _tree: ['Ledger.cbr'],
+      }, details: [
+        FileDetails(
+            location: _at(_tree, 'Ledger.cbr'),
+            fingerprint: 'led',
+            stamp: 1,
+            pageCount: 10,
+            sizeBytes: 2048),
+      ]);
+
+      expect(find.text('CBR not supported yet'), findsNothing);
+      expect(find.descendant(
+              of: card('Ledger'), matching: find.byType(StatusBadge)),
+          findsOneWidget);
+
+      await tap(tester, find.text('Ledger'));
+
+      expect(find.text('Start reading'), findsOneWidget);
+      expect(find.text("CBR isn't supported yet"), findsNothing);
     });
 
     testWidgets("a folder file's panel explains how to remove it",

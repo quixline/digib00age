@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "com.digib00age.digib00age"
-    compileSdk = 36
+    // libarchive-android 1.1.7 (v2.9 Item 4) asks to be built against 37.2.
+    // This changes what the app is built against, not which devices run it.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -42,4 +44,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Unpacks the pages of a CBR (RarUnpacker.kt). Its licence notices are in
+    // assets/licences and the repo's NOTICE.
+    implementation("me.zhanghai.android.libarchive:library:1.1.7")
 }

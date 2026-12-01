@@ -80,11 +80,10 @@ void main() {
     }
   });
 
-  test('a CBR still can\'t be opened for reading: that is Item 4', () {
+  test('a CBR\'s pages are listed, but are not read all at once', () {
     final service = LocalCbzService();
-    expect(() => service.listPages('$_dir/plain_rar5.cbr'),
-        throwsFormatException);
-    expect(() => service.readPage('$_dir/plain_rar4.cbr', 0),
-        throwsFormatException);
+    expect(service.listPages('$_dir/plain_rar5.cbr'), hasLength(3));
+    // They are unpacked first: readPageAsync (rar_reading_test.dart).
+    expect(() => service.readPage('$_dir/plain_rar5.cbr', 0), throwsStateError);
   });
 }

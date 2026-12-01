@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'archive_listing.dart';
 import 'fd_source.dart';
+import 'rar_pages.dart';
 import 'rar_reader.dart';
+import 'rar_unpacker.dart';
 import 'zip_reader.dart';
 
 const _imageExts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
@@ -58,7 +62,12 @@ bool _isPage(String name) =>
 // A RAR's pages, by name. A RAR whose list can't be trusted, or that can't be
 // unpacked a page at a time, says why instead. The reasons come in this order
 // (v2.9 Item 2; `SPEC.md` §19). Solid RAR5 is readable.
-Map<String, PageEntry> _rarPages(ZipSource source) {
+Map<String, PageEntry> _rarPages(ZipSource source) =>
+    _rarSelection(source).pages;
+
+// The same, with the list the pages came from.
+({RarListing listing, Map<String, RarEntry> pages}) _rarSelection(
+    ZipSource source) {
   final listing = readRarListing(source);
   final files = listing.entries.where((e) => !e.isDirectory);
   if (listing.headersEncrypted || files.any((e) => e.encrypted)) {
@@ -78,7 +87,7 @@ Map<String, PageEntry> _rarPages(ZipSource source) {
   if (pages.values.any((e) => !e.hasChecksum)) {
     throw ArchiveUnreadable(UnreadableReason.noChecksums);
   }
-  return pages;
+  return (listing: listing, pages: pages);
 }
 
 bool _isRar(ZipSource source) {
@@ -176,13 +185,21 @@ class _Held {
 
 class LocalCbzService {
   /// The app uses the defaults; tests pass their own descriptors.
-  LocalCbzService(
-      {this._descriptors = const LibcDescriptors(), bool? onAndroid})
-      : _android = onAndroid ?? Platform.isAndroid;
+  LocalCbzService({
+    this._descriptors = const LibcDescriptors(),
+    bool? onAndroid,
+    this._unpacker,
+    this._pagesFolder,
+  }) : _android = onAndroid ?? Platform.isAndroid;
 
   final Descriptors _descriptors;
   final bool _android;
   final _held = <String, _Held>{};
+
+  // What unpacks a CBR's pages: made when the first is wanted, so that a CBZ
+  // never needs it. Where the pages are put is a folder under the app's cache.
+  RarUnpacker? _unpacker;
+  final Directory? _pagesFolder;
 
   /// Whether this platform has a picker for device files.
   bool get canPickFiles => _android;
@@ -331,9 +348,6 @@ class LocalCbzService {
   final _pages = <int, Uint8List>{};
   int _heldBytes = 0;
 
-  Map<String, ZipEntry> _imageEntries(String filePath) =>
-      _pageEntries(_source(filePath));
-
   /// Reads a comic's facts without opening it for reading: it has its own
   /// descriptor, and the open comic and its held pages are left alone. Throws
   /// if the file can't be read.
@@ -352,9 +366,79 @@ class LocalCbzService {
   void _loadList(String filePath) {
     if (_cachedPath == filePath) return;
     clear();
-    _entries = _imageEntries(filePath);
-    _names = _entries.keys.toList()..sort();
+    final source = _source(filePath);
+    if (_isRar(source)) {
+      final (:listing, :pages) = _rarSelection(source);
+      _names = pages.keys.toList()..sort();
+      _rarItems = [
+        for (var i = 0; i < _names.length; i++)
+          UnpackItem(
+            ordinal: listing.ordinals[pages[_names[i]]]!,
+            index: i,
+            crc32: pages[_names[i]]!.crc32,
+            size: pages[_names[i]]!.size,
+          ),
+      ];
+      _rarSolid = listing.solid;
+    } else {
+      _entries = _pageEntries(source);
+      _names = _entries.keys.toList()..sort();
+    }
     _cachedPath = filePath;
+  }
+
+  // The open comic is a RAR, whose pages are unpacked into files.
+  List<UnpackItem>? _rarItems;
+  var _rarSolid = false;
+  RarPages? _rar;
+  Future<RarPages>? _rarMaking;
+  var _comics = 0;
+  final _problems = StreamController<UnpackError>.broadcast();
+
+  /// Something went wrong that the person reading should be told about: the
+  /// tablet is full.
+  Stream<UnpackError> get problems => _problems.stream;
+
+  /// Whether the pages of the open comic at [filePath] come from
+  /// [readPageAsync] because they must be unpacked first, as a CBR's do. A
+  /// CBZ's are read at once with [readPage]. Known once [listPages] has read the
+  /// comic's list.
+  bool pagesAreAsync(String filePath) =>
+      _cachedPath == filePath && _rarItems != null;
+
+  Future<RarPages> _rarFor(String filePath) =>
+      _rarMaking ??= _makeRar(filePath);
+
+  Future<RarPages> _makeRar(String filePath) async {
+    final root = await _pagesRoot();
+    // The comic may have been closed while the folder was being found.
+    if (_cachedPath != filePath) throw PageUnavailable(UnpackError.cancelled);
+    final rar = RarPages(
+      unpacker: _unpacker ??= PlatformRarUnpacker(),
+      source: filePath,
+      folder: Directory(p.join(root.path, '${++_comics}')),
+      pages: _rarItems!,
+      solid: _rarSolid,
+      onProblem: _problems.add,
+    );
+    return _rar = rar;
+  }
+
+  static Future<Directory> _defaultPagesRoot() async => Directory(
+      p.join((await getApplicationCacheDirectory()).path, 'rar_pages'));
+
+  Future<Directory> _pagesRoot() async =>
+      _pagesFolder ?? await _defaultPagesRoot();
+
+  /// Deletes the pages an earlier run of the app left behind.
+  Future<void> cleanUp() async => RarPages.deleteAll(await _pagesRoot());
+
+  /// [cleanUp] for the app's own folder, called as it starts. Never throws: the
+  /// system empties its cache in time anyway.
+  static Future<void> deleteLeftovers() async {
+    try {
+      RarPages.deleteAll(await _defaultPagesRoot());
+    } catch (_) {}
   }
 
   // Returns sorted list of image file names inside the CBZ
@@ -382,6 +466,9 @@ class LocalCbzService {
     if (index < 0 || index >= _names.length) {
       throw RangeError.index(index, _names, 'page');
     }
+    if (_rarItems != null) {
+      throw StateError("A CBR's pages are unpacked first: use readPageAsync");
+    }
     var page = _pages.remove(index);
     if (page == null) {
       page = readZipEntry(_source(filePath), _entries[_names[index]]!);
@@ -392,6 +479,17 @@ class LocalCbzService {
       _heldBytes -= _pages.remove(_pages.keys.first)!.length;
     }
     return page;
+  }
+
+  /// A page's bytes, whatever the kind of comic. A CBR's page is waited for
+  /// while it is unpacked (with the next few, in one go); one that can't be
+  /// unpacked throws [PageUnavailable].
+  Future<Uint8List> readPageAsync(String filePath, int index) async {
+    _loadList(filePath);
+    if (_rarItems == null) return readPage(filePath, index);
+    RangeError.checkValidIndex(index, _names, 'page');
+    final rar = await _rarFor(filePath);
+    return rar.page(index);
   }
 
   // Extract cover thumbnail bytes (first page)
@@ -413,6 +511,12 @@ class LocalCbzService {
     _names = const [];
     _pages.clear();
     _heldBytes = 0;
+    // A CBR's unpacking stops, and its pages go.
+    _rar?.close();
+    _rar = null;
+    _rarMaking = null;
+    _rarItems = null;
+    _rarSolid = false;
   }
 
   String titleFromPath(String filePath) => p.basenameWithoutExtension(filePath);

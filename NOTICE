@@ -32,6 +32,21 @@ own logic. Code added by digib00age to integrate with the vendored copy
 digib00age's GPLv3 like the rest of the project, and is not part of this
 notice.
 
+Component: libarchive, in the Android app (reading CBR files)
+Source: https://www.libarchive.org (version 3.8.8, 23 June 2026), carried to
+  Android by libarchive-android 1.1.7 — https://github.com/zhanghai/libarchive-android
+License: libarchive: BSD 2-clause (with some files in the public domain);
+  libarchive-android: Apache License, Version 2.0 — full text in
+  LICENSE-APACHE at the repository root
+Also bundled in libarchive-android, each under its own terms: bzip2 (BSD-style),
+  liblzma from XZ Utils (BSD Zero Clause), LZ4 (BSD 2-clause), Zstandard (BSD,
+  the BSD option of its dual license) and Mbed TLS (the Apache-2.0 option of its
+  dual license).
+The full notices of all of these are in
+  `src/flutter_app/assets/licences/libarchive.txt`, which the app also shows
+  under Settings → About → Open-source licences. They are used unmodified; the
+  Android app only reads archives with them.
+
 Component: PyMuPDF (imported as `fitz`)
 Source: https://github.com/pymupdf/PyMuPDF
 License: GNU Affero General Public License v3.0 (AGPL-3.0), or a commercial

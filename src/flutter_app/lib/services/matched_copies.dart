@@ -266,12 +266,13 @@ class MatchedCopies {
     }
   }
 
-  // The comics listed on this device, whatever is known of them. CBR can't be
-  // read yet.
+  // The comics listed on this device, whatever is known of them. A CBR only has
+  // details once the app has read it (v2.9 Item 4).
   Future<List<({String location, String name})>> _listed() async => [
         for (final folder in await files.folders())
           for (final f in await files.folderFiles(folder.tree))
-            if (p.extension(f.name).toLowerCase() == '.cbz')
+            if (const {'.cbz', '.cbr'}
+                .contains(p.extension(f.name).toLowerCase()))
               (location: f.location, name: f.name),
         for (final f in await files.opened())
           (location: f.location, name: f.name),
