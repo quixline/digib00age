@@ -41,7 +41,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _testing = true;
       _testResult = '';
     });
-    final testApi = ApiService(url);
+    // Tested as it would be saved (BUG-070).
+    final testApi = ApiService(SettingsService.tidyServerUrl(url));
     final ok = await testApi.checkConnection();
     setState(() {
       _testing = false;
@@ -50,9 +51,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _save() {
-    final url = _urlController.text.trim();
-    widget.settings.serverUrl = url;
-    widget.api.baseUrl = url;
+    widget.settings.serverUrl = _urlController.text.trim();
+    // As saved, not as typed.
+    widget.api.baseUrl = widget.settings.serverUrl;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Settings saved')),
     );
