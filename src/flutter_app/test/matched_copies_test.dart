@@ -228,6 +228,66 @@ void main() {
           (2, readAt, true));
     });
 
+    // A download just made hasn't been asked about by any match check.
+    test('that was never answered about is asked about, and linked', () async {
+      await held(answeredByServer: false);
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      serve({'moons': 7});
+
+      await adopt();
+
+      expect(copies.links.find(7)!.fingerprint, 'moons');
+      expect(store.find(7)!.currentPage, 2);
+      expect(matches.files['moons']!.issueId, 7);
+      expect(matches.issues[7], isNotNull);
+      expect(api.matchCalls.single.issueIds, [7]);
+    });
+
+    test('that the server then says is something else is not linked', () async {
+      await held(answeredByServer: false);
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      serve({});
+
+      await adopt();
+
+      expect(copies.links.all(), isEmpty);
+      expect(library.comics['moons']!.currentPage, 2);
+      expect(matches.files['moons']!.issueId, isNull);
+    });
+
+    test('is left unanswered by a server still reading its comics', () async {
+      await held(answeredByServer: false);
+      serve({}, complete: false);
+
+      await adopt();
+
+      expect(copies.links.all(), isEmpty);
+      expect(matches.files, isEmpty);
+    });
+
+    test("isn't kept waiting for a server that doesn't answer", () async {
+      await held(answeredByServer: false);
+      store.recordProgress(7, currentPage: 2, status: 'reading');
+      api.onMatch = (_, _) => Completer<MatchReply>().future;
+
+      await copies.adopt(downloads.findByIssueId(7)!,
+          fingerprint: 'moons',
+          location: location,
+          name: 'The Foundry 1.cbz',
+          wait: const Duration(milliseconds: 10));
+
+      expect(downloads.findByIssueId(7), isNull);
+      expect(library.comics['moons']!.currentPage, 2);
+    });
+
+    test('is not asked about when the server has already answered', () async {
+      await held();
+
+      await adopt();
+
+      expect(api.matchCalls, isEmpty);
+    });
+
     test('is not linked if the file is known to be something else', () async {
       await held();
       matches.files['moons'] = const FileAnswer(null);

@@ -47,6 +47,9 @@ class MatchedCopies {
   /// if the comic has been read there.
   static final untimed = DateTime.utc(1970);
 
+  /// How long a move waits for the server to say which comic a download is.
+  static const askWait = Duration(seconds: 2);
+
   /// The most the server takes in one call.
   static const _batchSize = 500;
 
@@ -83,14 +86,16 @@ class MatchedCopies {
   /// Takes [download] off the download list: the file at [location], called
   /// [name], whose pages give [fingerprint], is now its copy. The app's own file
   /// is left to the caller. Its place carries on as the issue's if the server
-  /// has said which comic this is; otherwise it stays on the device with the
-  /// file, and nothing of it is sent. Throws, leaving the download as it was, if
-  /// it has changed meanwhile or the place can't be saved.
+  /// has said which comic this is, being asked now, for up to [wait], if it
+  /// never has been; otherwise it stays on the device with the file, and nothing
+  /// of it is sent. Throws, leaving the download as it was, if it has changed
+  /// meanwhile or the place can't be saved.
   Future<void> adopt(
     DownloadedIssue download, {
     required String fingerprint,
     required String location,
     required String name,
+    Duration wait = askWait,
   }) =>
       _inTurn(() async {
         final id = download.issueId;
@@ -103,6 +108,9 @@ class MatchedCopies {
           return now;
         }
 
+        if (held().isOnServer && await matches.serverIssue(id) == null) {
+          await _askAbout(id, fingerprint, wait);
+        }
         final issue = await matches.serverIssue(id);
         final answer = await matches.fileAnswer(fingerprint);
         bool linkable() =>
@@ -348,6 +356,35 @@ class MatchedCopies {
     syncStore.recordProgress(issueId,
         currentPage: comic.currentPage, status: comic.status, readAt: readAt);
     return true;
+  }
+
+  // Saves what the server says now about a download and its file. Nothing is
+  // saved if it can't say in time.
+  Future<void> _askAbout(int issueId, String fingerprint, Duration wait) async {
+    final server = api.baseUrl;
+    final MatchReply reply;
+    try {
+      reply = await api.match(
+          fingerprints: [fingerprint], issueIds: [issueId]).timeout(wait);
+    } catch (_) {
+      return;
+    }
+    // An answer from the old server says nothing about the new one.
+    if (api.baseUrl != server) return;
+    final found = reply.files[fingerprint];
+    await matches.saveAnswers(
+      files: {
+        if (found != null || reply.complete) fingerprint: FileAnswer(found),
+      },
+      // Never what is said of another comic that now has the download's id.
+      issues: [
+        for (final issue in reply.issues)
+          if (issue.issueId == issueId
+              ? !_blocked(issueId, issue)
+              : issue.issueId == found)
+            issue,
+      ],
+    );
   }
 
   void _dropDownload(DownloadedIssue download) {
