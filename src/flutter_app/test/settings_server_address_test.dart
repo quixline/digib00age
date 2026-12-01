@@ -57,8 +57,8 @@ void main() {
       );
 
   for (final (typed, used) in [
-    ('192.168.0.151:9800', 'http://192.168.0.151:9800'),
-    ('http://192.168.0.151:9800/', 'http://192.168.0.151:9800'),
+    ('192.168.1.10:9800', 'http://192.168.1.10:9800'),
+    ('http://192.168.1.10:9800/', 'http://192.168.1.10:9800'),
     ('  quixy:9800//  ', 'http://quixy:9800'),
     ('https://comics.example/', 'https://comics.example'),
     // A keyboard may capitalise the scheme.
