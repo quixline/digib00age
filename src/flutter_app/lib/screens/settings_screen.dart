@@ -154,6 +154,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => _openUrl('https://digib00age.cc/terms.html'),
           ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('Open-source licences'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'digib00age',
+            ),
+          ),
           const Divider(height: 32),
           Text(
             'digib00age v1.0',

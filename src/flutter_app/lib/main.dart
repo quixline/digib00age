@@ -5,6 +5,7 @@ import 'services/match_store.dart';
 import 'services/matched_copies.dart';
 import 'services/api_service.dart';
 import 'services/settings_service.dart';
+import 'services/licences.dart';
 import 'services/local_cbz_service.dart';
 import 'services/download_service.dart';
 import 'services/sync_store.dart';
@@ -21,6 +22,9 @@ import 'screens/welcome_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerLicences();
+  // Pages unpacked from a CBR by a run that was cut short.
+  await LocalCbzService.deleteLeftovers();
   final settings = await SettingsService.load();
   runApp(Digib00ageApp(settings: settings));
 }

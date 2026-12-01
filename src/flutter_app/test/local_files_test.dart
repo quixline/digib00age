@@ -364,11 +364,41 @@ void main() {
           [_picked('Moons.cbz'), _picked('Other.cbz')]);
     });
 
-    test('a CBR file has no status or progress and only All keeps it',
+    test('a CBR the app has read is a file like any other (v2.9 Item 4)',
         () async {
-      await start({'local_progress:${_inFolder('Ledger.CBR')}': '4/10'});
+      await start();
       await folder(['Ledger.CBR']);
       await read('Ledger.CBR', 'abc');
+      await library.save(comic('abc', page: 5, status: 'reading'));
+
+      final file = await only();
+
+      expect(file.supported, isTrue);
+      expect(file.status, isNotNull);
+      expect((file.currentPage, file.readState), (5, 'reading'));
+      expect(file.pageCount, 10);
+      expect(file.coverPath, '/covers/abc.png');
+      expect(file.canBeMarked, isTrue);
+      for (final filter in LocalFilter.values) {
+        expect(filterFiles([file], filter).length,
+            lessThanOrEqualTo(1),
+            reason: filter.label);
+      }
+    });
+
+    test('a CBR changed since it was read is dimmed until it is read again',
+        () async {
+      await start();
+      await folder(['Ledger.CBR']);
+      await read('Ledger.CBR', 'abc', modified: 7);
+
+      expect((await only()).supported, isFalse);
+    });
+
+    test('a CBR not read yet, or that can not be, has no status or progress '
+        'and only All keeps it', () async {
+      await start({'local_progress:${_inFolder('Ledger.CBR')}': '4/10'});
+      await folder(['Ledger.CBR']);
       await library.save(comic('abc', page: 5, status: 'reading'));
 
       final file = await only();

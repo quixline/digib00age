@@ -231,8 +231,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   Future<void> _readDetails(List<LocalFile> files, int load) async {
     var reordered = false;
     for (final file in files) {
-      // Nothing is read from a kind of file the app can't read.
-      if (!file.supported) continue;
+      // A CBR is tried until it has been read; nothing else unsupported is.
+      if (!file.supported && !file.isCbr) continue;
       final details = await widget.details.read(file.location,
           stamp: file.stamp,
           // Only a folder's listing gives a size without opening the file.

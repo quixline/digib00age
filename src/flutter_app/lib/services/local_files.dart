@@ -461,8 +461,11 @@ class LocalFilesService {
       DeviceComic? Function(String?) comicFor,
       _Known Function(String?) knownFor,
       _Linked? Function(String?) linkedFor) {
-    // CBR isn't read yet, so nothing is known or kept about one.
-    final supported = p.extension(found.name).toLowerCase() == '.cbz';
+    // A CBR is only taken as readable once the app has read it (v2.9 Item 4);
+    // until then, and if it can't be, nothing is known or kept about it.
+    final extension = p.extension(found.name).toLowerCase();
+    final supported =
+        extension == '.cbr' ? current != null : extension == '.cbz';
     final details = supported ? current : null;
     final comic = comicFor(details?.fingerprint);
     final known = knownFor(details?.fingerprint);
@@ -502,8 +505,10 @@ class LocalFilesService {
 
   LocalFile _opened(OpenedFile f, FileDetails? details, DeviceComic? comic,
       _Known known, _Linked? linked) {
-    // CBR isn't read yet. Anything else listed earlier is left to the reader.
-    final supported = p.extension(f.name).toLowerCase() != '.cbr';
+    // A CBR is readable once the app has read it. Anything else listed earlier
+    // is left to the reader.
+    final supported =
+        p.extension(f.name).toLowerCase() != '.cbr' || details != null;
     final record = linked?.record;
     final place = !supported
         ? _unread

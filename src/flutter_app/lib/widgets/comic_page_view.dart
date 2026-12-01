@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_cbz_service.dart';
+import '../services/unpacked_page_image.dart';
 import 'comic_page_image.dart';
 import 'page_scroll_list.dart';
 import 'reader_zoom.dart';
@@ -495,6 +496,15 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
 
   Widget _buildContent(BuildContext context) {
     final cacheWidth = _cacheWidth(context);
+    // A CBR's pages are unpacked first, so each waits for its page (v2.9
+    // Item 4); a CBZ's are in hand at once.
+    final unpacked = widget.localCbz.pagesAreAsync(widget.filePath);
+    ImageProvider pageImage(int i) => ResizeImage(
+          unpacked
+              ? UnpackedPageImage(widget.localCbz, widget.filePath, i)
+              : MemoryImage(_pageAt(i)),
+          width: cacheWidth,
+        );
 
     if (widget.mode == ReadingMode.scroll) {
       return InteractiveViewer(
@@ -512,7 +522,7 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
           // A page takes up room before it is decoded; at no height the list
           // would build, and decode, far more pages than are on screen.
           itemBuilder: (context, i) => ComicPageImage(
-            image: ResizeImage(MemoryImage(_pageAt(i)), width: cacheWidth),
+            image: pageImage(i),
             fit: BoxFit.fitWidth,
             width: double.infinity,
             placeholder: const _ScrollPlaceholder(),
@@ -538,7 +548,20 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
             maxScale: ReaderZoom.maxZoom,
             scaleEnabled: false,
             panEnabled: !pinching,
-            child: Image.memory(_pageAt(i), fit: BoxFit.contain, cacheWidth: cacheWidth),
+            child: unpacked
+                ? ComicPageImage(
+                    image: pageImage(i),
+                    fit: BoxFit.contain,
+                    placeholder: const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    error: const Center(
+                      child: Icon(Icons.broken_image,
+                          color: Colors.white24, size: 64),
+                    ),
+                  )
+                : Image.memory(_pageAt(i),
+                    fit: BoxFit.contain, cacheWidth: cacheWidth),
           );
         },
       ),

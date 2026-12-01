@@ -51,8 +51,12 @@ class LocalFile {
   final String? folder;
   /// The folders between [folder] and the file, "/" between them.
   final String path;
-  /// Whether the app can read this kind of file. CBR can't be, yet.
+  /// Whether the app can read this file. A CBR can once the app has read it
+  /// (v2.9 Item 4); until then, and if it can't be read, it can't.
   final bool supported;
+
+  /// Whether this is a CBR by its name, and so worth trying to read.
+  bool get isCbr => fileName.toLowerCase().endsWith('.cbr');
 
   /// Set for a download only; a matched file's issue is [server]'s.
   final int? issueId;

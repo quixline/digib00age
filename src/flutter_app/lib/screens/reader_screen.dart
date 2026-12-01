@@ -9,6 +9,7 @@ import '../services/file_catalogue.dart';
 import '../services/api_service.dart';
 import '../services/settings_service.dart';
 import '../services/local_cbz_service.dart';
+import '../services/rar_unpacker.dart';
 import '../services/sync_store.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
@@ -378,13 +379,24 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     super.initState();
     _mode = widget.settings.readingMode == 'page' ? ReadingMode.page : ReadingMode.scroll;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _problems = widget.localCbz.problems.listen(_onProblem);
     _load();
+  }
+
+  // A CBR that can't be unpacked because the tablet is full (v2.9 Item 4).
+  StreamSubscription<UnpackError>? _problems;
+
+  void _onProblem(UnpackError problem) {
+    if (problem == UnpackError.noSpace && mounted) {
+      _say("There isn't enough space on this tablet to read this comic.");
+    }
   }
 
   // See ReaderScreen.dispose() — same reasoning, same fix: restore system UI
   // only on an actual pop (PopScope, in build()), never here.
   @override
   void dispose() {
+    unawaited(_problems?.cancel());
     widget.syncService?.syncNow();
     widget.localCbz.clear();
     if (_holding) widget.localCbz.close(widget.filePath);

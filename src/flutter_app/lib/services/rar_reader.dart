@@ -55,7 +55,7 @@ class RarEntry implements PageEntry {
 
 /// What the headers of a RAR say.
 class RarListing {
-  const RarListing({
+  RarListing({
     required this.kind,
     required this.entries,
     required this.solid,
@@ -74,6 +74,18 @@ class RarListing {
 
   /// The list of files is protected by a password, so there is none here.
   final bool headersEncrypted;
+
+  /// Each file's place among the files that are not folders, in the order they
+  /// are stored. How a page is found again by the unpacker, which counts the
+  /// same way (v2.9 Item 4).
+  late final Map<RarEntry, int> ordinals = () {
+    final out = Map<RarEntry, int>.identity();
+    var next = 0;
+    for (final e in entries) {
+      if (!e.isDirectory) out[e] = next++;
+    }
+    return out;
+  }();
 }
 
 // Larger than any real header, so that a damaged size can't ask for a lot.

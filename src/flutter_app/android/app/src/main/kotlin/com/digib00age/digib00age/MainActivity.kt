@@ -53,8 +53,12 @@ class MainActivity : FlutterActivity() {
     // _handleLink) be the single path that receives incoming intents.
     override fun shouldHandleDeeplinking(): Boolean = false
 
+    // Unpacks the pages of a CBR for the reader (v2.9 Item 4).
+    private var rarUnpacker: RarUnpacker? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        rarUnpacker = RarUnpacker(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             // Every call but the two pickers is about one link or path.
             fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
