@@ -537,9 +537,8 @@ def _hash_file(file_path: str) -> str:
 
 
 def _fingerprint_for(file_path: str) -> Optional[str]:
-    """What matches a device's copy to this issue; only CBZ is matched."""
-    if archive_formats.format_for_path(file_path) != "cbz":
-        return None
+    """What matches a device's copy to this issue: its pages, read from the
+    file's list of them, for a CBZ or a CBR (v2.9 Item 3)."""
     return page_fingerprint(file_path)
 
 
