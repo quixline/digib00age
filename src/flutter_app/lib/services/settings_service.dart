@@ -69,12 +69,14 @@ class SettingsService {
 
   String get serverUrl {
     final raw = _prefs.getString(_keyServerUrl) ?? defaultServerUrl;
-    return _normalise(raw);
+    return tidyServerUrl(raw);
   }
 
-  set serverUrl(String v) => _prefs.setString(_keyServerUrl, _normalise(v));
+  set serverUrl(String v) => _prefs.setString(_keyServerUrl, tidyServerUrl(v));
 
-  static String _normalise(String url) {
+  /// A typed server address as it is used: with "http://" unless it names a
+  /// scheme, and no trailing slash.
+  static String tidyServerUrl(String url) {
     final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
