@@ -11,7 +11,7 @@ from datetime import timezone
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, model_validator
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from backend.database import get_db
@@ -58,13 +58,14 @@ def _details(issue: Issue) -> dict:
 
 
 def _complete(db: Session) -> bool:
-    """False while any CBZ on disk is still to be fingerprinted: until then a
-    file with no match may yet have one."""
+    """False while any CBZ or CBR on disk is still to be fingerprinted: until
+    then a file with no match may yet have one."""
+    path = func.lower(Issue.file_path)
     waiting = (
         db.query(Issue.id)
         .filter(Issue.missing == False)  # noqa: E712
         .filter(Issue.page_fingerprint.is_(None))
-        .filter(func.lower(Issue.file_path).like("%.cbz"))
+        .filter(or_(path.like("%.cbz"), path.like("%.cbr")))
         .first()
     )
     return waiting is None
