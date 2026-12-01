@@ -10,9 +10,11 @@ install, deliberately never a digib00age dependency).
 
 import logging
 import os
+import posixpath
 import shutil
 import tempfile
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Optional
 
@@ -21,6 +23,9 @@ from backend import archive_formats
 logger = logging.getLogger(__name__)
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp")
+# Everything the reader serves as a page (routers/reader.py), which a rebuild
+# must therefore not lose or reorder.
+PAGE_EXTENSIONS = IMAGE_EXTENSIONS + (".tif", ".tiff")
 
 
 def find_xml_in_archive(archive_path: str) -> list[str]:
@@ -95,11 +100,52 @@ def _extract_archive_or_raise(archive, extract_dir: str) -> None:
         ) from exc
 
 
+def _is_page(name: str) -> bool:
+    return (
+        name.lower().endswith(PAGE_EXTENSIONS)
+        and not archive_formats.is_macos_junk_entry(name)
+    )
+
+
+def _flat_names(paths: list[str]) -> dict[str, str]:
+    """
+    The name each file takes at the root of a rebuilt archive, by its path
+    within the extracted one (BUG-072).
+
+    Pages keep their own names unless two would clash (ignoring case, for
+    Windows) or the new names would put them in a different reading order.
+    Then every page is numbered in its present order, which is the reader's:
+    sorted by full path. Any other file that clashes gets a number after its
+    name, and a file at the root keeps the plain one.
+    """
+    pages = sorted(p for p in paths if _is_page(p))
+    names = [posixpath.basename(p) for p in pages]
+    if len({n.casefold() for n in names}) < len(names) or sorted(names) != names:
+        width = max(4, len(str(len(names))))
+        names = [f"{i:0{width}d}_{n}" for i, n in enumerate(names, 1)]
+    flat = dict(zip(pages, names))
+
+    taken = {n.casefold() for n in names}
+    others = (p for p in paths if p not in flat)
+    for path in sorted(others, key=lambda p: (p.count("/"), p)):
+        name = posixpath.basename(path)
+        stem, suffix = os.path.splitext(name)
+        number = 2
+        while name.casefold() in taken:
+            name = f"{stem}_{number}{suffix}"
+            number += 1
+        taken.add(name.casefold())
+        flat[path] = name
+    return flat
+
+
 def flatten_and_zip(extract_dir: str, target_dir: str) -> str:
     """
     Flatten extract_dir (archive members may be nested; the rebuilt zip
     stores everything flat at the root, matching CAPT's existing behaviour)
-    and zip it into a new staged archive inside target_dir. Does **not**
+    and zip it into a new staged archive inside target_dir. No file is
+    overwritten by another of the same name, and pages stay in reading order
+    (see _flat_names). Does **not**
     move/replace anything — purely builds the staged file and returns its
     path, so callers with different replace semantics (an in-place editor
     rewrite vs. Convert Images' stage/validate/backup flow, §11.3.4) can
@@ -112,21 +158,47 @@ def flatten_and_zip(extract_dir: str, target_dir: str) -> str:
     """
     flat_dir = tempfile.mkdtemp(prefix="cv_flatten_")
     try:
+        sources = {}
         for root, _dirs, files in os.walk(extract_dir):
             for name in files:
-                # Drop macOS AppleDouble sidecars (BUGS.md BUG-028) — never
-                # real page content, don't let a rebuild carry them forward.
-                # (A bare filename already carries the "._" prefix that
-                # marks these; the archive's __MACOSX/ folder is just the
-                # directory they were extracted from, not part of `name`.)
-                if archive_formats.is_macos_junk_entry(name):
+                source = os.path.join(root, name)
+                path = Path(os.path.relpath(source, extract_dir)).as_posix()
+                # Drop macOS AppleDouble sidecars and __MACOSX/ contents
+                # (BUGS.md BUG-028) — never real page content, don't let a
+                # rebuild carry them forward.
+                if archive_formats.is_macos_junk_entry(path):
                     continue
-                shutil.copy2(os.path.join(root, name), os.path.join(flat_dir, name))
+                sources[path] = source
+
+        for path, name in _flat_names(list(sources)).items():
+            shutil.copy2(sources[path], os.path.join(flat_dir, name))
 
         staging_base = os.path.join(target_dir, f".cv_tmp_{uuid.uuid4().hex}")
         return shutil.make_archive(staging_base, "zip", flat_dir)
     finally:
         shutil.rmtree(flat_dir, ignore_errors=True)
+
+
+def _page_contents(archive_path: str) -> list[tuple[Optional[int], int]]:
+    """Checksum and unpacked size of every page, from the archive's file list.
+    The checksum is None where a RAR doesn't record one. A page listed twice
+    under one name with the same contents is one page."""
+    with archive_formats._opener(archive_path) as archive:
+        pages = dict.fromkeys(
+            (info.filename, info.CRC, info.file_size)
+            for info in archive.infolist()
+            if not info.is_dir() and _is_page(info.filename)
+        )
+    return [(crc, size) for _name, crc, size in pages]
+
+
+def _count_lost_pages(original: str, rebuilt: str) -> int:
+    """How many of the original's pages aren't in the rebuilt archive."""
+    before, after = _page_contents(original), _page_contents(rebuilt)
+    if any(crc is None for crc, _size in before):
+        before = [(None, size) for _crc, size in before]
+        after = [(None, size) for _crc, size in after]
+    return sum((Counter(before) - Counter(after)).values())
 
 
 def _rebuild_archive(extract_dir: str, archive_path: str) -> str:
@@ -144,8 +216,13 @@ def _rebuild_archive(extract_dir: str, archive_path: str) -> str:
     callers whose archive is tracked elsewhere (a DB row, a working-set dict)
     must update that tracking to the returned path.
 
+    Before the original is touched, every one of its pages is checked to be in
+    the rebuilt archive (BUG-072): a page can be lost while unpacking too, as
+    when two names differ only in case on Windows.
+
     :raises FileExistsError: source is `.cbr` and a sibling `.cbz` already
         exists — no silent clobber, same guard principle used elsewhere.
+    :raises RuntimeError: a page is missing from the rebuilt archive.
     """
     is_cbr = archive_path.lower().endswith(".cbr")
     final_path = str(Path(archive_path).with_suffix(".cbz")) if is_cbr else archive_path
@@ -155,10 +232,17 @@ def _rebuild_archive(extract_dir: str, archive_path: str) -> str:
 
     staged_zip = flatten_and_zip(extract_dir, os.path.dirname(final_path))
     try:
+        lost = _count_lost_pages(archive_path, staged_zip)
+        if lost:
+            raise RuntimeError(
+                f"Rebuilding would lose {lost} page(s) from this archive, so "
+                "nothing was changed. Files inside it have names that clash; "
+                "repack its pages into a new .cbz with different names."
+            )
         os.replace(staged_zip, final_path)
-    except OSError:
-        # final_path is untouched on a failed replace — only staged_zip
-        # would otherwise be orphaned in the library folder.
+    except Exception:
+        # final_path is untouched on a failed check or replace — only
+        # staged_zip would otherwise be orphaned in the library folder.
         try:
             os.remove(staged_zip)
         except OSError:
@@ -175,7 +259,9 @@ def write_comicinfo_to_cbz(archive_path: str, xml_content: str) -> str:
     """
     Write ComicInfo.xml into an archive via full archive rebuild — extract,
     overwrite ComicInfo.xml, rebuild (see _rebuild_archive). No in-place
-    patching.
+    patching. Every earlier ComicInfo.xml, at any depth and in any case, is
+    removed first: one in a folder would otherwise replace the new one when
+    the archive is flattened (BUG-072).
 
     Returns the final archive path (see _rebuild_archive's CBR→CBZ note).
 
@@ -185,6 +271,11 @@ def write_comicinfo_to_cbz(archive_path: str, xml_content: str) -> str:
     try:
         with archive_formats._opener(archive_path) as archive:
             _extract_archive_or_raise(archive, extract_dir)
+
+        for root, _dirs, files in os.walk(extract_dir):
+            for name in files:
+                if name.casefold() == "comicinfo.xml":
+                    os.remove(os.path.join(root, name))
 
         with open(
             os.path.join(extract_dir, "ComicInfo.xml"), "w", encoding="utf-8"
@@ -199,8 +290,8 @@ def write_comicinfo_to_cbz(archive_path: str, xml_content: str) -> str:
 def keep_single_xml(archive_path: str, keep_filename: str) -> str:
     """
     Resolve a multi-ComicInfo.xml archive (EDITOR_SPEC.md Section 3.5, Full
-    Editor only): delete every *.xml entry except keep_filename, renaming it
-    to ComicInfo.xml if it wasn't already named that, then rebuild.
+    Editor only): delete every *.xml entry, in any folder, except
+    keep_filename, move it to ComicInfo.xml at the root, then rebuild.
 
     Returns the final archive path (see _rebuild_archive's CBR→CBZ note).
 
@@ -212,21 +303,22 @@ def keep_single_xml(archive_path: str, keep_filename: str) -> str:
         with archive_formats._opener(archive_path) as archive:
             _extract_archive_or_raise(archive, extract_dir)
 
-        keep_path = os.path.join(extract_dir, keep_filename)
+        keep_path = os.path.normpath(os.path.join(extract_dir, keep_filename))
         if not os.path.isfile(keep_path):
             raise FileNotFoundError(f"{keep_filename} not found in archive")
 
-        target_path = os.path.join(extract_dir, "ComicInfo.xml")
+        for root, _dirs, files in os.walk(extract_dir):
+            for name in files:
+                candidate = os.path.normpath(os.path.join(root, name))
+                if (
+                    name.lower().endswith(".xml")
+                    and os.path.normcase(candidate) != os.path.normcase(keep_path)
+                ):
+                    os.remove(candidate)
+
+        target_path = os.path.normpath(os.path.join(extract_dir, "ComicInfo.xml"))
         if os.path.normcase(keep_path) != os.path.normcase(target_path):
             shutil.move(keep_path, target_path)
-
-        for name in os.listdir(extract_dir):
-            candidate = os.path.join(extract_dir, name)
-            if (
-                name.lower().endswith(".xml")
-                and os.path.normcase(candidate) != os.path.normcase(target_path)
-            ):
-                os.remove(candidate)
 
         return _rebuild_archive(extract_dir, archive_path)
     finally:
