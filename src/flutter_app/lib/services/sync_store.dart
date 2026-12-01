@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/downloaded_issue.dart';
+
 // Per-issue pending-sync record for a downloaded, offline-read comic.
 // Dirty (needs pushing to the server) whenever updatedAt is newer than
 // syncedAt (or syncedAt is null, meaning never synced).
@@ -10,6 +12,10 @@ class PendingProgress {
   String status;
   DateTime updatedAt;
   DateTime? syncedAt;
+  /// Set while this is waiting to be sent for a download since deleted: what
+  /// was downloaded, so that the server can be asked whether it still has that
+  /// comic under the id (BUG-071). Anything recorded afterwards drops it.
+  final DownloadedIssue? removed;
 
   PendingProgress({
     required this.issueId,
@@ -17,6 +23,7 @@ class PendingProgress {
     required this.status,
     required this.updatedAt,
     this.syncedAt,
+    this.removed,
   });
 
   bool get isDirty => syncedAt == null || updatedAt.isAfter(syncedAt!);
@@ -27,6 +34,8 @@ class PendingProgress {
         'status': status,
         'updatedAt': updatedAt.toIso8601String(),
         'syncedAt': syncedAt?.toIso8601String(),
+        // Left out unless set, so the stored format of other records holds.
+        'removed': ?removed?.toJson(),
       };
 
   factory PendingProgress.fromJson(Map<String, dynamic> j) => PendingProgress(
@@ -35,6 +44,9 @@ class PendingProgress {
         status: j['status'] as String,
         updatedAt: DateTime.parse(j['updatedAt'] as String),
         syncedAt: j['syncedAt'] != null ? DateTime.parse(j['syncedAt'] as String) : null,
+        removed: j['removed'] != null
+            ? DownloadedIssue.fromJson(j['removed'] as Map<String, dynamic>)
+            : null,
       );
 }
 
@@ -138,7 +150,24 @@ class SyncStore {
     if (map.remove(issueId) != null) _saveAll(map);
   }
 
-  void removeIfSent(int issueId) {
-    if (find(issueId)?.isDirty == false) remove(issueId);
+  /// Called when [download] has been deleted: progress already sent goes with
+  /// it, and unsent progress stays, noting whose it is.
+  void keepForSending(DownloadedIssue download) {
+    final map = _load();
+    final held = map[download.issueId];
+    if (held == null) return;
+    if (!held.isDirty) {
+      map.remove(download.issueId);
+    } else {
+      map[download.issueId] = PendingProgress(
+        issueId: held.issueId,
+        currentPage: held.currentPage,
+        status: held.status,
+        updatedAt: held.updatedAt,
+        syncedAt: held.syncedAt,
+        removed: download,
+      );
+    }
+    _saveAll(map);
   }
 }

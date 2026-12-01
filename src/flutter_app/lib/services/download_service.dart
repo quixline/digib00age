@@ -157,10 +157,17 @@ class DownloadService {
       // File already gone / inaccessible — manifest cleanup still proceeds.
     }
     forget(issueId);
-    // Progress still waiting to be sent is kept until it has gone, and a
-    // matched file of this issue keeps its place.
-    if (MatchedLinks(settings.prefs).find(issueId) == null) {
-      SyncStore(settings.prefs).removeIfSent(issueId);
+    final progress = SyncStore(settings.prefs);
+    // A matched file of this issue keeps its place. If the download didn't
+    // match the server, the place was its own, not the file's.
+    if (MatchedLinks(settings.prefs).find(issueId) != null) {
+      if (!entry.isOnServer) progress.remove(issueId);
+    } else if (entry.otherComic) {
+      // It could only reach the other comic (BUG-071).
+      progress.remove(issueId);
+    } else {
+      // Progress still waiting to be sent is kept until it has gone.
+      progress.keepForSending(entry);
     }
   }
 }

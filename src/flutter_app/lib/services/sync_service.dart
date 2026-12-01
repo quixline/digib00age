@@ -112,20 +112,35 @@ class SyncService {
   // Unsent progress, leaving out downloads the server no longer has.
   Map<int, PendingProgress> _waiting() => {
         for (final p in store.dirtyItems())
-          if (downloads.findByIssueId(p.issueId)?.notOnServer != true)
+          if (p.removed != null ||
+              downloads.findByIssueId(p.issueId)?.notOnServer != true)
             p.issueId: p,
       };
+
+  // Whether [p] may be sent without asking the server first.
+  bool _mayGo(PendingProgress p) {
+    final removed = p.removed;
+    if (removed != null) return _recent(_removedKey(removed));
+    return _held(p.issueId) == null || _checkedRecently(p.issueId);
+  }
 
   /// One send of everything waiting. The flag is false if the server couldn't
   /// be talked to.
   Future<(SyncResult, bool)> _send() async {
-    // Downloads are checked first: progress must never go to another comic.
-    for (final issueId in _waiting().keys.toList()) {
-      if (downloads.findByIssueId(issueId) == null ||
-          _checkedRecently(issueId)) {
+    // Downloads, deleted ones too, are checked first: progress must never go
+    // to another comic.
+    for (final p in _waiting().values.toList()) {
+      final removed = p.removed;
+      final bool reached;
+      if (removed != null) {
+        reached = _mayGo(p) || await _checkRemoved(removed);
+      } else if (downloads.findByIssueId(p.issueId) != null &&
+          !_checkedRecently(p.issueId)) {
+        reached = (await _compare(p.issueId)).reached;
+      } else {
         continue;
       }
-      if (!(await _compare(issueId)).reached) {
+      if (!reached) {
         return (
           SyncResult(pushed: 0, serverWon: 0, failed: _waiting().length),
           false,
@@ -145,9 +160,7 @@ class SyncService {
       }
     }
     // Read after the checks, so what was read during them goes too.
-    final waiting = _waiting()
-      ..removeWhere((issueId, _) =>
-          _held(issueId) != null && !_checkedRecently(issueId));
+    final waiting = _waiting()..removeWhere((_, p) => !_mayGo(p));
     if (waiting.isEmpty) {
       _stamp(DateTime.now().toUtc());
       return (SyncResult(pushed: 0, serverWon: 0, failed: 0), true);
@@ -231,9 +244,40 @@ class SyncService {
   String _checkKey(int issueId) =>
       '${api.baseUrl}/$issueId/${_linked(issueId)?.fingerprint ?? ''}';
 
-  bool _checkedRecently(int issueId) {
-    final at = _checked[_checkKey(issueId)];
+  bool _checkedRecently(int issueId) => _recent(_checkKey(issueId));
+
+  bool _recent(String key) {
+    final at = _checked[key];
     return at != null && DateTime.now().difference(at) < checkedFor;
+  }
+
+  // A check of a deleted download holds only for that download: another may
+  // have been made under its id since.
+  String _removedKey(DownloadedIssue removed) => '${api.baseUrl}/'
+      '${removed.issueId}/removed ${removed.downloadedAt.toIso8601String()}';
+
+  // Asks whether the server still has a deleted download's comic under its id,
+  // and drops the waiting progress if it doesn't. False if it can't say.
+  Future<bool> _checkRemoved(DownloadedIssue removed) async {
+    final key = _removedKey(removed);
+    Issue? server;
+    try {
+      server = await api.getIssue(removed.issueId);
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) return false;
+    } catch (_) {
+      return false;
+    }
+    // Something newer may have been recorded while the answer was coming.
+    final waiting = store.find(removed.issueId)?.removed;
+    if (waiting?.downloadedAt != removed.downloadedAt) return true;
+    if (server == null ||
+        compareWithServer(removed, server) == IssueChange.differentComic) {
+      store.remove(removed.issueId);
+    } else {
+      _checked[key] = DateTime.now();
+    }
+    return true;
   }
 
   /// Asks the server about an issue held on this device and brings its record up
