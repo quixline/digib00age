@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../models/downloaded_issue.dart';
+import '../models/issue.dart';
 import 'api_service.dart';
 import 'issue_check.dart';
 import 'local_cbz_service.dart';
@@ -84,6 +85,7 @@ class DownloadService {
   Future<DownloadedIssue> _describe(DownloadedIssue entry) async {
     try {
       final server = await api.getIssue(entry.issueId);
+      _dropOtherProgress(server);
       final described = DownloadedIssue(
         issueId: entry.issueId,
         series: entry.series,
@@ -100,6 +102,17 @@ class DownloadService {
       return noted;
     } catch (_) {
       return entry;
+    }
+  }
+
+  // Progress waiting from an earlier download of another comic under this id
+  // mustn't be taken for the new one's place.
+  void _dropOtherProgress(Issue server) {
+    final progress = SyncStore(settings.prefs);
+    final removed = progress.find(server.id)?.removed;
+    if (removed != null &&
+        compareWithServer(removed, server) == IssueChange.differentComic) {
+      progress.remove(server.id);
     }
   }
 

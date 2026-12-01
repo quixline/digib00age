@@ -145,6 +145,28 @@ void main() {
     expect(store.find(7), isNull);
   });
 
+  test('is dropped when another comic is downloaded under the id', () async {
+    await useTempDocumentsDir();
+    await readAndDelete(7);
+    serverHasAnother();
+
+    await downloads.download(7, series: 'Paper Moons', number: '9');
+
+    // Before anything can show it as the new comic's place.
+    expect(store.find(7), isNull);
+  });
+
+  test('is kept when the same comic is downloaded again', () async {
+    await useTempDocumentsDir();
+    await readAndDelete(7);
+
+    await downloads.download(7, series: 'The Foundry', number: '1');
+
+    expect(store.find(7)!.currentPage, 2);
+    await service.syncNow();
+    expect(sent(), [7]);
+  });
+
   test('is replaced by anything read from the server afterwards', () async {
     await readAndDelete(7);
     serverHasAnother();
