@@ -1,0 +1,32 @@
+{
+  "fingerprints": {
+    "excluded_types_rar4.cbr": "2a36c38ea78ec6f58fdf6961e2a7479f0386a1064cce5bd0e9806e3da5ba12a3",
+    "excluded_types_rar5.cbr": "2a36c38ea78ec6f58fdf6961e2a7479f0386a1064cce5bd0e9806e3da5ba12a3",
+    "mac_junk_rar4.cbr": "2d1fa6c10cc722109991dcc1fd52b5e757368c8925b20bb0951036c0d8859714",
+    "mac_junk_rar5.cbr": "2d1fa6c10cc722109991dcc1fd52b5e757368c8925b20bb0951036c0d8859714",
+    "nested_mixed_case_rar4.cbr": "d8fcdaf5e12b9eea34d2d774881aa2ee9b9de030b2fd11fd0462bd37b1eee01f",
+    "nested_mixed_case_rar5.cbr": "d8fcdaf5e12b9eea34d2d774881aa2ee9b9de030b2fd11fd0462bd37b1eee01f",
+    "no_pages_rar4.cbr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "no_pages_rar5.cbr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "plain_rar4.cbr": "e01bb523a235106bd3a87813996a05edf15acc2851af4b0fbe978126189f8419",
+    "plain_rar5.cbr": "e01bb523a235106bd3a87813996a05edf15acc2851af4b0fbe978126189f8419",
+    "solid_rar5.cbr": "e01bb523a235106bd3a87813996a05edf15acc2851af4b0fbe978126189f8419",
+    "unicode_order_rar4.cbr": "95973badd63b5b7ab7928d258113df336625409901210e6d8abdb61232d99795",
+    "unicode_order_rar5.cbr": "95973badd63b5b7ab7928d258113df336625409901210e6d8abdb61232d99795",
+    "zip_named_cbr.cbr": "e01bb523a235106bd3a87813996a05edf15acc2851af4b0fbe978126189f8419"
+  },
+  "unreadable": {
+    "blake2_rar5.cbr": "noChecksums",
+    "cut_off_rar4.cbr": "damaged",
+    "cut_off_rar5.cbr": "damaged",
+    "hidden_list_rar4.cbr": "passwordProtected",
+    "hidden_list_rar5.cbr": "passwordProtected",
+    "multi_part1_rar4.cbr": "multiPart",
+    "multi_part1_rar5.cbr": "multiPart",
+    "multi_part2_rar4.cbr": "multiPart",
+    "multi_part2_rar5.cbr": "multiPart",
+    "password_rar4.cbr": "passwordProtected",
+    "password_rar5.cbr": "passwordProtected",
+    "solid_rar4.cbr": "solidRar4"
+  }
+}

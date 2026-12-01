@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'archive_listing.dart';
 import 'fd_source.dart';
+import 'rar_reader.dart';
 import 'zip_reader.dart';
 
 const _imageExts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
@@ -49,9 +51,48 @@ Map<String, ZipEntry> _pageEntries(ZipSource source) => {
           e.name: e,
     };
 
+bool _isPage(String name) =>
+    !isJunkEntry(name) &&
+    _imageExts.contains(p.extension(name).toLowerCase());
+
+// A RAR's pages, by name. A RAR whose list can't be trusted, or that can't be
+// unpacked a page at a time, says why instead. The reasons come in this order
+// (v2.9 Item 2; `SPEC.md` §19). Solid RAR5 is readable.
+Map<String, PageEntry> _rarPages(ZipSource source) {
+  final listing = readRarListing(source);
+  final files = listing.entries.where((e) => !e.isDirectory);
+  if (listing.headersEncrypted || files.any((e) => e.encrypted)) {
+    throw ArchiveUnreadable(UnreadableReason.passwordProtected);
+  }
+  if (listing.volume || files.any((e) => e.continued)) {
+    throw ArchiveUnreadable(UnreadableReason.multiPart);
+  }
+  if (listing.kind == ArchiveKind.rar4 && listing.solid) {
+    throw ArchiveUnreadable(UnreadableReason.solidRar4);
+  }
+  // A repeated name keeps the last, as for a zip.
+  final pages = {
+    for (final e in files)
+      if (!e.isLink && _isPage(e.name)) e.name: e,
+  };
+  if (pages.values.any((e) => !e.hasChecksum)) {
+    throw ArchiveUnreadable(UnreadableReason.noChecksums);
+  }
+  return pages;
+}
+
+bool _isRar(ZipSource source) {
+  final kind = sniffArchive(source);
+  return kind == ArchiveKind.rar4 || kind == ArchiveKind.rar5;
+}
+
+// The pages of the archive, whichever kind it is, by name.
+Map<String, PageEntry> _pagesOf(ZipSource source) =>
+    _isRar(source) ? _rarPages(source) : _pageEntries(source);
+
 // A hash of each page's checksum and unpacked size, in page order. Stored with
 // saved places, so it must not change.
-String _fingerprintOf(Map<String, ZipEntry> entries) {
+String _fingerprintOf(Map<String, PageEntry> entries) {
   final names = entries.keys.toList()..sort();
   final data = ByteData(names.length * 12);
   for (var i = 0; i < names.length; i++) {
@@ -63,6 +104,15 @@ String _fingerprintOf(Map<String, ZipEntry> entries) {
 }
 
 ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
+  if (_isRar(source)) {
+    // A cover has to be unpacked, which comes with reading (v2.9 Item 4).
+    final pages = _rarPages(source);
+    return ComicFacts(
+      sizeBytes: sizeBytes,
+      pageCount: pages.length,
+      fingerprint: _fingerprintOf(pages),
+    );
+  }
   final entries = _pageEntries(source);
   final names = entries.keys.toList()..sort();
   Uint8List? cover;
@@ -315,14 +365,14 @@ class LocalCbzService {
 
   // The number of pages in a file that isn't being opened for reading. Nothing
   // about it is kept, so a file replaced later is read afresh.
-  int countPages(String filePath) => _imageEntries(filePath).length;
+  int countPages(String filePath) => _pagesOf(_source(filePath)).length;
 
   /// What identifies a comic on this device, whatever it is called or wherever
   /// it is: a hash of each page's checksum and unpacked size, in page order.
   /// Taken from the file list, so nothing is unpacked. Stored with the saved
   /// place, so it must not change.
   String fingerprint(String filePath) =>
-      _fingerprintOf(_imageEntries(filePath));
+      _fingerprintOf(_pagesOf(_source(filePath)));
 
   // Extract a single page image by index; returns raw bytes. A page still held
   // comes back as the same object, which lets the viewer reuse the picture it

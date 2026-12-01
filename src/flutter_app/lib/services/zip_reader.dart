@@ -24,10 +24,21 @@ const _maxCommentSize = 0xFFFF;
 const _in16 = 0xFFFF;
 const _in32 = 0xFFFFFFFF;
 
-class ZipEntry {
+/// A file in an archive's list: its name, and the checksum and size of its
+/// unpacked contents, as the list gives them. What a fingerprint is made from.
+abstract interface class PageEntry {
+  String get name;
+  int get crc32;
+  int get size;
+}
+
+class ZipEntry implements PageEntry {
+  @override
   final String name;
   /// The checksum and size of the unpacked contents, from the file list.
+  @override
   final int crc32;
+  @override
   final int size;
   final int _flags;
   final int _method;
