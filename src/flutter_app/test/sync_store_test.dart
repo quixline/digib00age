@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -152,15 +153,36 @@ void main() {
     expect(store.find(7)!.status, 'read');
   });
 
-  test('removing only sent records keeps unsent progress', () async {
+  DownloadedIssue deleted(int id) => DownloadedIssue.fromJson(
+      jsonDecode(manifestEntry(id)) as Map<String, dynamic>);
+
+  test('a deleted download takes sent progress and leaves unsent, noting whose '
+      'it is', () async {
     final settings = await loadSettings();
     final store = SyncStore(settings.prefs)
       ..saveFromServer(7, currentPage: 1, status: 'reading')
       ..recordProgress(8, currentPage: 2, status: 'reading')
-      ..removeIfSent(7)
-      ..removeIfSent(8);
+      ..keepForSending(deleted(7))
+      ..keepForSending(deleted(8))
+      // Nothing held: nothing made up.
+      ..keepForSending(deleted(9));
 
     expect(store.find(7), isNull);
-    expect(store.find(8), isNotNull);
+    expect(store.find(8)!.removed!.series, 'The Foundry');
+    expect(store.find(8)!.currentPage, 2);
+    expect(store.find(8)!.isDirty, isTrue);
+    expect(store.find(9), isNull);
+  });
+
+  test('a record with nothing deleted is stored as before', () async {
+    final settings = await loadSettings();
+    SyncStore(settings.prefs)
+        .recordProgress(7, currentPage: 2, status: 'reading');
+
+    final raw = settings.prefs.getStringList('pending_progress')!.single;
+    expect(
+        (jsonDecode(raw) as Map).keys,
+        unorderedEquals(
+            ['issueId', 'currentPage', 'status', 'updatedAt', 'syncedAt']));
   });
 }
