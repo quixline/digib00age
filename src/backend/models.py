@@ -77,9 +77,9 @@ class Issue(Base):
     file_size       = Column(Integer, nullable=True)        # filesystem size (bytes) at last scan — BUG-013
     content_hash    = Column(Text, nullable=True)            # blake2b of file bytes, set on insert/update
                                                               # only (forward-only, no backfill) — BUG-029
-    page_fingerprint = Column(Text, nullable=True)          # the app's fingerprint of a CBZ's pages
+    page_fingerprint = Column(Text, nullable=True)          # the app's fingerprint of a CBZ's or CBR's pages
                                                               # (page_fingerprint.py); "" = none to be had,
-                                                              # NULL = a CBR, or not worked out yet
+                                                              # NULL = not worked out yet
 
     # Relationships
     genres          = relationship("IssueGenre", back_populates="issue",
