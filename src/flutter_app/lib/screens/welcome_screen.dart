@@ -1,14 +1,29 @@
 // First-launch interstitial (route '/welcome') — also reachable any time
 // afterwards via Settings > "What is this app?". Explains what digib00age is
 // and routes into the two existing entry flows (server settings, local file
-// picker) rather than introducing new ones.
+// picker) rather than introducing new ones. It may be the first thing a new
+// reader sees, so it also says what the server and its tools are and links to
+// the website where they can be had.
+//
+// Laid out to use the whole tablet: portrait spreads one column over the full
+// height; landscape puts the pitch and buttons on the left and the feature
+// cards and server panel on the right. Too short a screen scrolls instead of
+// squashing.
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/settings_service.dart';
 import '../theme/tokens.dart';
-import '../widgets/connect_or_browse_actions.dart';
 
 class WelcomeScreen extends StatefulWidget {
   final SettingsService settings;
+
+  /// The website where the companion server can be had.
+  static final Uri siteUri = Uri.parse('https://digib00age.cc');
+
+  /// Opens a link outside the app. Replaced in tests.
+  @visibleForTesting
+  static Future<bool> Function(Uri uri) openLink =
+      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
 
   const WelcomeScreen({super.key, required this.settings});
 
@@ -50,178 +65,585 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   void _goLocal() => Navigator.of(context)
       .pushNamedAndRemoveUntil('/', (_) => false, arguments: 'local');
 
+  Future<void> _openSite() async {
+    final ok = await WelcomeScreen.openLink(WelcomeScreen.siteUri);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open ${WelcomeScreen.siteUri.host}')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final text = AppText.of(context);
+    final style = _WelcomeStyle(context, colors);
     final canClose = Navigator.of(context).canPop();
 
     return Scaffold(
       backgroundColor: colors.canvas,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(28, 24, 28, 20),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                  const SizedBox(height: 24),
-                  Image.asset(
-                    Theme.of(context).brightness == Brightness.light
-                        ? 'assets/logo/lockup-dark.png'
-                        : 'assets/logo/lockup-light.png',
-                    height: 28,
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Your comics,\nat home or on the go',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'BigShouldersDisplay',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 32,
-                      height: 1.05,
-                      letterSpacing: 0,
-                    ).copyWith(color: colors.textPrimary),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Connect to your own digib00age server, or open CBZ files '
-                    'straight from this device — no account, no cloud required.',
-                    textAlign: TextAlign.center,
-                    style: text.secondary(size: 14),
-                  ),
-                  const SizedBox(height: 20),
-                  _FeatureCard(colors: colors),
-                  const SizedBox(height: 28),
-                  ConnectOrBrowseActions(onConnect: _goConnect, onBrowseLocal: _goLocal),
-                  const SizedBox(height: 14),
-                  InkWell(
-                    onTap: () => _setDontShow(!_dontShowAgain),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Checkbox(
-                            value: _dontShowAgain,
-                            visualDensity: VisualDensity.compact,
-                            onChanged: (v) => _setDontShow(v ?? false),
+            _Header(
+              colors: colors,
+              logo: style.logo,
+              onClose: canClose ? () => Navigator.of(context).pop() : null,
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final wide = box.maxWidth >= 1200 && box.maxWidth > box.maxHeight;
+                  // Fills the screen, spreading the sections out; on a screen
+                  // too short for them it scrolls instead.
+                  return CustomScrollView(
+                    slivers: [
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: wide ? 1600 : 880),
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                  wide ? 44 : 40, wide ? 28 : 36, wide ? 44 : 40, 28),
+                              child: wide
+                                  ? _landscape(style, box.maxWidth)
+                                  : _portrait(style, box.maxWidth),
+                            ),
                           ),
-                          Text("Don't show this again", style: text.meta(size: 12)),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
                     ],
-                  ),
-                ),
+                  );
+                },
               ),
             ),
-            if (canClose)
-              Positioned(
-                top: 4,
-                right: 8,
-                child: IconButton(
-                  icon: Icon(Icons.close, color: colors.textSecondary),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
           ],
         ),
       ),
     );
   }
+
+  Widget _portrait(_WelcomeStyle s, double screenWidth) {
+    const gap = SizedBox(height: 24);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Pitch(
+          style: s,
+          headlineSize: 76,
+          introInset: ((screenWidth > 880 ? 880.0 : screenWidth) - 80 - 640).clamp(0.0, 400.0).toDouble(),
+        ),
+        gap,
+        _Actions(style: s, onConnect: _goConnect, onLocal: _goLocal, sideBySide: true),
+        gap,
+        _FeatureGrid(style: s, compactText: false),
+        gap,
+        _ServerPanel(
+          style: s,
+          onOpenSite: _openSite,
+          compactText: false,
+          // Its text and button need about 620 across to sit side by side.
+          stacked: (screenWidth > 880 ? 880 : screenWidth) - 80 < 620,
+        ),
+        gap,
+        _Footer(
+          style: s,
+          value: _dontShowAgain,
+          onChanged: _setDontShow,
+          stacked: false,
+        ),
+      ],
+    );
+  }
+
+  Widget _landscape(_WelcomeStyle s, double screenWidth) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 540,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Pitch(style: s, headlineSize: 60),
+              const SizedBox(height: 24),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Actions(
+                      style: s, onConnect: _goConnect, onLocal: _goLocal, sideBySide: false),
+                  const SizedBox(height: 28),
+                  _Footer(
+                    style: s,
+                    value: _dontShowAgain,
+                    onChanged: _setDontShow,
+                    stacked: true,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 48),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _FeatureGrid(style: s, compactText: true),
+              const SizedBox(height: 20),
+              _ServerPanel(
+                style: s,
+                onOpenSite: _openSite,
+                compactText: true,
+                // The right-hand column is what is left of the screen.
+                stacked: (screenWidth > 1600 ? 1600.0 : screenWidth) - 88 - 540 - 48 < 620,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _FeatureCard extends StatelessWidget {
+/// Colours and type shared by the pieces of this screen.
+class _WelcomeStyle {
   final AppColors colors;
-  const _FeatureCard({required this.colors});
+  final AppText text;
+  final bool light;
+
+  _WelcomeStyle(BuildContext context, this.colors)
+      : text = AppText.of(context),
+        light = Theme.of(context).brightness == Brightness.light;
+
+  String get logo =>
+      light ? 'assets/logo/lockup-dark.png' : 'assets/logo/lockup-light.png';
+
+  // The accent as small text: the brand blue itself is too dim on the dark
+  // canvas and too pale on the light one, so each theme gets its own shade.
+  Color get accentText => light ? const Color(0xFF0039AB) : const Color(0xFF6FA0FF);
+  Color get green => light ? const Color(0xFF1F7A48) : const Color(0xFF4FC98A);
+  Color get outline => light ? const Color(0xFF8E9AA8) : colors.borderStrong;
+
+  TextStyle bodyText(double size) => text.secondary(size: size).copyWith(height: 1.5);
+}
+
+class _Header extends StatelessWidget {
+  final AppColors colors;
+  final String logo;
+  final VoidCallback? onClose;
+  const _Header({required this.colors, required this.logo, required this.onClose});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 15),
+      height: 84,
+      padding: const EdgeInsets.symmetric(horizontal: 40),
       decoration: BoxDecoration(
-        color: colors.cardFill,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(14),
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 7),
-              Text(
-                'BUILT FOR TABLETS',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1, color: colors.accent),
-              ),
-            ],
-          ),
-          const SizedBox(height: 11),
-          _FeatureBullet(
-            colors: colors,
-            bold: 'Reading progress syncs',
-            rest: ' between server and device, with a visible "last synced" indicator',
-          ),
-          const SizedBox(height: 9),
-          _FeatureBullet(
-            colors: colors,
-            bold: 'Download issues',
-            rest: ' for offline reading — no connection needed',
-          ),
-          const SizedBox(height: 9),
-          _FeatureBullet(
-            colors: colors,
-            bold: 'Scroll or page',
-            rest: ' reading modes',
-          ),
+          Image.asset(logo, height: 36),
+          if (onClose != null)
+            IconButton(
+              iconSize: 30,
+              tooltip: 'Close',
+              icon: Icon(Icons.close, color: colors.textSecondary),
+              onPressed: onClose,
+            ),
         ],
       ),
     );
   }
 }
 
-class _FeatureBullet extends StatelessWidget {
-  final AppColors colors;
-  final String bold;
-  final String rest;
-  const _FeatureBullet({required this.colors, required this.bold, required this.rest});
+class _Pitch extends StatelessWidget {
+  final _WelcomeStyle style;
+  final double headlineSize;
+
+  /// Space kept clear to the right of the intro paragraph, to stop its lines
+  /// running too long. Padding rather than a width limit, because the screen
+  /// measures its own height ahead of layout and a limit would be ignored.
+  final double introInset;
+  const _Pitch({required this.style, required this.headlineSize, this.introInset = 0});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final c = style.colors;
+    final body = style.bodyText(20).copyWith(height: 1.55);
+    final strong = body.copyWith(fontWeight: FontWeight.w700, color: c.textPrimary);
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(Icons.check, size: 14, color: colors.accent),
+        Text(
+          'PROCESS, ORGANISE & READ ANYWHERE',
+          style: style.text.label(size: 15, color: style.accentText).copyWith(letterSpacing: 2.2),
         ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: RichText(
-            text: TextSpan(
-              style: TextStyle(fontSize: 12.5, height: 1.45, color: colors.textSecondary),
+        const SizedBox(height: 18),
+        Text(
+          'Your comic library,\nyour way.',
+          style: TextStyle(
+            fontFamily: 'BigShouldersDisplay',
+            fontWeight: FontWeight.w800,
+            fontSize: headlineSize,
+            height: 1,
+            letterSpacing: 0,
+            color: c.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 18),
+        Padding(
+          padding: EdgeInsets.only(right: introInset),
+          child: Text.rich(
+            TextSpan(
+              style: body,
               children: [
-                TextSpan(text: bold, style: TextStyle(fontWeight: FontWeight.w700, color: colors.textPrimary)),
-                TextSpan(text: rest),
+                const TextSpan(text: 'Open '),
+                TextSpan(text: 'CBZ and CBR', style: strong),
+                const TextSpan(
+                    text: ' comics stored on this tablet right now, with no setup. '
+                        'Or connect to your own self-hosted '),
+                TextSpan(text: 'digib00age', style: strong),
+                const TextSpan(
+                    text: ' server for synced reading, custom libraries and full '
+                        'metadata editing.'),
               ],
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  final _WelcomeStyle style;
+  final VoidCallback onConnect;
+  final VoidCallback onLocal;
+  final bool sideBySide;
+  const _Actions({
+    required this.style,
+    required this.onConnect,
+    required this.onLocal,
+    required this.sideBySide,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = style.colors;
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final labelStyle = style.text.label(size: 20);
+    final connect = FilledButton.icon(
+      onPressed: onConnect,
+      icon: const Icon(Icons.cloud_outlined, size: 26),
+      label: const Text('Connect to a server'),
+      style: FilledButton.styleFrom(
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
+        minimumSize: const Size.fromHeight(68),
+        textStyle: labelStyle,
+        shape: shape,
+      ),
+    );
+    final local = OutlinedButton.icon(
+      onPressed: onLocal,
+      icon: const Icon(Icons.folder_open, size: 26),
+      label: const Text('Browse local files'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: c.textPrimary,
+        side: BorderSide(color: style.outline, width: 1.5),
+        minimumSize: const Size.fromHeight(68),
+        textStyle: labelStyle,
+        shape: shape,
+      ),
+    );
+    if (sideBySide) {
+      return Row(
+        children: [
+          Expanded(child: connect),
+          const SizedBox(width: 16),
+          Expanded(child: local),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [connect, const SizedBox(height: 14), local],
+    );
+  }
+}
+
+class _FeatureGrid extends StatelessWidget {
+  final _WelcomeStyle style;
+  final bool compactText;
+  const _FeatureGrid({required this.style, required this.compactText});
+
+  static const _cards = [
+    ('Tablet Reader', 'IN THIS APP', true,
+        'Scroll or page reading modes, light and dark themes, offline downloads, '
+            'and local folder browsing for CBZ and CBR.'),
+    ('Synced Library', 'SERVER', false,
+        'Pick up where you left off across web and Android, with a visible sync '
+            'indicator, custom libraries, ratings and a reading queue.'),
+    ('Metadata Control', 'SERVER', false,
+        'Built around ComicInfo.xml. Basic and Full editors, plus ComicVine '
+            'lookup through ComicTagger.'),
+    ('Processing Tools', 'SERVER', false,
+        'Convert CBR and PDF to CBZ, optimise pages to WebP, batch-rename, and '
+            'auto-run staging folder pipelines.'),
+  ];
+
+  Widget _card(int i) {
+    final (title, tag, inApp, body) = _cards[i];
+    return _FeatureCard(
+      style: style,
+      title: title,
+      tag: tag,
+      inApp: inApp,
+      body: body,
+      textSize: compactText ? 16 : 17,
+    );
+  }
+
+  Widget _row(int a, int b) => IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: _card(a)),
+            const SizedBox(width: 16),
+            Expanded(child: _card(b)),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'WHAT DIGIB00AGE DOES',
+          style: style.text.label(size: 14, color: style.colors.textSecondary)
+              .copyWith(letterSpacing: 2),
+        ),
+        const SizedBox(height: 14),
+        _row(0, 1),
+        const SizedBox(height: 16),
+        _row(2, 3),
+      ],
+    );
+  }
+}
+
+class _FeatureCard extends StatelessWidget {
+  final _WelcomeStyle style;
+  final String title;
+  final String tag;
+  final bool inApp;
+  final String body;
+  final double textSize;
+  const _FeatureCard({
+    required this.style,
+    required this.title,
+    required this.tag,
+    required this.inApp,
+    required this.body,
+    required this.textSize,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = style.colors;
+    final tagColour = inApp ? style.green : style.accentText;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: c.cardFill,
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(title, style: style.text.label(size: 22)),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  border: Border.all(color: tagColour, width: 1.5),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  tag,
+                  style: style.text.label(size: 12, color: tagColour).copyWith(letterSpacing: 1),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(body, style: style.bodyText(textSize)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ServerPanel extends StatelessWidget {
+  final _WelcomeStyle style;
+  final VoidCallback onOpenSite;
+  final bool compactText;
+  final bool stacked;
+  const _ServerPanel({
+    required this.style,
+    required this.onOpenSite,
+    required this.compactText,
+    required this.stacked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = style.colors;
+    final size = compactText ? 16.0 : 17.0;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('New to digib00age? Get the free companion server',
+            style: style.text.label(size: 22)),
+        const SizedBox(height: 10),
+        Text(
+          'Runs on your own hardware: Windows, Linux or Docker. 100% free, GPLv3 '
+          'open source, no account or cloud. Built and tested for single-user '
+          'personal collections.',
+          style: style.bodyText(size),
+        ),
+      ],
+    );
+    final button = OutlinedButton.icon(
+      onPressed: onOpenSite,
+      iconAlignment: IconAlignment.end,
+      icon: const Icon(Icons.open_in_new, size: 22),
+      label: Text(WelcomeScreen.siteUri.host),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: style.accentText,
+        side: BorderSide(color: style.accentText, width: 1.5),
+        minimumSize: const Size(0, 60),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        textStyle: style.text.label(size: 19),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+
+    final content = stacked
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [text, const SizedBox(height: 18), button],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: text),
+              const SizedBox(width: 28),
+              button,
+            ],
+          );
+
+    // The accent bar down the left edge is its own strip, clipped to the
+    // rounded corners: a border with one coloured side cannot be rounded.
+    return Container(
+      decoration: BoxDecoration(
+        color: c.cardFill,
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 5, color: c.accent),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(23, 26, 28, 26),
+                  child: content,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Footer extends StatelessWidget {
+  final _WelcomeStyle style;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool stacked;
+  const _Footer({
+    required this.style,
+    required this.value,
+    required this.onChanged,
+    required this.stacked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = style.colors;
+    final box = InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: Transform.scale(
+                scale: 1.3,
+                child: Checkbox(
+                  value: value,
+                  onChanged: (v) => onChanged(v ?? false),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text("Don't show this again", style: style.text.secondary(size: 18)),
+          ],
+        ),
+      ),
+    );
+    final hint = Text(
+      'Reopen any time from Settings → What is this app?',
+      textAlign: stacked ? TextAlign.start : TextAlign.end,
+      style: style.text.secondary(size: 16, color: c.textSecondary),
+    );
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [box, const SizedBox(height: 6), hint],
+      );
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        box,
+        const SizedBox(width: 16),
+        Flexible(child: hint),
       ],
     );
   }
