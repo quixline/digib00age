@@ -5,7 +5,7 @@ collection with metadata read from embedded `ComicInfo.xml`.
 
 ## Architecture
 
-A FastAPI + SQLite backend (src/backend/) scans a CBZ library, serves a REST API, and hosts a vanilla-JS web UI (src/frontend/) for browsing, the Admin page, and the metadata editor — all as one process on one port. A Flutter app (src/flutter_app/) installs on Android and Windows for actual reading, connecting to the backend over the home network or falling back to local CBZ files when offline. A pystray tray app (src/tray/) launches the backend on Windows login and keeps it alive, with menu items for Open Library, Admin, Metadata Editor, Start/Stop Server, login autostart, and Close.
+A FastAPI + SQLite backend (src/backend/) scans a CBZ/CBR library, serves a REST API, and hosts a vanilla-JS web UI (src/frontend/) for browsing, the Admin page, and the metadata editor — all as one process on one port. A Flutter app (src/flutter_app/) installs on Android tablets for reading, connecting to the backend over the home network or reading CBZ and CBR comics stored on the tablet when offline. A pystray tray app (src/tray/) launches the backend on Windows login and keeps it alive, with menu items for Open Library, Admin, Metadata Editor, Start/Stop Server, login autostart, and Close.
 
 The metadata editor used to be a separate Flask app ("CAPT") syncing over a webhook — that's no longer true. Its editing logic (read/parse/rebuild ComicInfo.xml) was ported into this backend (src/backend/editor/) and is now exposed as two UIs in the same FastAPI app:
 
