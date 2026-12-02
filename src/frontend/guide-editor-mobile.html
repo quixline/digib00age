@@ -44,8 +44,11 @@
       <a href="/guide/editor-mobile" class="active">Mobile Reader</a>
       <a href="#getting-the-app" class="guide-sub-link">Getting the App</a>
       <a href="#connecting-to-your-server" class="guide-sub-link">Connecting</a>
-      <a href="#reading-progress-sync" class="guide-sub-link">Progress Sync</a>
+      <a href="#reading-your-comics" class="guide-sub-link">Reading</a>
       <a href="#downloading-for-offline-reading" class="guide-sub-link">Downloads</a>
+      <a href="#local-files" class="guide-sub-link">Local Files</a>
+      <a href="#cbr-comics" class="guide-sub-link">CBR Comics</a>
+      <a href="#reading-progress-sync" class="guide-sub-link">Progress Sync</a>
     </nav>
 
     <main class="guide-main">
@@ -57,13 +60,16 @@
         <div class="guide-toc-pills">
           <a href="#getting-the-app" class="guide-toc-pill">Getting the App</a>
           <a href="#connecting-to-your-server" class="guide-toc-pill">Connecting to Your Server</a>
-          <a href="#reading-progress-sync" class="guide-toc-pill">Reading Progress Sync</a>
+          <a href="#reading-your-comics" class="guide-toc-pill">Reading Your Comics</a>
           <a href="#downloading-for-offline-reading" class="guide-toc-pill">Downloading for Offline Reading</a>
+          <a href="#local-files" class="guide-toc-pill">Local Files</a>
+          <a href="#cbr-comics" class="guide-toc-pill">CBR Comics</a>
+          <a href="#reading-progress-sync" class="guide-toc-pill">Reading Progress Sync</a>
         </div>
       </div>
 
       <h2 id="getting-the-app">Getting the App on Your Tablet</h2>
-      <p>digib00age's mobile reader is a native Android app, built for tablets and phones. It isn't on the Google Play Store yet, so for now it installs as a direct APK (a closed Play Store testing track is planned).</p>
+      <p>digib00age's mobile reader is a native Android app, built for tablets. It isn't on the Google Play Store yet, so for now it installs as a direct APK (a closed Play Store testing track is planned).</p>
       <ol>
         <li>Download the APK — grab the current release link from <a href="https://digib00age.cc/#download" target="_blank" rel="noopener">digib00age.cc</a>, or ask whoever manages your server for a copy.</li>
         <li>Open the downloaded file from your tablet's Downloads folder.</li>
@@ -78,8 +84,9 @@
       <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
 
       <h2 id="connecting-to-your-server">Connecting to Your Server</h2>
-      <p>The first time you open the app, a welcome screen offers two paths: <strong>Connect to a Server</strong>, or (Android only) <strong>Browse Local Files</strong> to open a single CBZ straight off the device with no server involved at all.</p>
-      <p>Connecting takes you to Settings, where you type in your server's address — the same URL you'd use to open digib00age in a browser at home (e.g. <code>http://192.168.1.10:9800</code>). Tap <strong>Test Connection</strong> to confirm the app can reach it, then <strong>Save</strong>.</p>
+      <p>The first time you open the app, a welcome screen offers two paths: <strong>Connect to a server</strong>, or <strong>Browse local files</strong>, which opens the Local files page (see below) so you can read comics on the tablet with no server involved at all.</p>
+      <p>Connecting takes you to Settings, where you type in your server's address — the same URL you'd use to open digib00age in a browser at home (e.g. <code>http://192.168.1.10:9800</code>; the <code>http://</code> is optional). Tap <strong>Test connection</strong> to confirm the app can reach it, then <strong>Save</strong>.</p>
+      <p>If the server can't be reached later on, the app says "Server offline. Showing files on this tablet." and moves to Local files. The other items in the left bar are greyed out until the server is back — tap <strong>Retry</strong>, or just return to the app.</p>
       <div class="guide-callout">
         <span class="guide-callout-label">Tip</span>
         <p>No account or sign-in step — just a reachable server address. Your tablet needs to actually reach that address, so you'll want to be on the same home network as the server (or back on it via VPN) the first time you connect.</p>
@@ -87,24 +94,94 @@
 
       <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
 
-      <h2 id="reading-progress-sync">Reading Progress Sync</h2>
-      <p>While you're connected and reading online, your progress updates live, the same way it does in the Web Reader — nothing extra to do.</p>
-      <p>Downloaded issues work a little differently: since you're reading without a live connection, the app keeps a note of your page and read status locally, then pushes it to your server the next time it gets a good chance to — when you return to your library, or move on to the next downloaded issue. There's no "Sync" button to press.</p>
-      <p>If you've read the same issue on two devices, whichever update happened most recently wins once the two sides reconcile — nothing gets lost in the process.</p>
-      <div class="guide-callout">
-        <span class="guide-callout-label">Tip</span>
-        <p>Each downloaded issue shows when it was downloaded, and — while a progress update is still waiting to go out — a small "Not synced" note next to it. That clears itself the next time the app manages to reach your server.</p>
-      </div>
+      <h2 id="reading-your-comics">Reading Your Comics</h2>
+      <p>Open a series, then an issue, and tap <strong>Start reading</strong> (or <strong>Continue reading</strong> to pick up where you left off). Every comic opens at its cover, or at your saved place, and reads in one direction, first page to last.</p>
+      <ul>
+        <li><strong>Scroll</strong> reads the pages as one continuous strip; <strong>Page</strong> shows one page at a time — swipe, or tap the edges, to turn it. Switch between them from the reader's toolbar. The app remembers your last choice, and it's also under <strong>Settings → Reading mode</strong>.</li>
+        <li>Pinch to zoom in either mode. In Page mode, double-tap to toggle fit-to-width.</li>
+        <li>The toolbar hides itself after a few seconds — tap the page to bring it back. It holds the page counter and a slider to jump around.</li>
+        <li>Reaching the last page marks the issue read and offers <strong>Next issue</strong>.</li>
+      </ul>
 
       <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
 
       <h2 id="downloading-for-offline-reading">Downloading Issues for Offline Reading</h2>
-      <p>From any series page, tap the download icon beside an issue to save a copy onto the tablet for offline or on-the-go reading. The icon fills in once the download finishes.</p>
-      <p>Downloaded issues stay available even if the app can't reach your server at all — open the app and they're right there under Downloaded, same as always.</p>
-      <p>To free up space again, tap the same icon and confirm — that removes only the local copy from your tablet; your library on the server is untouched.</p>
+      <p>Tap <strong>Download</strong> on an issue's page (the series page has the same download icon beside each issue) to save a copy onto the tablet for offline or on-the-go reading. The button reads <strong>✓ Downloaded</strong> once it's finished.</p>
+      <p>A downloaded issue is always read from the tablet's copy, even when your server is reachable, and stays available when it isn't — open the app and it's on your Local files page. Downloads are listed there as "In app".</p>
+      <p>To free up space again, tap <strong>Remove download</strong> and confirm — that deletes only the copy on your tablet; your library on the server is untouched.</p>
+      <p>If the comic on your server changes after you've downloaded it, the app tells you when you open it ("The download has changed") and offers to download it again. Your reading carries on in the meantime.</p>
       <div class="guide-callout">
         <span class="guide-callout-label">Tip</span>
-        <p>Only CBZ issues can be downloaded for offline reading today — CBR isn't supported offline yet (the app will tell you if you try). There's also no storage-management screen yet, so it's worth keeping an eye on the tablet's own free space if you download a lot at once.</p>
+        <p>Both CBZ and CBR comics can be downloaded. A CBR the app can't read is refused with the reason, and nothing is saved — see <a href="#cbr-comics">CBR Comics</a>. There's no storage-management screen, so keep an eye on the tablet's free space if you download a lot at once.</p>
+      </div>
+
+      <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
+
+      <h2 id="local-files">Local Files</h2>
+      <p><strong>Local files</strong> in the left bar is the home of every comic on the tablet: your downloads, comics in folders you've added, and single files you've added or opened from your file manager. It looks and works the same online or offline.</p>
+
+      <h3>Browsing</h3>
+      <ul>
+        <li>Switch between grid, list and folder view with the buttons at the top. Folder view shows the folders as they are on the tablet.</li>
+        <li>Filter by <strong>All</strong>, <strong>Server + Device</strong>, <strong>Device Only</strong> or <strong>Not checked yet</strong> (what these mean is under "Matching against your server" below).</li>
+        <li>Search finds comics by title and file name. Recently read comics come first.</li>
+        <li>Tap a comic for its details, or to read it. A comic that's also on your server opens its normal issue page.</li>
+      </ul>
+
+      <h3>Adding comics</h3>
+      <ul>
+        <li><strong>Add a folder</strong> (under <strong>Manage folders</strong>) lets you choose a folder on the tablet or SD card. Every <code>.cbz</code> and <code>.cbr</code> in it, and in its subfolders, joins the list. Android doesn't allow the whole Download folder, so choose a folder inside it, such as <code>Download/Comics</code>.</li>
+        <li><strong>Manage folders</strong> lists the folders you've added, with a <strong>Remove</strong> button for each. Removing a folder never deletes any file, and your reading places are kept.</li>
+        <li><strong>Add file</strong> puts a single comic on the list without opening it.</li>
+        <li><strong>Open with</strong> from your file manager opens a comic straight in the reader. It goes to the app if it's already open, replacing the comic you were reading — your place in that one is already saved.</li>
+      </ul>
+      <p>The app reads comics where they are, so nothing is copied and nothing takes up extra space. Your place follows a comic's pages rather than its name, so a renamed file keeps its place once the app finds it again. A single file that's been renamed, moved or deleted outside the app has to be chosen again.</p>
+
+      <h3>Matching against your server</h3>
+      <p>When the app is connected, it checks each comic on the tablet against your server's library by its pages — not by its name — and marks each one:</p>
+      <ul>
+        <li><strong>Server + Device</strong> — your server has this comic. The comic shows the server's details (title, favourite mark, rating) and opens its issue page, and your reading place is shared with the server, the same way as for a download.</li>
+        <li><strong>Device Only</strong> — the server doesn't have it. Its place is kept on the tablet only and never syncs.</li>
+        <li><strong>Not checked yet</strong> — the server hasn't answered yet, for example because you're offline or the server hasn't scanned its library since it was updated.</li>
+      </ul>
+      <div class="guide-callout">
+        <span class="guide-callout-label">Tip</span>
+        <p>After updating your server, run a library scan from Admin so it can tell which comics it has. A comic that's been recompressed, had its images converted, or gained or lost a page isn't the same comic any more and won't match.</p>
+      </div>
+
+      <h3>Move to a folder</h3>
+      <p>A download lives inside the app, so uninstalling the app removes it. <strong>Move to a folder</strong> (in the "On this device" box on the issue page, or on the download's details panel) puts it in a folder you choose instead, where your file manager can see it and it's kept if the app is uninstalled.</p>
+      <p>The app copies the comic as "Series Number" (never over a file that's already there), checks the copy, and only then removes its own — so there's still just one copy, and your reading place carries on. If anything goes wrong, the download is left exactly as it was.</p>
+      <p>To take a comic off the list, use <strong>Delete download</strong> for a download, or <strong>Remove from list</strong> for a file you added on its own — that one keeps the file itself. A file inside an added folder leaves the list when you remove the folder.</p>
+
+      <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
+
+      <h2 id="cbr-comics">CBR Comics</h2>
+      <p>The app reads CBR comics as well as CBZ — in folders, with Add file, from "Open with" and as downloads. Their pages are unpacked in the background as you read, so a large CBR may take a moment to show its first page. A CBR is dimmed and says "Checking…" until the app has read it.</p>
+      <p>A few kinds of CBR can't be read. The comic says why, in the same words on its card, its details and the reader:</p>
+      <ul>
+        <li><strong>Password-protected</strong> — locked with a password the app can't use.</li>
+        <li><strong>Damaged or incomplete</strong> — the file looks damaged or cut short.</li>
+        <li><strong>Part of a split set</strong> — one piece of a comic split across several files.</li>
+        <li><strong>Old RAR format</strong> — an old kind of RAR that can't be opened a page at a time.</li>
+        <li><strong>No page checksums</strong> — made without the checksums the app needs to tell comics apart.</li>
+        <li><strong>Can't be read</strong> — not a kind of comic archive the app can read.</li>
+      </ul>
+      <div class="guide-callout">
+        <span class="guide-callout-label">Tip</span>
+        <p>CBZ is the format digib00age prefers. For "Old RAR format" and "No page checksums", convert the comic to CBZ on your server with <strong>Admin → Convert Archives</strong> and it will open. Converting can't help a password-protected or split file.</p>
+      </div>
+      <p>Most CBRs get a cover; a "solid" RAR5 keeps a plain stand-in cover, and its first page can take a while to open. While a CBR is open, its unpacked pages need space on the tablet (a solid RAR5 needs about its full size). They're deleted when you close the comic. The open-source libraries that read CBR are credited under <strong>Settings → About → Open-source licences</strong>.</p>
+
+      <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
+
+      <h2 id="reading-progress-sync">Reading Progress Sync</h2>
+      <p>While you're connected and reading online, every page turn is sent to your server as you go, the same way it is in the Web Reader — nothing extra to do.</p>
+      <p>Downloaded comics, and comics on the tablet that match your server, work a little differently: each page turn is saved on the tablet first, then sent to the server straight away. If the server can't be reached, the app keeps your place and sends it the next time it gets a chance — when you return to the app or leave the reader. There's no "Sync" button to press.</p>
+      <p>If you've read the same issue on two devices, whichever update happened most recently wins once the two sides reconcile — nothing gets lost in the process. This goes by the time on each device, so keep your tablet's clock roughly right.</p>
+      <div class="guide-callout">
+        <span class="guide-callout-label">Tip</span>
+        <p>A comic whose place is still waiting to go out shows a small "Not synced" note. That clears itself the next time the app manages to reach your server. Comics marked Device Only keep their place on the tablet alone.</p>
       </div>
 
       <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
