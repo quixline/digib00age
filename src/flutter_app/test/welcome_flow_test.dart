@@ -121,4 +121,58 @@ void main() {
     expect(settings.suppressWelcome, isFalse);
     expect(find.byType(WelcomeScreen), findsNothing);
   });
+  testWidgets('says tablet only, never phone', (tester) async {
+    await launch(tester);
+
+    expect(find.text('Tablet Reader'), findsOneWidget);
+    expect(find.textContaining('Phone'), findsNothing);
+    expect(find.textContaining('phone'), findsNothing);
+  });
+
+  testWidgets('the website button opens digib00age.cc', (tester) async {
+    final opened = <Uri>[];
+    final before = WelcomeScreen.openLink;
+    WelcomeScreen.openLink = (uri) async {
+      opened.add(uri);
+      return true;
+    };
+    addTearDown(() => WelcomeScreen.openLink = before);
+    await launch(tester);
+
+    await tester.tap(find.text('digib00age.cc'));
+    await tester.pump();
+
+    expect(opened, [Uri.parse('https://digib00age.cc')]);
+  });
+
+  testWidgets('a failed link open says so', (tester) async {
+    final before = WelcomeScreen.openLink;
+    WelcomeScreen.openLink = (uri) async => false;
+    addTearDown(() => WelcomeScreen.openLink = before);
+    await launch(tester);
+
+    await tester.tap(find.text('digib00age.cc'));
+    await tester.pump();
+
+    expect(find.text('Could not open digib00age.cc'), findsOneWidget);
+  });
+
+  testWidgets('fits a portrait tablet, a landscape tablet and a small one without overflow',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    final settings = await loadSettings();
+    for (final size in const [Size(800, 1280), Size(1280, 800), Size(600, 960), Size(600, 700)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(Digib00ageApp(
+          settings: settings,
+          library: MemoryDeviceLibrary(),
+          files: MemoryFileCatalogue()));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'at $size');
+      expect(find.text('Connect to a server'), findsOneWidget, reason: 'at $size');
+      expect(find.text('digib00age.cc'), findsOneWidget, reason: 'at $size');
+    }
+  });
 }
