@@ -238,11 +238,20 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
           // Only a folder's listing gives a size without opening the file.
           size: file.folder == null ? null : file.sizeBytes);
       if (!mounted || load != _load) return;
-      if (details == null ||
-          (details.coverPath == file.coverPath &&
-              details.fingerprint == file.fingerprint &&
-              details.sizeBytes == file.sizeBytes)) {
-        continue;
+      if (details == null) {
+        // Tried and refused: say why, in place of "Checking…" (v2.9 Item 5).
+        final reason = widget.details.unreadableReason(file.location);
+        if (file.supported || reason == null || reason == file.unreadable) {
+          continue;
+        }
+        widget.service.noteUnreadable(file.location, reason);
+      } else {
+        widget.service.noteUnreadable(file.location, null);
+        if (details.coverPath == file.coverPath &&
+            details.fingerprint == file.fingerprint &&
+            details.sizeBytes == file.sizeBytes) {
+          continue;
+        }
       }
       final updated = await widget.service.file(file.location);
       if (!mounted || load != _load) return;

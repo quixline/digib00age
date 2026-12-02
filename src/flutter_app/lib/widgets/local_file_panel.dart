@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';
 import '../models/server_details.dart';
+import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
 import 'local_file_card.dart';
 import 'status_badge.dart';
@@ -166,7 +167,7 @@ class LocalFilePanel extends StatelessWidget {
                     }),
                   )
                 else
-                  const _CbrNotice(),
+                  _UnreadableNotice(file),
                 if (file.canBeMarked)
                   _Button(
                     isRead ? 'Mark as unread' : 'Mark as read',
@@ -283,13 +284,19 @@ class _FromServer extends StatelessWidget {
   }
 }
 
-class _CbrNotice extends StatelessWidget {
-  const _CbrNotice();
+// Why this file can't be read, or that the app is still finding out.
+class _UnreadableNotice extends StatelessWidget {
+  const _UnreadableNotice(this.file);
+
+  final LocalFile file;
 
   @override
   Widget build(BuildContext context) {
     final text = AppText.of(context);
     final amber = _amber(context);
+    final reason = file.unreadable;
+    final wording = reason == null ? null : wordingFor(reason);
+    final body = AppColors.of(context).textPrimary;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -299,11 +306,15 @@ class _CbrNotice extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text("CBR isn't supported yet",
+          Text(wording?.short ?? 'Checking…',
               style: text.label(size: 13, color: amber)),
-          Text("Support is coming. For now this file can't be opened.",
-              style: text.secondary(
-                  size: 13, color: AppColors.of(context).textPrimary)),
+          const SizedBox(height: 6),
+          Text(wording?.sentence ?? 'The app is still reading this file.',
+              style: text.secondary(size: 13, color: body)),
+          if (wording?.hint case final hint?) ...[
+            const SizedBox(height: 6),
+            Text(hint, style: text.secondary(size: 13, color: body)),
+          ],
         ],
       ),
     );

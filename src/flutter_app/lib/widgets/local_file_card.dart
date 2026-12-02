@@ -5,11 +5,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';
+import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
 import 'card_face.dart';
 import 'status_badge.dart';
 
-const _unsupported = 'CBR not supported yet';
+/// What a card says of a file the app can't read: why, or that it is still
+/// looking (v2.9 Item 5).
+String unreadableLine(LocalFile file) => file.unreadable == null
+    ? 'Checking…'
+    : wordingFor(file.unreadable!).short;
 
 // A card for a file the app can't read is dimmed.
 Widget _dimmed(LocalFile file, Widget child) =>
@@ -132,7 +137,7 @@ class LocalFileCard extends StatelessWidget {
                     line(file.shortLocation, small),
                     if (file.notSynced) const _NotSynced(),
                     if (!file.supported)
-                      line(_unsupported,
+                      line(unreadableLine(file),
                           text.label(size: 11, color: colors.cardTitle)),
                   ],
                 ),
@@ -189,7 +194,7 @@ class LocalFileRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(file.supported ? progressWords(file) : _unsupported,
+                Text(file.supported ? progressWords(file) : unreadableLine(file),
                     style: text.label(size: 12, color: colors.cardTitle)),
                 const SizedBox(width: 16),
                 // The mark's and the badge's room is kept, so that the words

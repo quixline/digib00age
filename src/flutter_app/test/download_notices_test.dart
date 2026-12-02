@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/screens/reader_screen.dart';
 import 'package:digib00age/services/api_service.dart';
@@ -223,6 +224,23 @@ void main() {
     expect(sync.replaced, [(7, true)]);
     expect(find.text('reopened 7'), findsOneWidget);
     await leave(tester);
+  });
+
+  testWidgets('a replacement the app can not read says why', (tester) async {
+    serverHas(series: 'Other', pageCount: 9);
+    store.recordProgress(7, currentPage: 1, status: 'reading');
+    sync.gate = Completer<void>();
+    await open(tester);
+
+    await tester.tap(find.text('Replace download'));
+    await tester.pump();
+    sync.gate!.completeError(ArchiveUnreadable(UnreadableReason.damaged));
+    await settle(tester);
+
+    expect(
+        find.text("Couldn't download this comic. This file looks damaged or "
+            "cut short, so the app can't read it."),
+        findsOneWidget);
   });
 
   testWidgets('a failed replacement keeps the copy and progress', (tester) async {

@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../services/api_service.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
+import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_button.dart';
 import '../widgets/blurred_backdrop.dart';
@@ -358,7 +359,7 @@ class _IssueRowState extends State<_IssueRow> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Download failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(downloadFailure(e))));
       }
     } finally {
       if (mounted) setState(() => _downloading = false);

@@ -44,6 +44,7 @@ void main() {
   late SettingsService settings;
   late FakeDeviceChannel android;
   late LocalCbzService localCbz;
+  late FakeApi api;
   late DownloadService downloads;
   late SyncStore store;
   late MemoryFileCatalogue files;
@@ -63,7 +64,7 @@ void main() {
       ..picksFolder = {'uri': _tree, 'name': 'Comics'}
       ..folders[_tree] = [];
     localCbz = LocalCbzService(descriptors: io, onAndroid: true);
-    final api = FakeApi();
+    api = FakeApi();
     bytes = api.downloadBytes;
     downloads = DownloadService(api, settings, localCbz);
     downloaded =
@@ -247,5 +248,52 @@ void main() {
     expect(card.status!.label, 'Server + Device');
     expect(card.notSynced, isTrue);
     expect((await local.copyOf(7))!.location, _moved);
+  });
+
+  group('a CBR download (v2.9 Item 5)', () {
+    const movedCbr = '$_tree/The Foundry 2.cbr';
+
+    late List<int> rar;
+
+    setUp(() async {
+      rar = File('test/fixtures/fingerprint/plain_rar5.cbr').readAsBytesSync();
+      api.downloadBytes = rar;
+      api.downloadExtension = '.cbr';
+      await downloads.download(8, series: 'The Foundry', number: '2');
+    });
+
+    test('moves as a CBR, and shows as a file the app can read', () async {
+      final result = await mover.move(8, onCopying: () => started++);
+
+      expect(result.outcome, MoveOutcome.moved);
+      expect(android.files, {movedCbr: rar});
+      expect(downloads.findByIssueId(8), isNull);
+      expect([for (final f in await files.folderFiles(_tree)) f.name],
+          ['The Foundry 2.cbr']);
+      expect(files.known[movedCbr]!.pageCount, 3);
+      expect(files.known[movedCbr]!.fingerprint, isNotNull);
+    });
+
+    test('a taken name gets a number and keeps .cbr', () async {
+      android
+        ..names[_tree] = ['the foundry 2.CBR', 'The Foundry 2 (2).cbr']
+        ..files[movedCbr] = [9];
+
+      expect((await mover.move(8, onCopying: () {})).outcome,
+          MoveOutcome.moved);
+
+      expect(android.files, {
+        movedCbr: [9],
+        '$_tree/The Foundry 2 (3).cbr': rar,
+      });
+    });
+
+    test("a CBZ of the same name doesn't take a CBR's name", () async {
+      android.names[_tree] = ['The Foundry 2.cbz'];
+
+      await mover.move(8, onCopying: () {});
+
+      expect(android.files.keys, [movedCbr]);
+    });
   });
 }

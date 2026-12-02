@@ -24,6 +24,51 @@ void main() {
     expect(activity('MainActivity'), isNot(contains('pathPattern')));
   });
 
+  // "Open With" for a CBR (v2.9 Item 5): file managers call it by several types,
+  // as they do a CBZ, and some by nothing but its name.
+  group('a CBR can be opened from a file manager', () {
+    const types = [
+      'application/x-cbr',
+      'application/vnd.comicbook-rar',
+      'application/x-rar-compressed',
+      'application/vnd.rar',
+      'application/x-rar',
+    ];
+
+    for (final type in types) {
+      for (final scheme in ['content', 'file']) {
+        test('$type as a $scheme link', () {
+          expect(
+              activity('OpenFileActivity'),
+              contains('<data android:scheme="$scheme" '
+                  'android:mimeType="$type"/>'));
+        });
+      }
+    }
+
+    for (final scheme in ['content', 'file']) {
+      test('by its .cbr name as a $scheme link', () {
+        expect(
+            activity('OpenFileActivity'),
+            contains('<data android:scheme="$scheme" android:mimeType="*/*" '
+                'android:pathPattern=".*\\\\.cbr"/>'));
+      });
+    }
+
+    test('only the screen that passes files on takes them', () {
+      for (final type in types) {
+        expect(activity('MainActivity'), isNot(contains(type)));
+      }
+    });
+
+    test('a CBZ is still opened the way it was', () {
+      expect(activity('OpenFileActivity'),
+          contains('android:pathPattern=".*\\\\.cbz"'));
+      expect(activity('OpenFileActivity'),
+          contains('android:mimeType="application/vnd.comicbook+zip"'));
+    });
+  });
+
   test('only one copy of the app can be running', () {
     expect(activity('MainActivity'),
         contains('android:launchMode="singleTask"'));

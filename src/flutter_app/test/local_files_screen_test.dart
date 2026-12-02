@@ -3,6 +3,7 @@ import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/download_mover.dart';
@@ -57,6 +58,12 @@ class _FakeReader extends FileDetailsReader {
 
   final found = <String, FileDetails>{};
   final asked = <String>[];
+  /// Why each file given no details can't be read; none means the app couldn't
+  /// tell yet.
+  final reasons = <String, UnreadableReason>{};
+
+  @override
+  UnreadableReason? unreadableReason(String location) => reasons[location];
 
   @override
   Future<FileDetails?> read(String location, {int? stamp, int? size}) async {
@@ -848,24 +855,56 @@ void main() {
       expect(inDialog('Remove'), findsOneWidget);
     });
 
-    testWidgets('a CBR that can\'t be read says it isn\'t supported and opens a '
-        'panel with no reading', (tester) async {
+    testWidgets('a CBR is "Checking…" until the app has tried it (v2.9 Item 5)',
+        (tester) async {
       final page = await show(tester, folders: {
         _tree: ['Ledger.cbr'],
       });
 
+      // The app can't tell why yet, so the card says it is still looking.
       expect(find.descendant(
-              of: card('Ledger'),
-              matching: find.text('CBR not supported yet')),
+              of: card('Ledger'), matching: find.text('Checking…')),
           findsOneWidget);
       expect(find.descendant(
               of: card('Ledger'), matching: find.byType(StatusBadge)),
           findsNothing);
       // It was tried, as a CBZ is, and gave no details.
       expect(page.reader.asked, [_at(_tree, 'Ledger.cbr')]);
+      expect(find.text('CBR not supported yet'), findsNothing);
+
+      await tap(tester, find.text('Ledger'));
+
+      final panel = find.byType(LocalFilePanel);
+      expect(find.descendant(of: panel, matching: find.text('Checking…')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: panel,
+              matching: find.text('The app is still reading this file.')),
+          findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('Start reading')),
+          findsNothing);
+    });
+
+    testWidgets("a CBR that can't be read gives its reason on the card, the "
+        'row and the panel, with no reading', (tester) async {
+      await show(tester, folders: {
+        _tree: ['Ledger.cbr'],
+      }, prepare: (page) {
+        page.reader.reasons[_at(_tree, 'Ledger.cbr')] =
+            UnreadableReason.passwordProtected;
+      });
+
+      expect(find.descendant(
+              of: card('Ledger'), matching: find.text('Password-protected')),
+          findsOneWidget);
+      expect(find.text('Checking…'), findsNothing);
+      expect(find.descendant(
+              of: card('Ledger'), matching: find.byType(StatusBadge)),
+          findsNothing);
 
       await tap(tester, find.byTooltip('List view'));
-      expect(find.text('CBR not supported yet'), findsOneWidget);
+      expect(find.text('Password-protected'), findsOneWidget);
       expect(find.text('Unread'), findsNothing);
 
       await tap(tester, find.text('Ledger'));
@@ -874,8 +913,8 @@ void main() {
         'Ledger.cbr',
         'Internal storage / Download / Comics',
         '2 KB',
-        "CBR isn't supported yet",
-        "Support is coming. For now this file can't be opened.",
+        'Password-protected',
+        "This comic is locked with a password, which the app can't use.",
       ]) {
         expect(find.descendant(of: panel, matching: find.text(words)),
             findsOneWidget,
@@ -886,9 +925,36 @@ void main() {
         'Mark as read',
         'Unread',
         'Remove from list (the file is kept)',
+        "CBR isn't supported yet",
+        "Support is coming. For now this file can't be opened.",
+        'Convert it to CBZ on your server with Convert Archives.',
       ]) {
         expect(find.descendant(of: panel, matching: find.text(words)),
             findsNothing,
+            reason: words);
+      }
+    });
+
+    testWidgets('a reason conversion can fix carries the hint in the panel',
+        (tester) async {
+      await show(tester, folders: {
+        _tree: ['Ledger.cbr'],
+      }, prepare: (page) {
+        page.reader.reasons[_at(_tree, 'Ledger.cbr')] =
+            UnreadableReason.solidRar4;
+      });
+
+      await tap(tester, find.text('Ledger'));
+
+      final panel = find.byType(LocalFilePanel);
+      for (final words in [
+        'Old RAR format',
+        "This CBR uses an old kind of RAR (solid RAR4) that can't be opened a "
+            'page at a time.',
+        'Convert it to CBZ on your server with Convert Archives.',
+      ]) {
+        expect(find.descendant(of: panel, matching: find.text(words)),
+            findsOneWidget,
             reason: words);
       }
     });
@@ -907,6 +973,7 @@ void main() {
       ]);
 
       expect(find.text('CBR not supported yet'), findsNothing);
+      expect(find.text('Checking…'), findsNothing);
       expect(find.descendant(
               of: card('Ledger'), matching: find.byType(StatusBadge)),
           findsOneWidget);

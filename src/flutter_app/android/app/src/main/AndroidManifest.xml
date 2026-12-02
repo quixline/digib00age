@@ -83,6 +83,27 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.cbz"/>
                 <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.cbz"/>
+                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.cbr"/>
+                <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.cbr"/>
+            </intent-filter>
+            <!-- v2.9 Item 5: a CBR, by the types file managers give it. RAR
+                 has no single canonical type either, and a CBR is a RAR, so
+                 the app is offered for any RAR file; one that isn't a comic
+                 it can read opens to a message saying why. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content" android:mimeType="application/x-cbr"/>
+                <data android:scheme="content" android:mimeType="application/vnd.comicbook-rar"/>
+                <data android:scheme="content" android:mimeType="application/x-rar-compressed"/>
+                <data android:scheme="content" android:mimeType="application/vnd.rar"/>
+                <data android:scheme="content" android:mimeType="application/x-rar"/>
+                <data android:scheme="file" android:mimeType="application/x-cbr"/>
+                <data android:scheme="file" android:mimeType="application/vnd.comicbook-rar"/>
+                <data android:scheme="file" android:mimeType="application/x-rar-compressed"/>
+                <data android:scheme="file" android:mimeType="application/vnd.rar"/>
+                <data android:scheme="file" android:mimeType="application/x-rar"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

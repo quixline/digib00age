@@ -36,6 +36,7 @@ class ComicFacts {
     required this.pageCount,
     required this.fingerprint,
     this.cover,
+    this.coverItem,
   });
 
   final int sizeBytes;
@@ -44,6 +45,12 @@ class ComicFacts {
   final String fingerprint;
   /// The first page, if there is one that can be read.
   final Uint8List? cover;
+  /// For a CBR, which page is the cover. It can't be unpacked where the facts
+  /// are read (a background thread has no way to the unpacker), so it is named
+  /// here and unpacked afterwards with [LocalCbzService.unpackCover]. None for a
+  /// solid RAR5, whose first page can take most of the file to reach (v2.9
+  /// Item 5).
+  final UnpackItem? coverItem;
 }
 
 // An archive's pages, without junk, by name.
@@ -114,12 +121,22 @@ String _fingerprintOf(Map<String, PageEntry> entries) {
 
 ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
   if (_isRar(source)) {
-    // A cover has to be unpacked, which comes with reading (v2.9 Item 4).
-    final pages = _rarPages(source);
+    // A cover has to be unpacked, so it is only named here (v2.9 Item 5).
+    final (:listing, :pages) = _rarSelection(source);
+    final names = pages.keys.toList()..sort();
+    final first = names.isEmpty || listing.solid ? null : pages[names.first]!;
     return ComicFacts(
       sizeBytes: sizeBytes,
       pageCount: pages.length,
       fingerprint: _fingerprintOf(pages),
+      coverItem: first == null
+          ? null
+          : UnpackItem(
+              ordinal: listing.ordinals[first]!,
+              index: 0,
+              crc32: first.crc32,
+              size: first.size,
+            ),
     );
   }
   final entries = _pageEntries(source);
@@ -360,6 +377,35 @@ class LocalCbzService {
           _descriptorFacts(source.descriptor, _descriptors));
     } finally {
       source.close();
+    }
+  }
+
+  var _covers = 0;
+
+  // Long enough for a page of an ordinary RAR, which is quick even at 1 GB.
+  static const _coverTimeout = Duration(seconds: 30);
+
+  /// The bytes of a CBR's cover page, named by [ComicFacts.coverItem], or null
+  /// if it can't be had. The page is unpacked on its own, into a scratch folder
+  /// that is deleted again, without touching a comic being read (v2.9 Item 5).
+  /// Never throws.
+  Future<Uint8List?> unpackCover(String location, UnpackItem item) async {
+    RarPages? rar;
+    try {
+      final root = await _pagesRoot();
+      rar = RarPages(
+        unpacker: _unpacker ??= PlatformRarUnpacker(),
+        source: location,
+        folder: Directory(p.join(root.path, 'cover-${++_covers}')),
+        pages: [item],
+        solid: false,
+        readAhead: 0,
+      );
+      return await rar.page(0).timeout(_coverTimeout);
+    } catch (_) {
+      return null;
+    } finally {
+      rar?.close();
     }
   }
 

@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../services/download_mover.dart';
 import '../services/download_service.dart';
 import '../services/sync_service.dart';
+import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
 import '../widgets/blurred_backdrop.dart';
 import 'browse_screen.dart' show BrowseFilter;
@@ -123,7 +124,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
       await _loadCopy(issue.id);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Download failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(downloadFailure(e))));
       }
     } finally {
       if (mounted) setState(() => _downloading = false);
