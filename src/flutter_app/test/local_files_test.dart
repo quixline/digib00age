@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/models/matched_issue.dart';
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/download_service.dart';
@@ -416,6 +417,61 @@ void main() {
             hasLength(filter == LocalFilter.all ? 1 : 0),
             reason: filter.label);
       }
+    });
+
+    test('a CBR being checked says so until a reason is noted (v2.9 Item 5)',
+        () async {
+      await start();
+      await folder(['Ledger.cbr']);
+
+      var file = await only();
+      expect((file.supported, file.unreadable, file.isChecking),
+          (false, null, true));
+
+      service.noteUnreadable(
+          _inFolder('Ledger.cbr'), UnreadableReason.passwordProtected);
+
+      for (file in [await only(), (await service.file(_inFolder('Ledger.cbr')))!]) {
+        expect((file.supported, file.unreadable, file.isChecking),
+            (false, UnreadableReason.passwordProtected, false));
+      }
+    });
+
+    test('a noted reason is gone once the CBR reads, or is taken back', () async {
+      await start();
+      await folder(['Ledger.cbr']);
+      service.noteUnreadable(_inFolder('Ledger.cbr'), UnreadableReason.damaged);
+      await read('Ledger.cbr', 'abc');
+
+      final readable = await only();
+      expect((readable.supported, readable.unreadable), (true, null));
+
+      service.noteUnreadable(_inFolder('Ledger.cbr'), null);
+      expect((await only()).unreadable, isNull);
+    });
+
+    test('a CBR opened on its own is checked and noted the same way',
+        () async {
+      await start();
+      await open(_picked('Old.cbr'), 'Old.cbr');
+
+      expect((await only()).isChecking, isTrue);
+
+      service.noteUnreadable(_picked('Old.cbr'), UnreadableReason.multiPart);
+
+      final file = (await service.file(_picked('Old.cbr')))!;
+      expect((file.isChecking, file.unreadable),
+          (false, UnreadableReason.multiPart));
+    });
+
+    test('a CBZ is never checked', () async {
+      await start();
+      await folder(['Moons.cbz']);
+
+      final file = await only();
+
+      expect((file.supported, file.isChecking, file.unreadable),
+          (true, false, null));
     });
 
     test('one folder card can be rebuilt on its own', () async {

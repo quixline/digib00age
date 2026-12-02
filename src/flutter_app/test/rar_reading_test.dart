@@ -5,55 +5,18 @@
 // wrong page.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
-import 'package:digib00age/services/rar_reader.dart';
 import 'package:digib00age/services/rar_unpacker.dart';
-import 'package:digib00age/services/zip_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_unpacker.dart';
+import 'support/twin_unpacker.dart';
 
-const _dir = 'test/fixtures/fingerprint';
+const _dir = fixtures;
 
-/// Unpacks from the zip twin, finding each page by its place in the RAR.
-class _Twin extends FakeUnpacker {
-  _Twin(this.rarPath, this.zipPath) {
-    final listing = readRarListing(FileZipSource(rarPath));
-    _names = [
-      for (final e in listing.entries)
-        if (!e.isDirectory) e.name,
-    ];
-    final zip = FileZipSource(zipPath);
-    _pages = {
-      for (final e in readZipEntries(zip)) e.name: readZipEntry(zip, e),
-    };
-  }
-
-  final String rarPath;
-  final String zipPath;
-  late final List<String> _names;
-  late final Map<String, Uint8List> _pages;
-  var passes = 0;
-
-  @override
-  void start(UnpackJob job) {
-    jobs.add(job);
-    passes++;
-    for (final item in job.items) {
-      final bytes = _pages[_twinName(_names[item.ordinal])];
-      finish(job, item.index,
-          bytes: bytes, error: bytes == null ? UnpackError.mismatch : null);
-    }
-    end(job);
-  }
-}
-
-// A RAR4 name holds 16-bit characters only: RAR for Linux stores U+1F600 as
-// U+F600. The zip twin has the real one.
-String _twinName(String name) => name.replaceAll('', '\u{1F600}');
+typedef _Twin = TwinUnpacker;
 
 void main() {
   late Directory root;
@@ -71,11 +34,6 @@ void main() {
       (n) => !n.startsWith('no_pages') && n != 'zip_named_cbr.cbr');
   final unreadable = (expected['unreadable'] as Map).cast<String, String>();
 
-  String twinOf(String name) {
-    if (name.startsWith('solid_')) return '$_dir/plain.cbz';
-    return '$_dir/${name.replaceAll(RegExp(r'_rar[45]\.cbr$'), '.cbz')}';
-  }
-
   LocalCbzService serviceFor(FakeUnpacker unpacker) => LocalCbzService(
         unpacker: unpacker,
         pagesFolder: Directory('${root.path}/rar_pages'),
@@ -90,7 +48,7 @@ void main() {
 
       final pages = service.listPages(path);
       expect(service.pagesAreAsync(path), isTrue);
-      expect([for (final n in pages) _twinName(n)], reference.listPages(twin));
+      expect([for (final n in pages) twinName(n)], reference.listPages(twin));
       expect(pages, isNotEmpty);
       for (var i = 0; i < pages.length; i++) {
         expect(await service.readPageAsync(path, i), reference.readPage(twin, i),

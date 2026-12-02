@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models/downloaded_issue.dart';
 import '../models/issue.dart';
 import 'api_service.dart';
+import 'archive_listing.dart';
 import 'issue_check.dart';
 import 'local_cbz_service.dart';
 import 'matched_links.dart';
@@ -128,12 +129,12 @@ class DownloadService {
   int _countPages(String path, String ext) {
     try {
       return localCbz.countPages(path);
-    } catch (_) {
-      // CBR isn't decodable locally — LocalCbzService only reads zip files
-      // (see SPEC.md's "Flutter local/offline mode is a known, accepted
-      // gap"). Surface a clear reason instead of the raw archive error.
-      if (ext == '.cbr') {
-        throw Exception('CBR issues can\'t be read offline yet — only CBZ is supported.');
+    } catch (e) {
+      // A CBR the app can't read isn't kept; the caller says why (v2.9
+      // Item 5). Whatever else is wrong with it is just that it isn't a comic
+      // archive the app reads.
+      if (ext == '.cbr' && e is! ArchiveUnreadable) {
+        throw ArchiveUnreadable(UnreadableReason.notSupported);
       }
       rethrow;
     }

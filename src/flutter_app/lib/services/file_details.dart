@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'archive_listing.dart';
 import 'file_catalogue.dart';
 import 'local_cbz_service.dart';
 
@@ -72,6 +73,15 @@ class FileDetailsReader {
     });
   }
 
+  // Why the files last tried couldn't be read, kept while the app runs only. A
+  // file can be mended or replaced, so a verdict is found again, not saved.
+  final _unreadable = <String, UnreadableReason>{};
+
+  /// Why the last read of [location] failed, or null if it didn't (v2.9
+  /// Item 5). Anything other than a reason the reader knows, such as a file
+  /// that isn't an archive or can't be opened, is [UnreadableReason.notSupported].
+  UnreadableReason? unreadableReason(String location) => _unreadable[location];
+
   Future<FileDetails?> _read(String location, int? stamp, int? size) async {
     try {
       final saved = await _saved(location);
@@ -79,10 +89,19 @@ class FileDetailsReader {
           saved.stamp == stamp &&
           (size == null || saved.sizeBytes == size) &&
           _complete(saved)) {
+        _unreadable.remove(location);
         return saved;
       }
       final facts = await inspect(location);
-      final cover = await _saveCover(facts);
+      _unreadable.remove(location);
+      // A CBR's cover has to be unpacked, which is done here, not where the
+      // list was read (v2.9 Item 5).
+      var page = facts.cover;
+      final item = facts.coverItem;
+      if (page == null && item != null) {
+        page = await localCbz.unpackCover(location, item);
+      }
+      final cover = await _saveCover(facts.fingerprint, page);
       if (cover == null) _noCover.add(location);
       final details = FileDetails(
         location: location,
@@ -98,7 +117,9 @@ class FileDetailsReader {
         // Read again next time.
       }
       return details;
-    } catch (_) {
+    } catch (e) {
+      _unreadable[location] =
+          e is ArchiveUnreadable ? e.reason : UnreadableReason.notSupported;
       return null;
     }
   }
@@ -119,8 +140,7 @@ class FileDetailsReader {
   }
 
   // In the cache, which Android may empty: a cover that has gone is made again.
-  Future<String?> _saveCover(ComicFacts facts) async {
-    final page = facts.cover;
+  Future<String?> _saveCover(String fingerprint, Uint8List? page) async {
     if (page == null) return null;
     try {
       final png = await _thumbnail(page);
@@ -128,7 +148,7 @@ class FileDetailsReader {
           Directory(
               p.join((await getApplicationCacheDirectory()).path, 'covers'));
       await dir.create(recursive: true);
-      final path = p.join(dir.path, '${facts.fingerprint}.png');
+      final path = p.join(dir.path, '$fingerprint.png');
       await File(path).writeAsBytes(png);
       return path;
     } catch (_) {

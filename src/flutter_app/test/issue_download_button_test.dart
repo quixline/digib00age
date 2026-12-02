@@ -3,6 +3,7 @@
 // download_service_test.dart; here it is replaced so each state can be held.
 import 'dart:async';
 
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/models/local_file.dart';
@@ -292,6 +293,25 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Download failed: Exception: no space'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
+  });
+
+  testWidgets('a CBR the app can not read says why and keeps nothing',
+      (tester) async {
+    await hostIssue(tester);
+
+    await tester.tap(find.text('Download'));
+    await tester.pump();
+    downloads.gate
+        .completeError(ArchiveUnreadable(UnreadableReason.passwordProtected));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+        find.textContaining("Couldn't download this comic. This comic is "
+            "locked with a password, which the app can't use."),
+        findsOneWidget);
+    expect(find.textContaining('FormatException'), findsNothing);
     expect(find.text('Download'), findsOneWidget);
   });
 

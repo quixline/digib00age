@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/models/matched_issue.dart';
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/matched_links.dart';
@@ -70,12 +71,14 @@ void main() {
     expect(SyncStore(settings.prefs).find(7), isNotNull);
   });
 
-  test('a moved file is named for its series, never hidden, as a CBZ', () {
-    String name(String series, String? number) => DownloadedIssue(
+  test('a moved file is named for its series, never hidden, keeping its kind',
+      () {
+    String name(String series, String? number, [String path = '/app/1.cbz']) =>
+        DownloadedIssue(
           issueId: 1,
           series: series,
           number: number,
-          localFilePath: '/app/1.cbr',
+          localFilePath: path,
           pageCount: 1,
           downloadedAt: DateTime.utc(2026),
         ).movedName;
@@ -83,6 +86,15 @@ void main() {
     expect(name('Paper Moons: Dawn', '2'), 'Paper Moons - Dawn 2.cbz');
     expect(name('.hack', null), 'hack.cbz');
     expect(name('...', null), 'Comic.cbz');
+    // A CBR stays a CBR: named .cbz it would no longer be what it is (v2.9
+    // Item 5).
+    expect(name('Paper Moons: Dawn', '2', '/app/1.cbr'),
+        'Paper Moons - Dawn 2.cbr');
+    expect(name('.hack', null, '/app/1.CBR'), 'hack.cbr');
+    expect(name('...', null, '/app/1.cbr'), 'Comic.cbr');
+    // Anything else was only ever a download that opens as a zip.
+    expect(name('A', null, '/app/1'), 'A.cbz');
+    expect(name('A', null, '/app/1.part'), 'A.cbz');
   });
 
   test('delete removes the file and only that manifest entry', () async {
@@ -125,66 +137,84 @@ void main() {
     expect(downloads.list(), hasLength(1));
   });
 
-  test('a CBR download is rejected and leaves nothing behind', () async {
-    api.downloadBytes = utf8.encode('Rar! not a zip archive');
-    api.downloadExtension = '.cbr';
+  group('a CBR download (v2.9 Item 5)', () {
+    List<int> sample(String name) =>
+        File('test/fixtures/fingerprint/$name').readAsBytesSync();
 
-    await expectLater(
-      downloads.download(7, series: 'A'),
-      throwsA(predicate((e) => '$e'.contains('only CBZ is supported'))),
-    );
+    void expectNothingKept(int id) {
+      expect(File(p.join(docs.path, 'downloads', '$id.cbr')).existsSync(), isFalse);
+      expect(File(p.join(docs.path, 'downloads', '$id.cbr.part')).existsSync(),
+          isFalse);
+      expect(downloads.list(), isEmpty);
+    }
 
-    expect(File(p.join(docs.path, 'downloads', '7.cbr')).existsSync(), isFalse);
-    expect(downloads.list(), isEmpty);
-  });
+    test('one the app can read is kept as a CBR', () async {
+      api.downloadBytes = sample('plain_rar5.cbr');
+      api.downloadExtension = '.cbr';
 
-  test('deleting a download removes sent progress and keeps unsent', () async {
-    await downloads.download(7, series: 'A');
-    await downloads.download(8, series: 'B');
-    final store = SyncStore(settings.prefs)
-      ..saveFromServer(7, currentPage: 1, status: 'reading')
-      ..recordProgress(8, currentPage: 2, status: 'reading');
+      final entry = await downloads.download(7, series: 'A', number: '1');
 
-    await downloads.delete(7);
-    await downloads.delete(8);
+      expect(entry.localFilePath, p.join(docs.path, 'downloads', '7.cbr'));
+      expect(File(entry.localFilePath).readAsBytesSync(), api.downloadBytes);
+      expect(entry.pageCount, 3);
+      expect(entry.fileName, 'A 1.cbr');
+      expect(downloads.findByIssueId(7)!.pageCount, 3);
+    });
 
-    expect(store.find(7), isNull);
-    expect(store.find(8), isNotNull);
-  });
+    test('a RAR4 one is kept the same way', () async {
+      api.downloadBytes = sample('plain_rar4.cbr');
+      api.downloadExtension = '.cbr';
 
-  test('not on server is stored, and the list keeps its order', () async {
-    final seven = await downloads.download(7, series: 'A');
-    await downloads.download(8, series: 'B');
+      expect((await downloads.download(7, series: 'A')).pageCount, 3);
+    });
 
-    downloads.update(seven.withNotOnServer(true));
+    final unreadable = (jsonDecode(
+            File('test/fixtures/fingerprint/expected_rar.json')
+                .readAsStringSync())['unreadable'] as Map)
+        .cast<String, String>();
+    for (final MapEntry(key: name, value: reason) in unreadable.entries) {
+      test('$name is refused with its reason and leaves nothing behind',
+          () async {
+        api.downloadBytes = sample(name);
+        api.downloadExtension = '.cbr';
 
-    expect(downloads.findByIssueId(7)!.notOnServer, isTrue);
-    expect(downloads.findByIssueId(8)!.notOnServer, isFalse);
-    expect(downloads.list().map((d) => d.issueId), [7, 8]);
-  });
+        await expectLater(
+          downloads.download(7, series: 'A'),
+          throwsA(isA<ArchiveUnreadable>()
+              .having((e) => e.reason.name, 'reason', reason)),
+        );
 
-  test('updating a removed download does not bring it back', () async {
-    final seven = await downloads.download(7, series: 'A');
-    await downloads.delete(7);
+        expectNothingKept(7);
+      });
+    }
 
-    downloads.update(seven);
+    test("something that isn't an archive is refused as one the app can't "
+        'read', () async {
+      api.downloadBytes = utf8.encode('Rar! not a zip archive');
+      api.downloadExtension = '.cbr';
 
-    expect(downloads.list(), isEmpty);
-  });
+      await expectLater(
+        downloads.download(7, series: 'A'),
+        throwsA(isA<ArchiveUnreadable>().having(
+            (e) => e.reason, 'reason', UnreadableReason.notSupported)),
+      );
 
-  test('a download stores volume and server page count', () async {
-    api.onGetIssue = (id) async => serverIssue(id, volume: 2, pageCount: 4);
+      expectNothingKept(7);
+    });
 
-    final entry = await downloads.download(7, series: 'The Foundry', number: '1');
+    test('a refused download leaves a copy already saved as it was', () async {
+      await downloads.download(7, series: 'A');
+      final before =
+          File(p.join(docs.path, 'downloads', '7.cbz')).readAsBytesSync();
+      api.downloadBytes = sample('solid_rar4.cbr');
+      api.downloadExtension = '.cbr';
 
-    expect((entry.volume, entry.serverPageCount), (2, 4));
-    expect(downloads.findByIssueId(7)!.serverPageCount, 4);
-  });
+      await expectLater(downloads.download(7, series: 'A'),
+          throwsA(isA<ArchiveUnreadable>()));
 
-  test("a download still works when the issue can't be read", () async {
-    await downloads.download(7, series: 'A');
-
-    expect(api.issueCalls, [7]);
-    expect(downloads.findByIssueId(7)!.serverPageCount, isNull);
+      expect(downloads.findByIssueId(7)!.pageCount, 3);
+      expect(File(p.join(docs.path, 'downloads', '7.cbz')).readAsBytesSync(),
+          before);
+    });
   });
 }

@@ -12,6 +12,7 @@ import 'package:digib00age/screens/issue_detail_screen.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
 import 'package:digib00age/screens/reader_screen.dart' show LocalReaderArgs;
 import 'package:digib00age/screens/shell_screen.dart';
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/file_catalogue.dart';
@@ -67,13 +68,26 @@ class _Api extends FakeApi {
 class _NoDetails extends FileDetailsReader {
   _NoDetails(super.localCbz, super.files);
 
+  /// Files the app can read, with what it found; every other file gives none.
+  final found = <String, FileDetails>{};
+
   @override
-  Future<FileDetails?> read(String location, {int? stamp, int? size}) async => null;
+  Future<FileDetails?> read(String location, {int? stamp, int? size}) async {
+    final details = found[location];
+    if (details != null) await files.saveDetails(details);
+    return details;
+  }
+
+  // Every file is one the app can't make sense of.
+  @override
+  UnreadableReason? unreadableReason(String location) =>
+      UnreadableReason.notSupported;
 }
 
 void main() {
   late _Api api;
   late SettingsService settings;
+  late _NoDetails reader;
   late MemoryFileCatalogue files;
   late MemoryMatchStore matches;
   late MemoryDeviceLibrary library;
@@ -136,6 +150,7 @@ void main() {
       matches: matches,
     );
     routes = [];
+    reader = _NoDetails(localCbz, files);
     navigator = GlobalKey<NavigatorState>();
     if (folder != null) {
       await files.addFolder(AddedFolder(
@@ -170,7 +185,7 @@ void main() {
               library: library,
               files: files,
               matches: matches,
-              details: _NoDetails(localCbz, files),
+              details: reader,
               startOnLocalFiles: startOnLocalFiles,
             ),
           );
@@ -402,7 +417,7 @@ void main() {
       expect(android.argumentsOf('releaseAccess'), [treeFile]);
     });
 
-    testWidgets('lists a CBR as not supported yet, to be removed again',
+    testWidgets("lists a CBR the app can't read with its reason, to be removed again",
         (tester) async {
       await show(tester, reachable: false);
       picks('Old.CBR');
@@ -410,10 +425,29 @@ void main() {
       await addFile(tester);
 
       expect(find.text('Added Old.CBR'), findsOneWidget);
-      expect(find.text('CBR not supported yet'), findsOneWidget);
+      expect(find.text("Can't be read"), findsOneWidget);
       await tap(tester, find.text('Old'));
       expect(find.text('Start reading'), findsNothing);
       expect(find.text('Remove from list (the file is kept)'), findsOneWidget);
+    });
+
+    testWidgets('lists a CBR the app can read as a file like a CBZ, with no '
+        'notice (v2.9 Item 5)', (tester) async {
+      await show(tester, reachable: false);
+      picks('Old.cbr');
+      reader.found[_link] = FileDetails(
+          location: _link,
+          fingerprint: 'old',
+          pageCount: 12,
+          sizeBytes: 2048);
+
+      await addFile(tester);
+
+      expect(find.text('Added Old.cbr'), findsOneWidget);
+      expect(find.text('Checking…'), findsNothing);
+      expect(find.text("Can't be read"), findsNothing);
+      await tap(tester, find.text('Old'));
+      expect(find.text('Start reading'), findsOneWidget);
     });
 
     testWidgets('refuses anything that is not a comic', (tester) async {

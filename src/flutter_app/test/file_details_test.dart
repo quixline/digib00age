@@ -3,6 +3,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/fakes.dart';
+import 'support/rar_builder.dart';
 
 const _link = 'content://docs/comic';
 
@@ -181,6 +183,64 @@ void main() {
     // Not tried again until the app restarts.
     await reader.read(_link);
     expect(opens(), 1);
+  });
+
+  group('why a file could not be read (v2.9 Item 5)', () {
+    List<int> rar(List<List<int>> blocks) => rar4Archive(blocks);
+    final locked = rar([
+      rar4Main(),
+      rar4File('a.jpg', size: 1, crc: 1, encrypted: true),
+      rar4End(),
+    ]);
+    final solid = rar([
+      rar4Main(solid: true),
+      rar4File('a.jpg', size: 1, crc: 1),
+      rar4End(),
+    ]);
+
+    test('a reason is kept for a file the app refuses, by its link', () async {
+      android.files['content://docs/locked'] = locked;
+      android.files['content://docs/solid'] = solid;
+
+      expect(await reader.read('content://docs/locked'), isNull);
+      expect(await reader.read('content://docs/solid'), isNull);
+
+      expect(reader.unreadableReason('content://docs/locked'),
+          UnreadableReason.passwordProtected);
+      expect(reader.unreadableReason('content://docs/solid'),
+          UnreadableReason.solidRar4);
+      expect(reader.unreadableReason(_link), isNull);
+    });
+
+    test("a file that isn't an archive, or can't be opened, is simply "
+        "'not supported'", () async {
+      android.files['content://docs/text'] = 'not a comic at all'.codeUnits;
+
+      await reader.read('content://docs/text');
+      await reader.read('content://docs/gone');
+
+      expect(reader.unreadableReason('content://docs/text'),
+          UnreadableReason.notSupported);
+      expect(reader.unreadableReason('content://docs/gone'),
+          UnreadableReason.notSupported);
+    });
+
+    test('the reason goes once the file reads', () async {
+      android.files['content://docs/fixed'] = locked;
+      await reader.read('content://docs/fixed');
+      expect(reader.unreadableReason('content://docs/fixed'), isNotNull);
+
+      android.files['content://docs/fixed'] = cbzBytes();
+      await reader.read('content://docs/fixed', stamp: 2);
+
+      expect(reader.unreadableReason('content://docs/fixed'), isNull);
+    });
+
+    test('a file that reads has no reason', () async {
+      await reader.read(_link);
+
+      expect(reader.unreadableReason(_link), isNull);
+    });
   });
 
   test("details that can't be saved are still given", () async {

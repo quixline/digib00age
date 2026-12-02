@@ -56,11 +56,15 @@ class DownloadedIssue implements HeldIssue {
   /// issue's id.
   String get fileName => '$_label${p.extension(localFilePath)}';
 
-  /// The name to give the file if it is moved out of the app. A download that
-  /// opens is a zip, and a name starting with a dot would be hidden.
+  /// The name to give the file if it is moved out of the app. It keeps its
+  /// kind, a CBR staying a CBR (v2.9 Item 5); anything else was a download that
+  /// opens as a zip. A name starting with a dot would be hidden.
   String get movedName {
     final name = _label.replaceFirst(RegExp(r'^[. ]+'), '');
-    return '${name.isEmpty ? 'Comic' : name}.cbz';
+    final kind = p.extension(localFilePath).toLowerCase() == '.cbr'
+        ? '.cbr'
+        : '.cbz';
+    return '${name.isEmpty ? 'Comic' : name}$kind';
   }
 
   String get _label => [series, ?number]

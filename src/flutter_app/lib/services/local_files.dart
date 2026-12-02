@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../models/downloaded_issue.dart';
 import '../models/local_file.dart';
 import '../models/server_details.dart';
+import 'archive_listing.dart';
 import 'device_folders.dart';
 import 'device_library.dart';
 import 'device_location.dart';
@@ -283,6 +284,20 @@ class LocalFilesService {
     ]..sort(_byLastRead);
   }
 
+  // Why files tried this session couldn't be read, by location (v2.9 Item 5).
+  // Kept while the app runs only: a file can be mended or replaced.
+  final _unreadable = <String, UnreadableReason>{};
+
+  /// Records why the file at [location] can't be read, or with null that it
+  /// can. A card rebuilt afterwards says so.
+  void noteUnreadable(String location, UnreadableReason? reason) {
+    if (reason == null) {
+      _unreadable.remove(location);
+    } else {
+      _unreadable[location] = reason;
+    }
+  }
+
   /// Where the card showing the file at [location] has it, which may be by
   /// another link; null if no card shows it.
   Future<String?> listedAs(String location) async {
@@ -490,6 +505,7 @@ class LocalFilesService {
       folder: folder.tree,
       path: found.path,
       supported: supported,
+      unreadable: supported ? null : _unreadable[found.location],
       stamp: found.modified,
       sizeBytes: found.size > 0 ? found.size : details?.sizeBytes,
       pageCount: details?.pageCount ?? comic?.pageCount,
@@ -525,6 +541,7 @@ class LocalFilesService {
       status: supported ? known.status : null,
       server: known.server,
       supported: supported,
+      unreadable: supported ? null : _unreadable[f.location],
       sizeBytes: details?.sizeBytes,
       pageCount: details?.pageCount ?? comic?.pageCount,
       coverPath: details?.coverPath,

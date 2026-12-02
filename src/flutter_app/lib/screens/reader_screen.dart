@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/issue.dart';
+import '../services/archive_listing.dart';
+import '../services/unreadable_wording.dart';
 import '../services/file_catalogue.dart';
 import '../services/api_service.dart';
 import '../services/settings_service.dart';
@@ -22,6 +24,7 @@ import '../services/next_issue.dart';
 import '../widgets/comic_page_view.dart';
 import '../widgets/download_notices.dart';
 import '../widgets/toolbar_overlay.dart';
+import '../widgets/unreadable_message.dart';
 import '../theme/tokens.dart';
 import 'copy_reader.dart';
 
@@ -348,6 +351,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   bool _loading = true;
   String? _error;
   // A device file that couldn't be got at, as opposed to one that isn't a comic.
+  // Why a CBR can't be read, when that is what went wrong (v2.9 Item 5).
+  UnreadableReason? _unreadable;
   bool _unreachable = false;
   // Whether that file is on the Local files page.
   bool _listed = false;
@@ -487,6 +492,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       if (!mounted) return;
       setState(() {
         _error = e.toString();
+        _unreadable = e is ArchiveUnreadable ? e.reason : null;
         _unreachable = unreachable;
         _listed = listed;
         _loading = false;
@@ -508,6 +514,16 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     await widget.files!.removeOpened(widget.filePath);
     unawaited(widget.localCbz.release(widget.filePath));
     navigator.pop();
+  }
+
+  Widget _errorBody() {
+    if (_unreachable) return _cantOpen();
+    final reason = _unreadable;
+    if (reason != null) {
+      return UnreadableMessage(reason,
+          onBack: () => Navigator.of(context).pop());
+    }
+    return Text(_error!, style: const TextStyle(color: Colors.redAccent));
   }
 
   Widget _cantOpen() {
@@ -588,7 +604,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _downloading = false);
-      _say('Download failed: $e');
+      _say(downloadFailure(e));
       return;
     }
     if (!mounted) return;
@@ -772,9 +788,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     } else if (_error != null) {
       body = Scaffold(
         body: Center(
-          child: _unreachable
-              ? _cantOpen()
-              : Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+          child: _errorBody(),
         ),
       );
     } else {

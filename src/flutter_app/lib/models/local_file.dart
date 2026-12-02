@@ -1,5 +1,6 @@
 // One card on the Local files page (v2.8 Item 2): a file on this device, with
 // what is known about it.
+import '../services/archive_listing.dart';
 import 'server_details.dart';
 
 /// Where a comic exists.
@@ -24,6 +25,7 @@ class LocalFile {
     this.folder,
     this.path = '',
     this.supported = true,
+    this.unreadable,
     this.issueId,
     this.stamp,
     this.sizeBytes,
@@ -54,6 +56,12 @@ class LocalFile {
   /// Whether the app can read this file. A CBR can once the app has read it
   /// (v2.9 Item 4); until then, and if it can't be read, it can't.
   final bool supported;
+  /// Why the app found it can't read this file, once it has tried (v2.9
+  /// Item 5). Only for a file that isn't [supported].
+  final UnreadableReason? unreadable;
+
+  /// Whether the app is still finding out if it can read this file.
+  bool get isChecking => !supported && unreadable == null;
 
   /// Whether this is a CBR by its name, and so worth trying to read.
   bool get isCbr => fileName.toLowerCase().endsWith('.cbr');
@@ -101,6 +109,7 @@ class LocalFile {
         folder: folder,
         path: path,
         supported: supported,
+        unreadable: unreadable,
         issueId: issueId,
         stamp: stamp,
         sizeBytes: bytes,

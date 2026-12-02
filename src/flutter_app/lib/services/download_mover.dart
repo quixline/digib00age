@@ -3,6 +3,8 @@
 // then any failure leaves the download as it was.
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import 'download_service.dart';
 import 'file_catalogue.dart';
 import 'file_details.dart';
@@ -17,14 +19,15 @@ typedef MoveResult = ({MoveOutcome outcome, String? folder});
 const MoveResult _cancelled = (outcome: MoveOutcome.cancelled, folder: null);
 const MoveResult _failed = (outcome: MoveOutcome.failed, folder: null);
 
-/// [wanted], a ".cbz" name, or with the first number from 2 that makes it none
-/// of [taken], whatever their case.
+/// [wanted], a ".cbz" or ".cbr" name, or with the first number from 2 that
+/// makes it none of [taken], whatever their case.
 String _freeName(String wanted, Iterable<String> taken) {
   final used = {for (final name in taken) name.toLowerCase()};
-  final base = wanted.substring(0, wanted.length - '.cbz'.length);
+  final kind = p.extension(wanted);
+  final base = wanted.substring(0, wanted.length - kind.length);
   var name = wanted;
   for (var i = 2; used.contains(name.toLowerCase()); i++) {
-    name = '$base ($i).cbz';
+    name = '$base ($i)$kind';
   }
   return name;
 }

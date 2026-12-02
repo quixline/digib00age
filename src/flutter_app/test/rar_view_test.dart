@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:digib00age/screens/reader_screen.dart';
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/rar_unpacker.dart';
 import 'package:digib00age/widgets/comic_page_view.dart';
@@ -41,6 +42,16 @@ class _Unpacking extends LocalCbzService {
   Stream<UnpackError> get problems => _problems.stream;
 
   void full() => _problems.add(UnpackError.noSpace);
+}
+
+/// A comic the app refuses to list.
+class _Refusing extends LocalCbzService {
+  _Refusing(this.reason);
+
+  final UnreadableReason reason;
+
+  @override
+  List<String> listPages(String filePath) => throw ArchiveUnreadable(reason);
 }
 
 void main() {
@@ -136,5 +147,44 @@ void main() {
 
     expect(find.text("There isn't enough space on this tablet to read this comic."),
         findsOneWidget);
+  });
+
+  group('a CBR that can not be read, in the reader (v2.9 Item 5)', () {
+    Future<void> open(WidgetTester tester, UnreadableReason reason) async {
+      useScreen(tester);
+      final settings = await loadSettings({'reading_mode': 'page'});
+      await tester.pumpWidget(MaterialApp(
+        home: LocalReaderScreen(
+            filePath: '/x.cbr',
+            settings: settings,
+            localCbz: _Refusing(reason),
+            library: MemoryDeviceLibrary()),
+      ));
+      await decode(tester);
+    }
+
+    testWidgets('says why, in the same words, with a way back', (tester) async {
+      await open(tester, UnreadableReason.passwordProtected);
+
+      expect(find.text("This comic can't be read"), findsOneWidget);
+      expect(
+          find.text(
+              "This comic is locked with a password, which the app can't use."),
+          findsOneWidget);
+      expect(find.textContaining('FormatException'), findsNothing);
+      expect(find.textContaining('Convert it to CBZ'), findsNothing);
+      expect(find.text('Back'), findsOneWidget);
+    });
+
+    testWidgets('carries the hint where conversion can fix it', (tester) async {
+      await open(tester, UnreadableReason.solidRar4);
+
+      expect(
+          find.text("This CBR uses an old kind of RAR (solid RAR4) that can't "
+              'be opened a page at a time.'),
+          findsOneWidget);
+      expect(find.text('Convert it to CBZ on your server with Convert Archives.'),
+          findsOneWidget);
+    });
   });
 }
