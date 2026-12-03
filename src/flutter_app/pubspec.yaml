@@ -34,6 +34,7 @@ flutter:
   assets:
     - assets/logo/
     - assets/licences/
+    - assets/guide/
   fonts:
     # Both families ship inside the app, so nothing is fetched at run time and
     # the app looks the same with no internet. Static weights cut from Google

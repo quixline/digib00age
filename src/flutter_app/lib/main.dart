@@ -11,6 +11,7 @@ import 'services/download_service.dart';
 import 'services/sync_store.dart';
 import 'services/sync_service.dart';
 import 'services/device_library.dart';
+import 'services/welcome_guide.dart';
 import 'route_observer.dart';
 import 'theme/tokens.dart';
 import 'widgets/on_app_resume.dart';
@@ -26,7 +27,7 @@ void main() async {
   // Pages unpacked from a CBR by a run that was cut short.
   await LocalCbzService.deleteLeftovers();
   final settings = await SettingsService.load();
-  runApp(Digib00ageApp(settings: settings));
+  runApp(Digib00ageApp(settings: settings, welcomeGuide: WelcomeGuide()));
 }
 
 class Digib00ageApp extends StatefulWidget {
@@ -35,12 +36,16 @@ class Digib00ageApp extends StatefulWidget {
   final DeviceLibrary? library;
   final FileCatalogue? files;
   final MatchStore? matches;
+  /// The comic that comes with the app. Only the app itself has one: without
+  /// it nothing is listed and Settings has no row for it.
+  final WelcomeGuide? welcomeGuide;
   const Digib00ageApp(
       {super.key,
       required this.settings,
       this.library,
       this.files,
-      this.matches});
+      this.matches,
+      this.welcomeGuide});
 
   @override
   State<Digib00ageApp> createState() => _Digib00ageAppState();
@@ -55,6 +60,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   late final DeviceLibrary _deviceLibrary;
   late final FileCatalogue _files;
   late final MatchStore _matches;
+  late final WelcomeGuide? _guide;
   late final Future<void> _recentMoved;
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final AppLinks _appLinks;
@@ -80,9 +86,12 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
           files: _files,
           matches: _matches,
         ));
-    // A move that fails loses nothing, and is tried again next time.
-    _recentMoved =
-        moveRecentFiles(widget.settings, _files).catchError((Object _) {});
+    _guide = widget.welcomeGuide;
+    // A move that fails loses nothing, and is tried again next time. The page
+    // waits for both, so the guide is there the first time it is shown.
+    _recentMoved = moveRecentFiles(widget.settings, _files)
+        .catchError((Object _) {})
+        .then((_) => _guide?.listOnce(_files, widget.settings, _localCbz));
     _initDeepLinks();
   }
 
@@ -119,6 +128,19 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
       // Resolution failed (revoked permission, unreadable stream, etc.) —
       // nothing to open; fail silently rather than crash, same as
       // LibraryScreen._openLocalFile() does when the picker returns null.
+    }
+  }
+
+  /// Opens the welcome guide above whatever is showing, so Back returns to it.
+  /// False if the comic couldn't be made ready.
+  Future<bool> _openGuide() async {
+    try {
+      final path = await _guide!.ensureFile();
+      await _navigatorKey.currentState?.pushNamed('/reader/local',
+          arguments: LocalReaderArgs(path, name: WelcomeGuide.fileName));
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -226,6 +248,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
           builder: (_) => SettingsScreen(
             settings: widget.settings,
             api: _api,
+            onOpenGuide: _guide == null ? null : _openGuide,
           ),
         );
       default:
