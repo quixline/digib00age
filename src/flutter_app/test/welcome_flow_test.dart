@@ -175,4 +175,65 @@ void main() {
       expect(find.text('digib00age.cc'), findsOneWidget, reason: 'at $size');
     }
   });
+
+  group('the welcome guide card', () {
+    Future<void> show(WidgetTester tester, Size size,
+        {Future<bool> Function()? onOpenGuide, ThemeMode mode = ThemeMode.dark}) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final settings = await loadSettings();
+      await tester.pumpWidget(MaterialApp(
+        themeMode: mode,
+        theme: ThemeData.light(),
+        darkTheme: ThemeData.dark(),
+        home: WelcomeScreen(settings: settings, onOpenGuide: onOpenGuide),
+      ));
+      await tester.pump();
+    }
+
+    testWidgets('is left out when the app has no guide', (tester) async {
+      await show(tester, const Size(800, 1280));
+
+      expect(find.text('Welcome to digib00age'), findsNothing);
+      expect(find.text('Read it'), findsNothing);
+    });
+
+    testWidgets('shows the cover and opens the guide', (tester) async {
+      var opened = 0;
+      await show(tester, const Size(800, 1280), onOpenGuide: () async {
+        opened++;
+        return true;
+      });
+
+      expect(find.text('NEW HERE?'), findsOneWidget);
+      expect(find.text('Welcome to digib00age'), findsOneWidget);
+      expect(find.bySemanticsLabel('Cover of the welcome guide'), findsOneWidget);
+      await tester.tap(find.text('Read it'));
+      await tester.pump();
+
+      expect(opened, 1);
+    });
+
+    testWidgets('says so when the guide cannot be opened', (tester) async {
+      await show(tester, const Size(800, 1280), onOpenGuide: () async => false);
+
+      await tester.tap(find.text('Read it'));
+      await tester.pump();
+
+      expect(find.text("The welcome guide couldn't be opened"), findsOneWidget);
+    });
+
+    testWidgets('fits every tablet shape in light and dark without overflow',
+        (tester) async {
+      for (final mode in const [ThemeMode.dark, ThemeMode.light]) {
+        for (final size in const [Size(800, 1280), Size(1280, 800), Size(600, 960), Size(600, 700)]) {
+          await show(tester, size, onOpenGuide: () async => true, mode: mode);
+
+          expect(tester.takeException(), isNull, reason: '$mode at $size');
+          expect(find.text('Read it'), findsOneWidget, reason: '$mode at $size');
+        }
+      }
+    });
+  });
 }

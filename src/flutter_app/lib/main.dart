@@ -194,7 +194,10 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     switch (routeSettings.name) {
       case '/welcome':
         return MaterialPageRoute(
-          builder: (_) => WelcomeScreen(settings: widget.settings),
+          builder: (_) => WelcomeScreen(
+            settings: widget.settings,
+            onOpenGuide: _guide == null ? null : _openGuide,
+          ),
         );
       case '/':
         return MaterialPageRoute(
