@@ -7,10 +7,15 @@ class SettingsScreen extends StatefulWidget {
   final SettingsService settings;
   final ApiService api;
 
+  /// Opens the welcome guide comic; false if it couldn't be. The row is left
+  /// out without it.
+  final Future<bool> Function()? onOpenGuide;
+
   const SettingsScreen({
     super.key,
     required this.settings,
     required this.api,
+    this.onOpenGuide,
   });
 
   @override
@@ -32,6 +37,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _urlController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openGuide() async {
+    final opened = await widget.onOpenGuide!();
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("The welcome guide couldn't be opened")),
+      );
+    }
   }
 
   Future<void> _testConnection() async {
@@ -140,6 +154,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).pushNamed('/welcome'),
           ),
+          if (widget.onOpenGuide != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.auto_stories_outlined),
+              title: const Text('Welcome guide'),
+              subtitle: const Text('A five-page comic about using the app'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openGuide,
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.privacy_tip_outlined),

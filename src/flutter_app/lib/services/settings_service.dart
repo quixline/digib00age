@@ -21,6 +21,7 @@ class SettingsService {
   static const _keyThemeMode = 'theme_mode';
   static const _keyItemsPerPage = 'items_per_page';
   static const _keySuppressWelcome = 'suppress_welcome';
+  static const _keyWelcomeGuideListed = 'welcome_guide_listed';
 
   static const defaultServerUrl = 'http://192.168.1.10:9800';
   static const _validItemsPerPage = {25, 50, 75, 100};
@@ -117,6 +118,11 @@ class SettingsService {
   // starts until the user explicitly ticks "Don't show this again".
   bool get suppressWelcome => _prefs.getBool(_keySuppressWelcome) ?? false;
   set suppressWelcome(bool v) => _prefs.setBool(_keySuppressWelcome, v);
+
+  // Whether the welcome guide has been put on the Local files page. Done once,
+  // ever: a guide the user removed stays removed.
+  bool get welcomeGuideListed => _prefs.getBool(_keyWelcomeGuideListed) ?? false;
+  set welcomeGuideListed(bool v) => _prefs.setBool(_keyWelcomeGuideListed, v);
 
   // Places saved by file path, before the device library. Only read now, to
   // carry them over.
