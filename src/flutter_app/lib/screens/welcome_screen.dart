@@ -3,12 +3,13 @@
 // and routes into the two existing entry flows (server settings, local file
 // picker) rather than introducing new ones. It may be the first thing a new
 // reader sees, so it also says what the server and its tools are and links to
-// the website where they can be had.
+// the website where they can be had. When the app has its welcome guide (the
+// bundled comic) a card opens it.
 //
 // Laid out to use the whole tablet: portrait spreads one column over the full
 // height; landscape puts the pitch and buttons on the left and the feature
-// cards and server panel on the right. Too short a screen scrolls instead of
-// squashing.
+// cards, guide card and server panel on the right. If the sections don't fit
+// the height they are all scaled down together rather than cut off or scrolled.
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/settings_service.dart';
@@ -22,10 +23,17 @@ class WelcomeScreen extends StatefulWidget {
 
   /// Opens a link outside the app. Replaced in tests.
   @visibleForTesting
-  static Future<bool> Function(Uri uri) openLink =
-      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+  static Future<bool> Function(Uri uri) openLink = (uri) =>
+      launchUrl(uri, mode: LaunchMode.externalApplication);
 
-  const WelcomeScreen({super.key, required this.settings});
+  /// Opens the bundled welcome guide; false if it couldn't be made ready. Null
+  /// hides the guide card.
+  final Future<bool> Function()? onOpenGuide;
+
+  /// The cover shown on the guide card.
+  static const guideCover = 'assets/guide/cover.webp';
+
+  const WelcomeScreen({super.key, required this.settings, this.onOpenGuide});
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -62,8 +70,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   // The app afresh, on the Local files page.
-  void _goLocal() => Navigator.of(context)
-      .pushNamedAndRemoveUntil('/', (_) => false, arguments: 'local');
+  void _goLocal() => Navigator.of(
+    context,
+  ).pushNamedAndRemoveUntil('/', (_) => false, arguments: 'local');
+
+  Future<void> _openGuide() async {
+    final ok = await widget.onOpenGuide!();
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("The welcome guide couldn't be opened")),
+      );
+    }
+  }
 
   Future<void> _openSite() async {
     final ok = await WelcomeScreen.openLink(WelcomeScreen.siteUri);
@@ -93,27 +111,33 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final wide = box.maxWidth >= 1200 && box.maxWidth > box.maxHeight;
-                  // Fills the screen, spreading the sections out; on a screen
-                  // too short for them it scrolls instead.
-                  return CustomScrollView(
-                    slivers: [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: wide ? 1600 : 880),
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                  wide ? 44 : 40, wide ? 28 : 36, wide ? 44 : 40, 28),
-                              child: wide
-                                  ? _landscape(style, box.maxWidth)
-                                  : _portrait(style, box.maxWidth),
-                            ),
+                  final wide =
+                      box.maxWidth >= 1200 && box.maxWidth > box.maxHeight;
+                  final margin = wide ? 44.0 : 40.0;
+                  final top = wide ? 28.0 : 36.0;
+                  final bottom = wide ? 24.0 : 28.0;
+                  final cap = wide ? 1600.0 : 880.0;
+                  final width =
+                      (box.maxWidth > cap ? cap : box.maxWidth) - 2 * margin;
+                  // The layout is made at its natural size, stretched to the
+                  // height if there is room to spare, and scaled down as one
+                  // piece if there isn't, so nothing is cut off or scrolled.
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(margin, top, margin, bottom),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: width,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: box.maxHeight - top - bottom,
                           ),
+                          child: wide
+                              ? _landscape(style, width)
+                              : _portrait(style, width),
                         ),
                       ),
-                    ],
+                    ),
                   );
                 },
               ),
@@ -124,7 +148,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _portrait(_WelcomeStyle s, double screenWidth) {
+  Widget _portrait(_WelcomeStyle s, double width) {
     const gap = SizedBox(height: 24);
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -133,10 +157,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         _Pitch(
           style: s,
           headlineSize: 76,
-          introInset: ((screenWidth > 880 ? 880.0 : screenWidth) - 80 - 640).clamp(0.0, 400.0).toDouble(),
+          introInset: (width - 640).clamp(0.0, 400.0).toDouble(),
         ),
         gap,
-        _Actions(style: s, onConnect: _goConnect, onLocal: _goLocal, sideBySide: true),
+        _Actions(
+          style: s,
+          onConnect: _goConnect,
+          onLocal: _goLocal,
+          sideBySide: true,
+        ),
+        if (widget.onOpenGuide != null) ...[
+          const SizedBox(height: 16),
+          _GuideCard(style: s, onOpen: _openGuide),
+        ],
         gap,
         _FeatureGrid(style: s, compactText: false),
         gap,
@@ -145,7 +178,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           onOpenSite: _openSite,
           compactText: false,
           // Its text and button need about 620 across to sit side by side.
-          stacked: (screenWidth > 880 ? 880 : screenWidth) - 80 < 620,
+          stacked: width < 620,
         ),
         gap,
         _Footer(
@@ -158,54 +191,64 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _landscape(_WelcomeStyle s, double screenWidth) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 540,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Pitch(style: s, headlineSize: 60),
-              const SizedBox(height: 24),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Actions(
-                      style: s, onConnect: _goConnect, onLocal: _goLocal, sideBySide: false),
-                  const SizedBox(height: 28),
-                  _Footer(
-                    style: s,
-                    value: _dontShowAgain,
-                    onChanged: _setDontShow,
-                    stacked: true,
-                  ),
+  Widget _landscape(_WelcomeStyle s, double width) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 540,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Pitch(style: s, headlineSize: 60),
+                const SizedBox(height: 24),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Actions(
+                      style: s,
+                      onConnect: _goConnect,
+                      onLocal: _goLocal,
+                      sideBySide: false,
+                    ),
+                    const SizedBox(height: 28),
+                    _Footer(
+                      style: s,
+                      value: _dontShowAgain,
+                      onChanged: _setDontShow,
+                      stacked: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 48),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _FeatureGrid(style: s, compactText: true),
+                const SizedBox(height: 20),
+                if (widget.onOpenGuide != null) ...[
+                  _GuideCard(style: s, onOpen: _openGuide),
+                  const SizedBox(height: 20),
                 ],
-              ),
-            ],
+                _ServerPanel(
+                  style: s,
+                  onOpenSite: _openSite,
+                  compactText: true,
+                  // The right-hand column is what is left of the width.
+                  stacked: width - 540 - 48 < 620,
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 48),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _FeatureGrid(style: s, compactText: true),
-              const SizedBox(height: 20),
-              _ServerPanel(
-                style: s,
-                onOpenSite: _openSite,
-                compactText: true,
-                // The right-hand column is what is left of the screen.
-                stacked: (screenWidth > 1600 ? 1600.0 : screenWidth) - 88 - 540 - 48 < 620,
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -217,26 +260,32 @@ class _WelcomeStyle {
   final bool light;
 
   _WelcomeStyle(BuildContext context, this.colors)
-      : text = AppText.of(context),
-        light = Theme.of(context).brightness == Brightness.light;
+    : text = AppText.of(context),
+      light = Theme.of(context).brightness == Brightness.light;
 
   String get logo =>
       light ? 'assets/logo/lockup-dark.png' : 'assets/logo/lockup-light.png';
 
   // The accent as small text: the brand blue itself is too dim on the dark
   // canvas and too pale on the light one, so each theme gets its own shade.
-  Color get accentText => light ? const Color(0xFF0039AB) : const Color(0xFF6FA0FF);
+  Color get accentText =>
+      light ? const Color(0xFF0039AB) : const Color(0xFF6FA0FF);
   Color get green => light ? const Color(0xFF1F7A48) : const Color(0xFF4FC98A);
   Color get outline => light ? const Color(0xFF8E9AA8) : colors.borderStrong;
 
-  TextStyle bodyText(double size) => text.secondary(size: size).copyWith(height: 1.5);
+  TextStyle bodyText(double size) =>
+      text.secondary(size: size).copyWith(height: 1.5);
 }
 
 class _Header extends StatelessWidget {
   final AppColors colors;
   final String logo;
   final VoidCallback? onClose;
-  const _Header({required this.colors, required this.logo, required this.onClose});
+  const _Header({
+    required this.colors,
+    required this.logo,
+    required this.onClose,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -271,19 +320,28 @@ class _Pitch extends StatelessWidget {
   /// running too long. Padding rather than a width limit, because the screen
   /// measures its own height ahead of layout and a limit would be ignored.
   final double introInset;
-  const _Pitch({required this.style, required this.headlineSize, this.introInset = 0});
+  const _Pitch({
+    required this.style,
+    required this.headlineSize,
+    this.introInset = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = style.colors;
     final body = style.bodyText(20).copyWith(height: 1.55);
-    final strong = body.copyWith(fontWeight: FontWeight.w700, color: c.textPrimary);
+    final strong = body.copyWith(
+      fontWeight: FontWeight.w700,
+      color: c.textPrimary,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'PROCESS, ORGANISE & READ ANYWHERE',
-          style: style.text.label(size: 15, color: style.accentText).copyWith(letterSpacing: 2.2),
+          style: style.text
+              .label(size: 15, color: style.accentText)
+              .copyWith(letterSpacing: 2.2),
         ),
         const SizedBox(height: 18),
         Text(
@@ -307,12 +365,16 @@ class _Pitch extends StatelessWidget {
                 const TextSpan(text: 'Open '),
                 TextSpan(text: 'CBZ and CBR', style: strong),
                 const TextSpan(
-                    text: ' comics stored on this tablet right now, with no setup. '
-                        'Or connect to your own self-hosted '),
+                  text:
+                      ' comics stored on this tablet right now, with no setup. '
+                      'Or connect to your own self-hosted ',
+                ),
                 TextSpan(text: 'digib00age', style: strong),
                 const TextSpan(
-                    text: ' server for synced reading, custom libraries and full '
-                        'metadata editing.'),
+                  text:
+                      ' server for synced reading, custom libraries and full '
+                      'metadata editing.',
+                ),
               ],
             ),
           ),
@@ -337,7 +399,9 @@ class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = style.colors;
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
     final labelStyle = style.text.label(size: 20);
     final connect = FilledButton.icon(
       onPressed: onConnect,
@@ -379,24 +443,117 @@ class _Actions extends StatelessWidget {
   }
 }
 
+/// The way into the bundled comic: its cover, a line about it and a button.
+class _GuideCard extends StatelessWidget {
+  final _WelcomeStyle style;
+  final VoidCallback onOpen;
+  const _GuideCard({required this.style, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = style.colors;
+    const coverWidth = 84.0;
+    final cover = ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: coverWidth,
+        height: coverWidth * 1264 / 848,
+        decoration: BoxDecoration(
+          border: Border.all(color: c.borderStrong),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Image.asset(
+          WelcomeScreen.guideCover,
+          fit: BoxFit.cover,
+          semanticLabel: 'Cover of the welcome guide',
+        ),
+      ),
+    );
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'NEW HERE?',
+          style: style.text
+              .label(size: 13, color: style.accentText)
+              .copyWith(letterSpacing: 2.2),
+        ),
+        const SizedBox(height: 4),
+        Text('Welcome to digib00age', style: style.text.label(size: 24)),
+        const SizedBox(height: 4),
+        Text(
+          'A five-page comic that shows you around. It reads on this tablet with no server.',
+          style: style.bodyText(17),
+        ),
+      ],
+    );
+    final button = FilledButton(
+      onPressed: onOpen,
+      style: FilledButton.styleFrom(
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
+        minimumSize: const Size(0, 56),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        textStyle: style.text.label(size: 18),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      child: const Text('Read it'),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+      decoration: BoxDecoration(
+        color: c.cardFill,
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          cover,
+          const SizedBox(width: 24),
+          Expanded(child: text),
+          const SizedBox(width: 24),
+          button,
+        ],
+      ),
+    );
+  }
+}
+
 class _FeatureGrid extends StatelessWidget {
   final _WelcomeStyle style;
   final bool compactText;
   const _FeatureGrid({required this.style, required this.compactText});
 
   static const _cards = [
-    ('Tablet Reader', 'IN THIS APP', true,
-        'Scroll or page reading modes, light and dark themes, offline downloads, '
-            'and local folder browsing for CBZ and CBR.'),
-    ('Synced Library', 'SERVER', false,
-        'Pick up where you left off across web and Android, with a visible sync '
-            'indicator, custom libraries, ratings and a reading queue.'),
-    ('Metadata Control', 'SERVER', false,
-        'Built around ComicInfo.xml. Basic and Full editors, plus ComicVine '
-            'lookup through ComicTagger.'),
-    ('Processing Tools', 'SERVER', false,
-        'Convert CBR and PDF to CBZ, optimise pages to WebP, batch-rename, and '
-            'auto-run staging folder pipelines.'),
+    (
+      'Tablet Reader',
+      'IN THIS APP',
+      true,
+      'Scroll or page reading modes, light and dark themes, offline downloads, '
+          'and local folder browsing for CBZ and CBR.',
+    ),
+    (
+      'Synced Library',
+      'SERVER',
+      false,
+      'Pick up where you left off across web and Android, with a visible sync '
+          'indicator, custom libraries, ratings and a reading queue.',
+    ),
+    (
+      'Metadata Control',
+      'SERVER',
+      false,
+      'Built around ComicInfo.xml. Basic and Full editors, plus ComicVine '
+          'lookup through ComicTagger.',
+    ),
+    (
+      'Processing Tools',
+      'SERVER',
+      false,
+      'Convert CBR and PDF to CBZ, optimise pages to WebP, batch-rename, and '
+          'auto-run staging folder pipelines.',
+    ),
   ];
 
   Widget _card(int i) {
@@ -412,15 +569,15 @@ class _FeatureGrid extends StatelessWidget {
   }
 
   Widget _row(int a, int b) => IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: _card(a)),
-            const SizedBox(width: 16),
-            Expanded(child: _card(b)),
-          ],
-        ),
-      );
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _card(a)),
+        const SizedBox(width: 16),
+        Expanded(child: _card(b)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -429,7 +586,8 @@ class _FeatureGrid extends StatelessWidget {
       children: [
         Text(
           'WHAT DIGIB00AGE DOES',
-          style: style.text.label(size: 14, color: style.colors.textSecondary)
+          style: style.text
+              .label(size: 14, color: style.colors.textSecondary)
               .copyWith(letterSpacing: 2),
         ),
         const SizedBox(height: 14),
@@ -473,9 +631,7 @@ class _FeatureCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(title, style: style.text.label(size: 22)),
-              ),
+              Expanded(child: Text(title, style: style.text.label(size: 22))),
               const SizedBox(width: 12),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -485,7 +641,9 @@ class _FeatureCard extends StatelessWidget {
                 ),
                 child: Text(
                   tag,
-                  style: style.text.label(size: 12, color: tagColour).copyWith(letterSpacing: 1),
+                  style: style.text
+                      .label(size: 12, color: tagColour)
+                      .copyWith(letterSpacing: 1),
                 ),
               ),
             ],
@@ -517,8 +675,10 @@ class _ServerPanel extends StatelessWidget {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('New to digib00age? Get the free companion server',
-            style: style.text.label(size: 22)),
+        Text(
+          'New to digib00age? Get the free companion server',
+          style: style.text.label(size: 22),
+        ),
         const SizedBox(height: 10),
         Text(
           'Runs on your own hardware: Windows, Linux or Docker. 100% free, GPLv3 '
@@ -621,7 +781,10 @@ class _Footer extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text("Don't show this again", style: style.text.secondary(size: 18)),
+            Text(
+              "Don't show this again",
+              style: style.text.secondary(size: 18),
+            ),
           ],
         ),
       ),
