@@ -2,7 +2,6 @@
 // Palette values mirror frontend/css/tokens-dark.css and tokens-light.css so the
 // mobile reader and web app stay visually aligned.
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
@@ -219,6 +218,9 @@ class AppMotion {
 
 // Text-style factory bound to a resolved AppColors palette — get an instance
 // via AppText.of(context) rather than calling these as static members.
+/// The app's text face, bundled in assets/fonts (see pubspec.yaml).
+const bodyFontFamily = 'HankenGrotesk';
+
 class AppText {
   final AppColors colors;
   const AppText(this.colors);
@@ -232,7 +234,8 @@ class AppText {
     double? height,
     Color? color,
   }) {
-    return GoogleFonts.hankenGrotesk(
+    return TextStyle(
+      fontFamily: bodyFontFamily,
       fontSize: size,
       fontWeight: weight,
       letterSpacing: letterSpacing,
@@ -321,7 +324,8 @@ ThemeData _buildTheme(AppColors palette, Brightness brightness) {
     extensions: [palette],
   );
   return base.copyWith(
-    textTheme: GoogleFonts.hankenGroteskTextTheme(base.textTheme).apply(
+    textTheme: base.textTheme.apply(
+      fontFamily: bodyFontFamily,
       bodyColor: palette.textPrimary,
       displayColor: palette.textPrimary,
     ),
