@@ -17,7 +17,6 @@ dependencies:
   app_links: ^6.0.0
   cached_network_image: ^3.3.0
   path: ^1.8.0
-  google_fonts: ^6.2.1
   url_launcher: ^6.3.0
   crypto: ^3.0.8
   ffi: ^2.2.0
@@ -36,6 +35,21 @@ flutter:
     - assets/logo/
     - assets/licences/
   fonts:
+    # Both families ship inside the app, so nothing is fetched at run time and
+    # the app looks the same with no internet. Static weights cut from Google
+    # Fonts' variable file; licence texts are in assets/licences.
+    - family: HankenGrotesk
+      fonts:
+        - asset: assets/fonts/HankenGrotesk/HankenGrotesk-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/HankenGrotesk/HankenGrotesk-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/HankenGrotesk/HankenGrotesk-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/HankenGrotesk/HankenGrotesk-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/HankenGrotesk/HankenGrotesk-ExtraBold.ttf
+          weight: 800
     - family: BigShouldersDisplay
       fonts:
         - asset: assets/fonts/BigShouldersDisplay/BigShouldersDisplay-ExtraBold.ttf
