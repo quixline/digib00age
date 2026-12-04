@@ -50,15 +50,24 @@ android {
 
     buildTypes {
         release {
+            // Always the release key. A release build without key.properties is
+            // stopped below rather than silently signed with the debug key.
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
-            } else {
-                // No key.properties on this machine: fall back to the debug key so
-                // the build still runs, but such a build must never be distributed.
-                logger.warn("WARNING: android/key.properties not found - signing the release build with the DEBUG key.")
-                signingConfig = signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// Debug builds never need the key; any release task without it fails here.
+gradle.taskGraph.whenReady {
+    if (!keystorePropertiesFile.exists() &&
+        allTasks.any { it.project == project && it.name.contains("Release") }
+    ) {
+        throw GradleException(
+            "android/key.properties not found: release builds must be signed with the " +
+                "release key. Copy key.properties.example to key.properties and fill it in."
+        )
     }
 }
 
