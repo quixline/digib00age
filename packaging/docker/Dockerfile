@@ -41,6 +41,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /build
 COPY pyproject.toml ./
 COPY src/ ./src/
+# Tested dependency versions for this image's Python (3.12 on Ubuntu 24.04), so a
+# rebuild installs the same versions we tested instead of whatever is newest on
+# PyPI that day (BUG-073). Regenerate before each release with
+# packaging/linux/make_constraints.sh (see its header for the 24.04 container command).
+COPY packaging/constraints/constraints-py3.12.txt /build/constraints.txt
 
 # --system-site-packages so apt's python3-icu (above) is visible to pip's
 # dependency resolver - see file header. --upgrade pip first: Ubuntu 24.04's
@@ -48,7 +53,7 @@ COPY src/ ./src/
 # markers.
 RUN python3 -m venv --system-site-packages /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install .
+    && /opt/venv/bin/pip install -c /build/constraints.txt .
 
 FROM ubuntu:24.04 AS runtime
 

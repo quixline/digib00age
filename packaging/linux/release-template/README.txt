@@ -5,13 +5,17 @@ Set the file permissions and run install.sh from inside this folder:
 
 	chmod +x install.sh && ./install.sh 
 
-It checks for the system packages digib00age needs to install itself
-(Linux distros vary too much for this to be fully automatic) and tells you
-exactly what to install if anything's missing - then creates a private venv,
-installs digib00age into it (this compiles a few small C extensions against
-your own system's Python - takes under a minute), asks where to put it, and
-sets up a menu launcher (Applications menu, or launch
-<install dir>/venv/bin/digib00age-tray directly).
+It checks for the system packages digib00age needs to install itself,
+lists anything missing and offers to install it for you with sudo apt (it asks
+first; say n to do it yourself) - then creates a private venv, installs
+digib00age into it using the library versions it was tested with (the
+constraints-py*.txt files next to this script; if your Python isn't covered it
+tells you and uses the newest versions instead), asks where to put it, and sets
+up a menu launcher (Applications menu, or launch
+<install dir>/venv/bin/digib00age-tray directly). Last, it starts the new
+install on a spare port with a throwaway database and checks that it serves its
+pages; if that fails it shows the server's log and stops with a clear message.
+You can re-run that check any time: bash selftest.sh <install dir>
 
 Prerequisites (checked automatically, fail-fast, before anything else runs):
 

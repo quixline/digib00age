@@ -76,6 +76,23 @@ fi
 
 if [ -n "$_preflight_missing" ]; then
     echo "digib00age: missing required packages:$_preflight_missing" >&2
+    # Offer to install them (only when run from a terminal, on an apt system,
+    # and not already retried once). Never runs sudo without an explicit "y".
+    if [ -t 0 ] && [ -z "${DIGIB00AGE_PREFLIGHT_RETRIED:-}" ] \
+        && command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
+        read -r -p "Install them now with sudo apt? You may be asked for your password. [y/N] " _preflight_answer
+        case "$_preflight_answer" in
+            [yY]*)
+                # Unquoted on purpose: one argument per package name.
+                if sudo apt-get update && sudo apt-get install -y $_preflight_missing; then
+                    # Start again from the top so every check runs once more.
+                    export DIGIB00AGE_PREFLIGHT_RETRIED=1
+                    exec "$PKG_DIR/install.sh" "$@"
+                fi
+                echo "The package install didn't complete (see the apt output above)." >&2
+                ;;
+        esac
+    fi
     echo "Install with: sudo apt install$_preflight_missing" >&2
     echo "Then re-run this script." >&2
     exit 1

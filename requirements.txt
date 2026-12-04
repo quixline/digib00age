@@ -1,5 +1,8 @@
 fastapi>=0.100   # floor: CORSMiddleware reflects the actual Origin (not a literal "*")
                  # whenever allow_credentials=True — main.py's CORS config relies on this
+opentelemetry-api<1.46   # BUG-073: fastapi 0.165.x calls opentelemetry._logs.get_logger() with positional
+                         # args; opentelemetry-api 1.46.0 made them keyword-only, so every request 500s.
+                         # Same pin as pyproject.toml. Lift once fastapi fixes it.
 uvicorn[standard]
 sqlalchemy
 alembic         # versioned schema migrations, replacing the old ad hoc

@@ -78,7 +78,8 @@ if [ -d "$TARGET_DIR" ] && [ -n "$(ls -A "$TARGET_DIR" 2>/dev/null)" ]; then
 fi
 mkdir -p "$TARGET_DIR"
 if [ ! -w "$TARGET_DIR" ]; then
-    echo "Error: $TARGET_DIR is not writable. Re-run with sudo, or choose a directory you own." >&2
+    echo "Error: you don't have permission to write to $TARGET_DIR." >&2
+    echo "digib00age installs for your own user, so choose a folder you own (the default under your home folder is fine). Don't use sudo - this installer refuses to run as root." >&2
     exit 1
 fi
 
@@ -92,7 +93,31 @@ rm -rf "$TARGET_DIR/venv"
 # build venv made for the same reason (see DECISIONS.md "Linux .deb release").
 python3 -m venv --system-site-packages "$TARGET_DIR/venv"
 "$TARGET_DIR/venv/bin/pip" install --upgrade pip wheel >/dev/null
-"$TARGET_DIR/venv/bin/pip" install "$SDIST"
+
+# Install the dependency versions we tested (constraints-pyX.Y.txt, one per
+# supported Python) rather than whatever PyPI has newest today - an untouched
+# new release of a library can break the app with no change on our side
+# (BUG-073). If this machine's Python has no tested set, or pip can't satisfy
+# it here (e.g. no matching wheel), fall back to the newest versions the
+# package allows and say so plainly.
+PYTAG="$("$TARGET_DIR/venv/bin/python3" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+CONSTRAINTS="$PKG_DIR/constraints-py$PYTAG.txt"
+UNTESTED_VERSIONS=0
+if [ -f "$CONSTRAINTS" ]; then
+    echo "Installing the library versions tested for Python $PYTAG..."
+    if ! "$TARGET_DIR/venv/bin/pip" install -c "$CONSTRAINTS" "$SDIST"; then
+        echo >&2
+        echo "Warning: the tested versions couldn't be installed on this system (see the pip error above)." >&2
+        echo "Trying the newest versions instead - these have not been tested with digib00age." >&2
+        "$TARGET_DIR/venv/bin/pip" install "$SDIST"
+        UNTESTED_VERSIONS=1
+    fi
+else
+    echo "Note: there is no tested set of library versions for Python $PYTAG (the tested sets are the" >&2
+    echo "constraints-py*.txt files next to this script). Installing the newest versions the app allows." >&2
+    "$TARGET_DIR/venv/bin/pip" install "$SDIST"
+    UNTESTED_VERSIONS=1
+fi
 
 mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
 sed "s|^Exec=.*|Exec=$TARGET_DIR/venv/bin/digib00age-tray|" "$PKG_DIR/digib00age.desktop" \
@@ -120,7 +145,22 @@ echo "digib00age uninstalled. Your data (~/.local/share/digib00age, ~/.config/di
 UNINSTALL
 chmod +x "$TARGET_DIR/uninstall.sh"
 
+# Start the new install on a spare port with a throwaway database and check it
+# serves its pages, so a broken library combination is reported here, clearly,
+# not as a bare "Internal Server Error" in the browser later.
+source "$PKG_DIR/selftest.sh"
+if ! selftest_install "$TARGET_DIR"; then
+    echo >&2
+    echo "The files are installed at $TARGET_DIR but the app is not working yet." >&2
+    [ "$UNTESTED_VERSIONS" -eq 1 ] && echo "This install used library versions we have not tested, which is the likely cause." >&2
+    exit 1
+fi
+
 echo
 echo "Installed to: $TARGET_DIR"
+if [ "$UNTESTED_VERSIONS" -eq 1 ]; then
+    echo "Note: this install uses library versions digib00age has not been tested with. It started"
+    echo "      and served its pages in the self-test, but tell us if you see anything odd."
+fi
 echo "Launch: $TARGET_DIR/venv/bin/digib00age-tray  (or from your applications menu)"
 echo "Uninstall: $TARGET_DIR/uninstall.sh"

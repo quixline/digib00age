@@ -10,6 +10,10 @@ requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.100",  # floor: CORSMiddleware reflects the actual Origin instead of a
                        # literal "*" whenever allow_credentials=True (see main.py CORS setup)
+    "opentelemetry-api<1.46",  # BUG-073: fastapi 0.165.x (a hard dependency on opentelemetry-api, uncapped)
+                               # calls opentelemetry._logs.get_logger() with positional arguments;
+                               # opentelemetry-api 1.46.0 made them keyword-only, so every request
+                               # returned 500. Same pin as requirements.txt. Lift once fastapi fixes it.
     "uvicorn[standard]",
     "sqlalchemy",
     "alembic",
