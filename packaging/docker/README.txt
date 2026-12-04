@@ -100,7 +100,7 @@ MAINTAINER, one-time per release, on the machine building the image
 
   2. From the repo root:
 
-         .\packaging\docker\publish.ps1 -Tag v1-beta
+         .\packaging\docker\publish.ps1 -Tag v1.1-beta
 
      Builds the image and pushes both that tag and :latest to
      ghcr.io/quixline/digib00age.
@@ -140,7 +140,7 @@ NOT just the curl line by itself:
      PowerShell, and PowerShell 7+ - no need to know or care which shell
      you're in:
 
-         curl.exe -fsSL https://github.com/quixline/digib00age/releases/download/v1-beta/setup.ps1 -o setup.ps1
+         curl.exe -fsSL https://github.com/quixline/digib00age/releases/download/v1.1-beta/setup.ps1 -o setup.ps1
          powershell -ExecutionPolicy Bypass -File setup.ps1
 
      `curl.exe` is used explicitly rather than plain `curl` because in

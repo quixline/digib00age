@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "digib00age"
-version = "1.0.0"
+version = "1.1.0"
 description = "Self-hosted personal comic library server"
 requires-python = ">=3.10"
 dependencies = [
