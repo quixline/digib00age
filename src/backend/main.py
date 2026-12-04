@@ -113,7 +113,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="digib00age",
     description="Personal comic book library server",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 

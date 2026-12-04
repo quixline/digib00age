@@ -16,10 +16,10 @@
     insecure-registries setting is needed (unlike the old quixy-registry path).
 
 .PARAMETER Tag
-    Version tag for this build, e.g. "v1-beta". Required.
+    Version tag for this build, e.g. "v1.1-beta". Required.
 
 .EXAMPLE
-    .\packaging\docker\publish.ps1 -Tag v1-beta
+    .\packaging\docker\publish.ps1 -Tag v1.1-beta
 #>
 param(
     [Parameter(Mandatory = $true)]

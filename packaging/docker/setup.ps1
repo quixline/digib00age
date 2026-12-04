@@ -7,7 +7,7 @@
 .DESCRIPTION
     From a normal (non-elevated) folder, in cmd.exe or PowerShell - both work:
 
-        curl.exe -fsSL https://github.com/quixline/digib00age/releases/download/v1-beta/setup.ps1 -o setup.ps1
+        curl.exe -fsSL https://github.com/quixline/digib00age/releases/download/v1.1-beta/setup.ps1 -o setup.ps1
         powershell -ExecutionPolicy Bypass -File setup.ps1
 
     (Fetch and read it before running it, same as any curl-fetched installer -
@@ -35,7 +35,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$ReleaseTag = "v1-beta"
+$ReleaseTag = "v1.1-beta"
 $ComposeUrl = "https://github.com/quixline/digib00age/releases/download/$ReleaseTag/docker-compose.yml"
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {

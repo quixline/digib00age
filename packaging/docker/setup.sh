@@ -3,7 +3,7 @@
 # installed). No git, no source checkout, no build - pulls the pre-built public
 # image from GitHub Container Registry and starts it.
 #
-#   curl -fsSL https://github.com/quixline/digib00age/releases/download/v1-beta/setup.sh -o setup.sh && less setup.sh && bash setup.sh
+#   curl -fsSL https://github.com/quixline/digib00age/releases/download/v1.1-beta/setup.sh -o setup.sh && less setup.sh && bash setup.sh
 #
 # (Fetch and read it before running it, same as any curl-piped installer.)
 #
@@ -13,7 +13,7 @@
 # rehearsal this replaced.
 set -euo pipefail
 
-RELEASE_TAG="v1-beta"
+RELEASE_TAG="v1.1-beta"
 COMPOSE_URL="https://github.com/quixline/digib00age/releases/download/${RELEASE_TAG}/docker-compose.yml"
 INSTALL_DIR="${1:-./digib00age}"
 
