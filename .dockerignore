@@ -22,8 +22,12 @@ build/
 venv/
 env/
 src/tray/*.log
-src/flutter_app/build/
-src/flutter_app/.dart_tool/
+# The Android app is not part of the server image. Excluding it also keeps
+# android/key.properties and the release keystore out of the build context.
+src/flutter_app/
+**/key.properties
+*.jks
+*.keystore
 .claude/
 .vscode/
 .idea/
