@@ -36,6 +36,11 @@ cp "$PKG_DIR/digib00age.desktop" "$RELEASE_DIR/"
 cp "$REPO_ROOT/src/frontend/images/icons/icon-512.png" "$RELEASE_DIR/favicon.png"
 cp "$PKG_DIR/release-template/install.sh" "$RELEASE_DIR/"
 cp "$PKG_DIR/release-template/preflight-runtime.sh" "$RELEASE_DIR/"
+cp "$PKG_DIR/release-template/selftest.sh" "$RELEASE_DIR/"
+# Tested dependency versions, one file per Python (regenerate first:
+# packaging/linux/make_constraints.sh - see its header). install.sh picks the one
+# matching the target machine's Python.
+cp "$REPO_ROOT"/packaging/constraints/constraints-py*.txt "$RELEASE_DIR/"
 cp "$PKG_DIR/release-template/README.txt" "$RELEASE_DIR/"
 chmod +x "$RELEASE_DIR/install.sh"
 
