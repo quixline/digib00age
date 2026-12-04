@@ -1,0 +1,6 @@
+# Copy to key.properties (gitignored) and fill in the password.
+# Never commit key.properties or the .jks keystore itself.
+storePassword=PASTE_PASSWORD_HERE
+keyPassword=PASTE_PASSWORD_HERE
+keyAlias=digib00age
+storeFile=C:/Users/User/keystores/digib00age-upload.jks
