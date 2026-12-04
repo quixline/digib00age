@@ -8,8 +8,8 @@
     Run manually from the repo root on windy after testing locally - this is the
     only "release" step for Docker installs, there is no CI. Builds from the current
     working tree (same COPY pyproject.toml / COPY src/ context as docker-compose.yml's
-    build:), tags it both with the version you pass and as :latest, and pushes both
-    tags to ghcr.io/quixline/digib00age.
+    build:), tags it with the version you pass, and pushes that tag to
+    ghcr.io/quixline/digib00age. :latest is only built and pushed with -Latest.
 
     One-time prerequisite: `docker login ghcr.io` with a GitHub Personal Access
     Token that has `write:packages` scope. GHCR is real TLS, so no
@@ -23,7 +23,12 @@
 #>
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Tag
+    [string]$Tag,
+
+    # Also move :latest to this build. Off by default: the release compose file pins
+    # a version tag, and moving :latest would upgrade (and one-way migrate the
+    # database of) anyone still pulling :latest.
+    [switch]$Latest
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,7 +37,9 @@ $RepoRoot = Resolve-Path "$PSScriptRoot\..\.."
 $Registry = "ghcr.io/quixline/digib00age"
 
 Write-Host "Building $Registry`:$Tag ..."
-docker build -f "$PSScriptRoot\Dockerfile" -t "${Registry}:$Tag" -t "${Registry}:latest" $RepoRoot
+$tags = @("-t", "${Registry}:$Tag")
+if ($Latest) { $tags += @("-t", "${Registry}:latest") }
+docker build -f "$PSScriptRoot\Dockerfile" @tags $RepoRoot
 if (-not $?) { throw "docker build failed" }
 
 Write-Host "Pushing ${Registry}:$Tag ..."
@@ -42,9 +49,11 @@ if (-not $?) {
           "with a PAT that has write:packages scope first."
 }
 
-Write-Host "Pushing ${Registry}:latest ..."
-docker push "${Registry}:latest"
-if (-not $?) { throw "docker push (latest) failed" }
+if ($Latest) {
+    Write-Host "Pushing ${Registry}:latest ..."
+    docker push "${Registry}:latest"
+    if (-not $?) { throw "docker push (latest) failed" }
+}
 
-Write-Host "Done. ${Registry}:$Tag and :latest are live on GHCR."
+Write-Host "Done. ${Registry}:$Tag$(if ($Latest) { " and :latest" }) is live on GHCR."
 Write-Host "Remember: the GHCR package visibility must be set to Public (once) for anonymous pulls to work - Package settings on GitHub, Danger Zone."
