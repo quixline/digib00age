@@ -102,8 +102,9 @@ MAINTAINER, one-time per release, on the machine building the image
 
          .\packaging\docker\publish.ps1 -Tag v1.1-beta
 
-     Builds the image and pushes both that tag and :latest to
-     ghcr.io/quixline/digib00age.
+     Builds the image and pushes that tag to ghcr.io/quixline/digib00age.
+     Add -Latest to also move :latest to this build (not done for v1.1-beta:
+     the release compose file is pinned to the version tag instead).
 
   3. First time only: set the GHCR package visibility to Public (GitHub ->
      your account/org -> Packages -> digib00age -> Package settings ->

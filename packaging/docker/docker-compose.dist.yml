@@ -12,7 +12,10 @@
 
 services:
   digib00age:
-    image: ghcr.io/quixline/digib00age:latest
+    # Pinned to a version on purpose: a new release can change the database layout
+    # one-way, so upgrading should be a deliberate edit of this tag, not a side effect
+    # of pulling.
+    image: ghcr.io/quixline/digib00age:v1.1-beta
     ports:
       - "9800:9800"
     volumes:
