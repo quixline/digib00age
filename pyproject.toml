@@ -20,7 +20,8 @@ dependencies = [
     "watchdog",
     "lxml",
     "rarfile",
-    "pymupdf",
+    "pymupdf<2.0",  # same pin as requirements.txt (see its note): 2.x pulls in onnxruntime/numpy
+                    # layout analysis, ~220MB heavier, and was never tested here
     # ComicTagger's own transitive runtime deps — needed directly now that
     # comicapi/comictalker/comictaggerlib are vendored under backend/vendor/
     # instead of pip-installed (dev/docs/comictagger-vendoring-scope.md,
