@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   digib00age Windows installer (DECISIONS.md "Windows MSI installer").
-  Per-user install to %LocalAppData%\Programs\digib00age\, no admin/UAC.
+  Per-user install, no admin/UAC. Default folder C:\digib00age\ (system drive);
+  an existing install or its leftover database keeps its own folder (BUG-074).
   No code signing for v1.
 
   No automatic Windows Firewall rule (deviates from the original DECISIONS.md
@@ -24,20 +25,20 @@
   thousand files (bundled Python runtime, FastAPI/ComicTagger/PyMuPDF deps).
 
   WixUI_InstallDir (WixToolset.UI.wixext) adds the standard directory-browse
-  dialog, bound to APPINSTALLFOLDER via the WIXUI_INSTALLDIR property below -
-  the user can pick any writable folder/drive instead of the hardcoded
-  %LocalAppData% default; data (config.json/db/thumbnails/logs) follows
-  automatically since config.py/tray_app.py resolve those paths from
-  sys.executable's actual runtime location, not a build-time constant. Still
-  Scope="perUser" (no elevation), so the chosen location must be writable by
-  the current user account - no fallback if the user browses to somewhere
-  that isn't (e.g. Program Files), same accepted-limitation pattern as the
-  Firewall deviation above. The dialog set's License Agreement page uses
-  License.rtf (informal notice, not a real EULA - none exists for this
-  project yet).
+  dialog, bound to APPINSTALLFOLDER via the WIXUI_INSTALLDIR property below.
+  Data (config.json/db/thumbnails/logs) follows the chosen folder because
+  config.py/tray_app.py resolve those paths from sys.executable at runtime.
+  Still Scope="perUser" (no elevation), so FolderNotAllowedDlg below turns away
+  Program Files, the Windows folder and the root of the system drive. The
+  dialog set's License Agreement page uses License.rtf (informal notice, not a
+  real EULA - none exists for this project yet).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <!-- Conditions used by the folder page (~ means ignore case, << starts with). -->
+  <?define FolderProtected = (APPINSTALLFOLDER ~<< ProgramFilesFolder) OR (ProgramFiles64Folder AND (APPINSTALLFOLDER ~<< ProgramFiles64Folder)) OR (APPINSTALLFOLDER ~<< WindowsFolder) OR (APPINSTALLFOLDER ~= WindowsVolume) ?>
+  <?define FolderMoved = PREVIOUSFOLDER AND NOT (APPINSTALLFOLDER ~= PREVIOUSFOLDER) ?>
 
   <Package Name="digib00age"
            Manufacturer="digib00age"
@@ -45,16 +46,23 @@
            UpgradeCode="F32F3ABD-8881-4064-A4BB-8A6E608CD5FB"
            Scope="perUser">
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of digib00age is already installed." />
+    <!-- The old version is removed AFTER the new files go in. config.json holds
+         the user's library folders and is part of the harvest: removing the old
+         version first would delete it and install the blank template. Installed
+         this way, an edited config.json is not overwritten, and it survives the
+         old version's removal because both share one component. That relies on
+         the Directory tree below never changing (component GUIDs come from it)
+         and on upgrades staying in the same folder (FolderNotAllowedDlg). -->
+    <MajorUpgrade Schedule="afterInstallExecute"
+                  DowngradeErrorMessage="A newer version of digib00age is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="AppIcon.ico" SourceFile="digib00age.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
 
-    <!-- Directory-picker dialog (WixUI_InstallDir). Bound to APPINSTALLFOLDER below,
-         so the user can browse to any writable folder/drive instead of the hardcoded
-         %LocalAppData% default. Still Scope="perUser" - no elevation, so the chosen
-         location must be writable by the current user account. -->
+    <!-- Directory-picker dialog (WixUI_InstallDir), bound to APPINSTALLFOLDER
+         below. Scope="perUser" means no elevation, so the chosen location must
+         be writable by the current user account. -->
     <Property Id="WIXUI_INSTALLDIR" Value="APPINSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
 
@@ -86,16 +94,77 @@
 
     <ui:WixUI Id="WixUI_InstallDir" />
 
-    <!-- Per-user install target: %LocalAppData%\Programs\digib00age\ (default,
-         overridable via the directory-picker dialog above). -->
+    <!-- Which folder to offer, first match wins:
+         1. where an installed copy is now. The GUID is digib00age-server.exe's
+            component, the same in 1.0 and 1.1, so this finds custom folders too.
+            Type="file" describes that component's key path; "directory" finds
+            nothing.
+         2. the folder remembered by an earlier install (survives uninstall).
+         3. the 1.0 default folder, if a database was left there.
+         4. C:\digib00age. -->
+    <Property Id="PREVIOUSFOLDER">
+      <ComponentSearch Id="PreviousServerExe" Guid="{27DF22E3-0A99-5BA8-8C88-F539BEB24951}" Type="file" />
+    </Property>
+    <Property Id="SAVEDFOLDER">
+      <RegistrySearch Id="SavedInstallFolder" Root="HKCU" Key="Software\digib00age" Name="InstallFolder" Type="raw" />
+    </Property>
+    <Property Id="OLDDEFAULTDB">
+      <DirectorySearch Id="OldDefaultBackend" Path="[LocalAppDataFolder]Programs\digib00age\backend">
+        <FileSearch Id="OldDefaultDbFile" Name="digib00age.db" />
+      </DirectorySearch>
+    </Property>
+
+    <SetProperty Action="UsePreviousFolder" Id="APPINSTALLFOLDER" Value="[PREVIOUSFOLDER]"
+                 Before="CostFinalize" Sequence="both"
+                 Condition="NOT APPINSTALLFOLDER AND PREVIOUSFOLDER" />
+    <SetProperty Action="UseSavedFolder" Id="APPINSTALLFOLDER" Value="[SAVEDFOLDER]"
+                 After="UsePreviousFolder" Sequence="both"
+                 Condition="NOT APPINSTALLFOLDER AND SAVEDFOLDER" />
+    <SetProperty Action="UseOldDefaultFolder" Id="APPINSTALLFOLDER" Value="[LocalAppDataFolder]Programs\digib00age\"
+                 After="UseSavedFolder" Sequence="both"
+                 Condition="NOT APPINSTALLFOLDER AND OLDDEFAULTDB" />
+    <SetProperty Action="UseNewDefaultFolder" Id="APPINSTALLFOLDER" Value="[WindowsVolume]digib00age\"
+                 After="UseOldDefaultFolder" Sequence="both"
+                 Condition="NOT APPINSTALLFOLDER" />
+
+    <!-- Shown instead of the next page when the chosen folder can't be used.
+         Order 5 beats the dialog set's own NewDialog (order 4) on Next. -->
+    <UI>
+      <Dialog Id="FolderNotAllowedDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="15" Width="300" Height="17" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Choose a different folder" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+
+        <Control Id="ProtectedText" Type="Text" X="25" Y="65" Width="320" Height="150" NoPrefix="yes"
+                 ShowCondition="$(var.FolderProtected)" HideCondition="NOT ($(var.FolderProtected))"
+                 Text="digib00age can't be installed there.&#13;&#10;&#13;&#10;It installs for your Windows account only and keeps your library database beside the program, so it needs a folder you can write to. Program Files, the Windows folder and the top of the system drive can't be used.&#13;&#10;&#13;&#10;Select Back and choose another folder, such as [WindowsVolume]digib00age." />
+        <Control Id="MovedText" Type="Text" X="25" Y="65" Width="320" Height="150" NoPrefix="yes"
+                 ShowCondition="($(var.FolderMoved)) AND NOT ($(var.FolderProtected))" HideCondition="NOT (($(var.FolderMoved)) AND NOT ($(var.FolderProtected)))"
+                 Text="digib00age is already installed in:&#13;&#10;[PREVIOUSFOLDER]&#13;&#10;&#13;&#10;Upgrading into a different folder would leave your library behind. Select Back and use that folder.&#13;&#10;&#13;&#10;To move digib00age, back up your database from Admin, uninstall, then install into the new folder." />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="FolderNotAllowedDlg" Order="5"
+               Condition="($(var.FolderProtected)) OR ($(var.FolderMoved))" />
+    </UI>
+
+    <!-- Per-user install tree. APPINSTALLFOLDER's real default is set above;
+         this location only fixes the component GUIDs, so don't move it. -->
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="APPINSTALLFOLDER" Name="digib00age">
           <!-- Deliberately NOT relying on a wildcard folder-remove on
                uninstall - WiX only removes files it explicitly tracked as
-               components below, so config.json/the DB/thumbnails/logs
-               created after install (not part of the harvest below) are
-               left behind on uninstall rather than deleted. -->
+               components below, so the DB/thumbnails/logs created after
+               install are left behind on uninstall rather than deleted.
+               config.json IS tracked, so uninstalling removes it. -->
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -130,7 +199,16 @@
       </Component>
     </StandardDirectory>
 
+    <!-- Remembers the chosen folder for a later reinstall. Permanent, so it is
+         still there after an uninstall, like the database it points to. -->
+    <Component Id="RememberFolderComponent" Directory="APPINSTALLFOLDER"
+               Guid="{4F023B9A-D9D4-4059-BEA3-CD51BD74F461}" Permanent="yes">
+      <RegistryValue Root="HKCU" Key="Software\digib00age" Name="InstallFolder"
+                     Type="string" Value="[APPINSTALLFOLDER]" KeyPath="yes" />
+    </Component>
+
     <Feature Id="MainFeature" Title="digib00age" Level="1">
+      <ComponentRef Id="RememberFolderComponent" />
       <ComponentRef Id="StartMenuShortcutComponent" />
       <ComponentGroupRef Id="DistFilesGroup" />
     </Feature>
