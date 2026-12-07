@@ -643,7 +643,10 @@ def scan_single_file(file_path: str, db: Session, details: dict | None = None,
     synchronous cover_path-before-return behavior. See _make_thumbnail's
     docstring for the same-transaction guarantee this depends on.
     """
-    file_path = str(Path(file_path).resolve())
+    # Not resolve(): that turns a mapped drive into its \\server\share path, and
+    # follows junctions and symlinks, so the saved path no longer matches the
+    # one scan_library walked and the file is flagged missing (BUG-075).
+    file_path = os.path.abspath(file_path)
 
     try:
         stat_result = os.stat(file_path)
@@ -693,6 +696,13 @@ def scan_single_file(file_path: str, db: Session, details: dict | None = None,
                     # known until scan_library() drains the future, so no
                     # commit/flush here; its own batch-commit covers this row.
                     _make_thumbnail(file_path, existing, thumbnail_pool, details)
+            # Back again after going missing (BUG-076).
+            if existing.missing:
+                existing.missing = False
+                if commit:
+                    db.commit()
+                else:
+                    db.flush()
             # Rows from before v2.8, and files that couldn't be opened last
             # time, get their fingerprint here (v2.8 Item 4).
             if existing.page_fingerprint is None:
@@ -901,7 +911,8 @@ def scan_library(db: Session):
 
             for fname in filenames:
                 if fname.lower().endswith((".cbz", ".cbr")):
-                    full = str(Path(dirpath) / fname)
+                    # Same form scan_single_file saves, or it reads as missing.
+                    full = os.path.abspath(os.path.join(dirpath, fname))
                     disk_paths.add(full)
 
     scan_progress.total = len(disk_paths)
