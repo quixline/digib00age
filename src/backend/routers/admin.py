@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from backend import attention_log, file_picker, scan_logs
 from backend import config as config_module
-from backend.config import get_config, save_config, reset_config, get_library_root, PROJECT_ROOT, REPO_ROOT
+from backend.config import get_config, save_config, reset_config, get_library_root, REPO_ROOT
 from backend.database import get_db, SessionLocal, checkpoint_wal, engine
 from backend.models import CustomTab, HomeStrip, Issue, Person, ReadingProgress
 from backend.path_utils import is_under, normalize_path
@@ -89,7 +89,7 @@ def get_stats(db: Session = Depends(get_db)):
         "missing_count": missing_count,
         "filename_metadata_count": filename_metadata_count,
         "library_root": config.get("library_root"),
-        "db_path": str(PROJECT_ROOT / config.get("db_path", "backend/digib00age.db")),
+        "db_path": str(config_module.DB_PATH),
         "scan_state": {
             "running": sp.running,
             "finished_at": (sp.finished_at.isoformat() + "Z") if sp.finished_at else None,
@@ -460,8 +460,7 @@ async def clear_database(db: Session = Depends(get_db)):
     scan_logs.clear_all_logs()
     reset_config()
 
-    config = get_config()
-    db_path = PROJECT_ROOT / config.get("db_path", "backend/digib00age.db")
+    db_path = config_module.DB_PATH
     size_before = db_path.stat().st_size if db_path.exists() else 0
 
     # Fold pending WAL writes, then dispose the pooled connection so VACUUM
@@ -565,7 +564,7 @@ def run_database_backup(prefix: str = "digib00age_backup", sep: str = "_") -> Pa
     same destination-folder and last-backup-tracking logic.
     """
     config = get_config()
-    db_path = PROJECT_ROOT / config.get("db_path", "backend/digib00age.db")
+    db_path = config_module.DB_PATH
 
     if not db_path.exists():
         raise FileNotFoundError(str(db_path))
@@ -597,7 +596,7 @@ def run_database_backup(prefix: str = "digib00age_backup", sep: str = "_") -> Pa
 
 def _restore_db_initial_dir() -> str:
     config = get_config()
-    db_path = PROJECT_ROOT / config.get("db_path", "backend/digib00age.db")
+    db_path = config_module.DB_PATH
     initial_dir = config.get("backup_folder") or str(db_path.parent)
     return initial_dir if os.path.isdir(initial_dir) else str(REPO_ROOT.anchor)
 
@@ -638,8 +637,7 @@ async def restore_database(payload: dict = Body(...)):
     except FileNotFoundError:
         snapshot_path = None  # no existing DB yet — nothing to snapshot
 
-    config = get_config()
-    db_path = PROJECT_ROOT / config.get("db_path", "backend/digib00age.db")
+    db_path = config_module.DB_PATH
 
     # Fold pending WAL writes into db_path, then clear its -wal/-shm sidecars
     # outright so nothing is left for SQLite to replay back into the restored
