@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { TestContext } from 'node:test';
+import { openExternal } from '../src/main/launch.ts';
+
+function scratch(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'db00-launch-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
+  return dir;
+}
+
+test('starts the program with the file as its argument, spaces and all', async (t) => {
+  const dir = scratch(t);
+  const file = join(dir, 'my comic & more.mjs'); // run by node, standing in for a reader
+  writeFileSync(file, `import { writeFileSync } from 'node:fs';
+writeFileSync(process.argv[1] + '.opened', String(process.argv.length));`);
+
+  await openExternal(process.execPath, file);
+
+  for (let i = 0; i < 100 && !existsSync(`${file}.opened`); i++) await wait(50);
+  assert.equal(existsSync(`${file}.opened`), true);
+});
+
+test('names the program when it cannot be started', async (t) => {
+  const dir = scratch(t);
+  const missing = join(dir, 'gone.exe');
+  const notAProgram = join(dir, 'notes.txt');
+  writeFileSync(notAProgram, 'not a program');
+
+  for (const program of [missing, notAProgram]) {
+    await assert.rejects(openExternal(program, join(dir, 'a.cbz')), (error: Error) => {
+      assert.ok(error.message.startsWith("Couldn't start "), error.message);
+      assert.ok(error.message.includes(program), error.message);
+      return true;
+    });
+  }
+});

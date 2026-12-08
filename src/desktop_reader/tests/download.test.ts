@@ -1,0 +1,189 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import type { TestContext } from 'node:test';
+import { cleanOldDownloads, downloadIssue, fetchIssue, safeFileName, testServer } from '../src/main/download.ts';
+
+const CBZ = 'application/vnd.comicbook+zip';
+const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));
+const alpha = { series: 'Alpha', number: '1', currentPage: 0 };
+const ignore = () => {};
+
+function sendComic(res: ServerResponse, type = CBZ, body: Buffer = bytes): void {
+  res.writeHead(200, { 'content-type': type, 'content-length': body.length });
+  res.end(body);
+}
+
+async function serve(t: TestContext, handle: (path: string, res: ServerResponse) => void): Promise<string> {
+  const server = createServer((req, res) => handle(req.url!, res));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function closedPort(): Promise<string> {
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const port = (server.address() as AddressInfo).port;
+  await new Promise((done) => server.close(done));
+  return `http://127.0.0.1:${port}`;
+}
+
+function scratch(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'db00-download-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('saves a CBZ with the same bytes and reports progress', async (t) => {
+  const paths: string[] = [];
+  const server = await serve(t, (path, res) => {
+    paths.push(path);
+    sendComic(res);
+  });
+  const dir = scratch(t);
+  const progress: [number, number | null][] = [];
+
+  const file = await downloadIssue(server, 7, alpha, dir, (received, total) => progress.push([received, total]));
+
+  assert.deepEqual(paths, ['/api/issue/7/download']);
+  assert.equal(basename(file), 'Alpha 1.cbz');
+  assert.equal(dirname(dirname(file)), dir);
+  assert.deepEqual(readFileSync(file), bytes);
+  assert.deepEqual(readdirSync(dirname(file)), ['Alpha 1.cbz']);
+  assert.deepEqual(progress.at(-1), [5000, 5000]);
+});
+
+test('saves a CBR as .cbr, each download in its own folder', async (t) => {
+  const server = await serve(t, (_, res) => sendComic(res, 'application/x-cbr'));
+  const dir = scratch(t);
+
+  const first = await downloadIssue(server, 1, alpha, dir, ignore);
+  const second = await downloadIssue(server, 1, alpha, dir, ignore);
+
+  assert.equal(basename(first), 'Alpha 1.cbr');
+  assert.notEqual(dirname(first), dirname(second));
+});
+
+test('keeps nothing when the download is refused or goes wrong', async (t) => {
+  const server = await serve(t, (path, res) => {
+    const id = path.split('/')[3];
+    if (id === '1') return sendComic(res, 'text/html');
+    if (id === '2') return void res.writeHead(404).end();
+    if (id === '3') return void res.writeHead(302, { location: '/api/issue/9/download' }).end();
+    if (id === '4') return sendComic(res);
+    if (id === '5') {
+      // no declared length, so only counting the bytes can catch it
+      res.writeHead(200, { 'content-type': CBZ });
+      res.write(bytes);
+      return void setTimeout(() => res.end(), 20);
+    }
+    if (id === '6') {
+      res.writeHead(200, { 'content-type': CBZ, 'content-length': 100 });
+      res.write(bytes.subarray(0, 10));
+      return void setTimeout(() => res.destroy(), 20);
+    }
+    sendComic(res);
+  });
+  const dir = scratch(t);
+  const cases: [number, number | undefined, RegExp][] = [
+    [1, undefined, /didn't send a comic/],
+    [2, undefined, /couldn't find that comic/],
+    [3, undefined, /redirect/],
+    [4, 10, /larger than/],
+    [5, 10, /larger than/],
+    [6, undefined, /stopped before it finished/],
+  ];
+
+  for (const [id, maxBytes, message] of cases) {
+    await assert.rejects(downloadIssue(server, id, alpha, dir, ignore, maxBytes), message, `issue ${id}`);
+    assert.deepEqual(readdirSync(dir), [], `issue ${id}`);
+  }
+});
+
+test('gives up when the server stops sending', async (t) => {
+  const server = await serve(t, (_, res) => {
+    res.writeHead(200, { 'content-type': CBZ, 'content-length': 100 });
+    res.write(bytes.subarray(0, 10));
+  });
+  const dir = scratch(t);
+
+  await assert.rejects(downloadIssue(server, 1, alpha, dir, ignore, undefined, 200), /stopped before it finished/);
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test('says which server did not answer', async (t) => {
+  const server = await closedPort();
+  const dir = scratch(t);
+
+  await assert.rejects(downloadIssue(server, 1, alpha, dir, ignore), { message: `The server at ${server} didn't answer.` });
+  await assert.rejects(fetchIssue(server, 1), { message: `The server at ${server} didn't answer.` });
+});
+
+test('reads the series, number and page of an issue', async (t) => {
+  const server = await serve(t, (path, res) => {
+    if (path !== '/api/issue/12') return void res.writeHead(404).end();
+    res.end(JSON.stringify({ id: 12, series: 'Alpha', number: null, current_page: 4, title: 'x' }));
+  });
+
+  assert.deepEqual(await fetchIssue(server, 12), { series: 'Alpha', number: null, currentPage: 4 });
+  await assert.rejects(fetchIssue(server, 13), /couldn't find that comic/);
+});
+
+test('refuses issue details that are not from a library', async (t) => {
+  const server = await serve(t, (_, res) => res.end('<html>router login</html>'));
+
+  await assert.rejects(fetchIssue(server, 1), /didn't send the comic's details/);
+});
+
+test('tests whether a server is a library that answers', async (t) => {
+  const server = await serve(t, (path, res) => {
+    if (path !== '/api/ping') return void res.writeHead(404).end();
+    res.end(JSON.stringify({ status: 'ok' }));
+  });
+  const other = await serve(t, (_, res) => res.writeHead(404).end());
+
+  assert.equal(await testServer(server), true);
+  assert.equal(await testServer(other), false);
+  assert.equal(await testServer(await closedPort()), false);
+});
+
+test('names the file after the comic, safely on Windows and Linux', () => {
+  assert.equal(safeFileName('Alpha', '1', '.cbz'), 'Alpha 1.cbz');
+  assert.equal(safeFileName('Alpha', null, '.cbr'), 'Alpha.cbr');
+  assert.doesNotMatch(safeFileName('A: B? / "C" <D>|*\\', '2', '.cbz'), /[<>:"/\\|?*]/);
+  assert.equal(safeFileName('CON', null, '.cbz'), '_CON.cbz');
+  assert.equal(safeFileName('..', null, '.cbz'), 'comic.cbz');
+  assert.ok(safeFileName('x'.repeat(400), '1', '.cbz').length <= 124);
+  assert.equal(safeFileName('Astérix', '3', '.cbz'), 'Astérix 3.cbz');
+  // Linux limits a name to 255 bytes, not characters
+  assert.ok(Buffer.byteLength(safeFileName('漫'.repeat(200), '1', '.cbz')) <= 124);
+});
+
+test('removes downloads more than a day old', async (t) => {
+  const dir = scratch(t);
+  const old = join(dir, 'comic-old');
+  const fresh = join(dir, 'comic-new');
+  const other = join(dir, 'something-else');
+  for (const folder of [old, fresh, other]) {
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'a.cbz'), 'x');
+  }
+  const dayBefore = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  utimesSync(old, dayBefore, dayBefore);
+  utimesSync(other, dayBefore, dayBefore);
+
+  await cleanOldDownloads(dir);
+
+  assert.equal(existsSync(old), false);
+  assert.equal(existsSync(fresh), true);
+  assert.equal(existsSync(other), true, 'only the app\'s own download folders are removed');
+  await cleanOldDownloads(join(dir, 'not-there'));
+});
