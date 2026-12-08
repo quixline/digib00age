@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from backend.config import get_config, reader_choice
 from backend.database import get_db
 from backend.models import CustomTab, HomeStrip, Issue, IssueGenre, Person, ReadingProgress
 from backend.path_utils import cover_url, is_under, matches_field, title_sort_key
@@ -261,16 +262,22 @@ def get_home_strips(db: Session = Depends(get_db)):
 
 @router.get("/nav/config")
 def get_nav_config(db: Session = Depends(get_db)):
-    """Visible custom tabs (CUSTOM_TABS_SPEC.md), creation order, for dynamic nav rendering."""
+    """Visible custom tabs (CUSTOM_TABS_SPEC.md), creation order, for dynamic nav rendering.
+
+    Also the reader choice: library pages need it without the admin password
+    (DESKTOP_READER_SPEC.md §2), and /api/admin/config is gated."""
     tabs = (
         db.query(CustomTab)
         .filter(CustomTab.visible == True)  # noqa: E712
         .order_by(CustomTab.created_at)
         .all()
     )
-    return {"custom_tabs": [
-        {"id": t.id, "name": t.name, "view_mode": t.view_mode, "basis_type": t.basis_type}
-        for t in tabs
-    ]}
+    return {
+        "custom_tabs": [
+            {"id": t.id, "name": t.name, "view_mode": t.view_mode, "basis_type": t.basis_type}
+            for t in tabs
+        ],
+        "reader_choice": reader_choice(get_config()),
+    }
 
 

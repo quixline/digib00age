@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from backend import attention_log, file_picker, scan_logs
 from backend import config as config_module
-from backend.config import get_config, save_config, reset_config, get_library_root, REPO_ROOT
+from backend.config import READER_CHOICES, get_config, save_config, reset_config, get_library_root, reader_choice, REPO_ROOT
 from backend.database import get_db, SessionLocal, checkpoint_wal, engine
 from backend.models import CustomTab, HomeStrip, Issue, Person, ReadingProgress
 from backend.path_utils import is_under, normalize_path
@@ -265,6 +265,7 @@ def get_admin_config():
         "backup_folder": cfg.get("backup_folder", ""),
         "backup_frequency": cfg.get("backup_frequency", "off"),
         "show_issue_title_on_cards": cfg.get("show_issue_title_on_cards", False),
+        "reader_choice": reader_choice(cfg),
     }
 
 
@@ -307,6 +308,11 @@ def save_admin_config(data: dict):
 
     if "show_issue_title_on_cards" in data:
         update["show_issue_title_on_cards"] = bool(data["show_issue_title_on_cards"])
+
+    if "reader_choice" in data:
+        if data["reader_choice"] not in READER_CHOICES:
+            raise HTTPException(status_code=400, detail="Unknown reader choice")
+        update["reader_choice"] = data["reader_choice"]
 
     save_config(update)
 

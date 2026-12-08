@@ -199,6 +199,16 @@ def get_config() -> dict:
         return json.load(f)
 
 
+READER_CHOICES = ("web", "desktop")
+
+
+def reader_choice(cfg: dict) -> str:
+    """Which reader the Library's Read button opens (DESKTOP_READER_SPEC.md §2).
+    Anything unrecognised, such as a hand-edited value, means the web reader."""
+    choice = cfg.get("reader_choice")
+    return choice if choice in READER_CHOICES else "web"
+
+
 def save_config(data: dict) -> dict:
     """Read-modify-write config.json with the given keys, then invalidate the cache."""
     config_path = _config_path()
