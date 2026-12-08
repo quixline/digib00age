@@ -8,21 +8,24 @@ GET  /api/scan/status        Live scan progress for admin UI
 POST /api/admin/backup       Copy digib00age.db to dated backup file
 POST /api/admin/restore-database  Restore digib00age.db from a chosen backup file
 POST /api/admin/logs/open-folder  Open the logs folder in the OS file explorer
+GET  /api/admin/logs/download     The logs folder as a zip
 GET  /api/admin/needs-attention   List unresolved Processing Tools recovery failures
 POST /api/admin/needs-attention/{entry_id}/resolve  Dismiss one entry
 """
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import platform
 import shutil
 import subprocess
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -340,31 +343,56 @@ def _schedule_delayed_exit() -> None:
 # POST /api/admin/logs/{log_name}/mark-viewed
 # GET /api/admin/logs/folder-path       Logs directory path
 # POST /api/admin/logs/open-folder      Open the logs folder in the OS file explorer
+# GET /api/admin/logs/download          The logs folder as a zip
 # ---------------------------------------------------------------------------
+
+def _can_open_folder() -> bool:
+    """Whether this machine can show a file-explorer window. A Docker container
+    or headless server can't (BUG-079)."""
+    system = platform.system()
+    if system == "Windows":
+        return True
+    if system == "Linux":
+        has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        return has_display and shutil.which("xdg-open") is not None
+    return False
+
 
 @router.get("/admin/logs/folder-path")
 def get_logs_folder_path():
-    return {"path": str(scan_logs.LOGS_DIR)}
+    return {"path": str(scan_logs.LOGS_DIR), "can_open": _can_open_folder()}
 
 
 @router.post("/admin/logs/open-folder")
 def open_logs_folder():
-    # Opens a native OS file-explorer window on the machine running the backend
-    # process. Gated by admin auth like every other Danger Zone action, but that
-    # doesn't make this work remotely/headless — on a display-less Docker host
-    # this still fails (no display to open a window on). Pre-existing functional
-    # gap, not a security concern; needs its own future redesign (e.g. a
-    # web-based file picker) — see ADMIN_SPEC.md and ROADMAP.md.
+    # Opens the window on the machine running the server, not the device the
+    # browser is on, so Admin only offers this when reached as localhost.
+    if not _can_open_folder():
+        raise HTTPException(status_code=501, detail={"error": "cannot_open_folders"})
     scan_logs.LOGS_DIR.mkdir(parents=True, exist_ok=True)
     path = str(scan_logs.LOGS_DIR)
-    system = platform.system()
-    if system == "Windows":
+    if platform.system() == "Windows":
         os.startfile(path)
-    elif system == "Linux":
-        subprocess.Popen(["xdg-open", path])
     else:
-        raise HTTPException(status_code=501, detail={"error": "unsupported_platform"})
+        subprocess.Popen(["xdg-open", path])
     return {"message": "Opened"}
+
+
+# Must stay above /admin/logs/{log_name}, which would otherwise take "download".
+@router.get("/admin/logs/download")
+def download_logs():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        if scan_logs.LOGS_DIR.is_dir():
+            for path in sorted(scan_logs.LOGS_DIR.iterdir()):
+                if path.is_file():
+                    zf.write(path, path.name)
+    filename = f"digib00age-logs-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.zip"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/admin/logs/{log_name}")
