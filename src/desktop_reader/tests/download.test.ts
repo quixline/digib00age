@@ -201,3 +201,19 @@ test('talks to the server with the fetch it is given', async () => {
   }
   assert.deepEqual(asked, ['http://given:1/api/ping']);
 });
+
+// Only the declared size is faked: nothing this big is sent.
+function declaring(t: TestContext, size: number): Promise<string> {
+  useFetch(async () => new Response('short', { headers: { 'content-type': CBZ, 'content-length': String(size) } }));
+  t.after(() => useFetch(fetch));
+  return downloadIssue('http://library:1', 1, alpha, scratch(t), ignore);
+}
+
+test('a comic of 3 GB is within the limit', async (t) => {
+  // It gets as far as downloading, and fails only because the body is short.
+  await assert.rejects(declaring(t, 3 * 1024 ** 3), /stopped before it finished/);
+});
+
+test('a comic over 4 GB is refused', async (t) => {
+  await assert.rejects(declaring(t, 4 * 1024 ** 3 + 1), /larger than the 4 GB limit/);
+});

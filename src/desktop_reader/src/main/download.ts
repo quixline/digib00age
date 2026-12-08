@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers';
 import type { IssueInfo } from '../shared/types.ts';
 
-const MAX_BYTES = 2 * 1024 ** 3;
+const MAX_BYTES = 4 * 1024 ** 3;
 const IDLE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOLDER_PREFIX = 'comic-';
@@ -25,7 +25,7 @@ export function useFetch(replacement: typeof fetch): void {
 }
 
 const stopped = () => new ShownError('The download stopped before it finished.');
-const tooLarge = () => new ShownError('That comic is larger than the 2 GB limit.');
+const tooLarge = () => new ShownError('That comic is larger than the 4 GB limit.');
 
 // A redirect is refused: it could send the request somewhere never allowed.
 async function request(server: string, path: string, signal: AbortSignal): Promise<Response> {
