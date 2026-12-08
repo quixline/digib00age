@@ -5,6 +5,9 @@
 # this machine, and a trailing-slash rule only matches real directories.
 dev
 
+# Tez's own deliverables (checklists, reviews, write-ups) — never part of the repo.
+tez's-output/
+
 # Local Linux build/packaging output (PyInstaller/sdist staging trees) —
 # machine-specific build artifacts, not meant to go public.
 linux-build-files/
