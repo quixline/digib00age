@@ -795,11 +795,36 @@ function initPasswordRecovery() {
   });
 }
 
+async function downloadLogs() {
+  try {
+    // Not apiFetch: that reads every response as JSON, and this one is a zip.
+    const res = await fetch(`${API_BASE}/admin/logs/download`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name ? name[1] : 'digib00age-logs.zip';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    showToast('Failed to download logs: ' + e.message, true);
+  }
+}
+
 async function initLogsSection() {
   const d = await apiFetch(`/admin/logs/folder-path`);
   document.getElementById('logsFolderPathInput').value = d.path;
 
-  document.getElementById('openLogsFolderBtn').addEventListener('click', async () => {
+  // Open shows a window on the server's own screen, so offer it only when the
+  // browser is on that machine and the server is able to (not Docker/headless).
+  const openBtn = document.getElementById('openLogsFolderBtn');
+  const onServerMachine = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  openBtn.hidden = !(d.can_open && onServerMachine);
+
+  document.getElementById('downloadLogsBtn').addEventListener('click', downloadLogs);
+
+  openBtn.addEventListener('click', async () => {
     try {
       await apiFetch(`/admin/logs/open-folder`, { method: 'POST' });
     } catch (e) {
