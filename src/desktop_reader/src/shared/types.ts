@@ -22,3 +22,13 @@ export type Status =
   | { kind: 'done'; text: string }
   | { kind: 'error'; text: string }
   | { kind: 'placeholder'; title: string; page: number }; // 1-based
+
+/** What the window can ask the app to do, as window.reader. */
+export interface ReaderApi {
+  getState(): Promise<{ settings: Settings; status: Status }>;
+  chooseReader(): Promise<Settings>;
+  clearReader(): Promise<Settings>;
+  removeServer(origin: string): Promise<Settings>;
+  testServer(origin: string): Promise<boolean>;
+  onStatus(callback: (status: Status) => void): () => void;
+}

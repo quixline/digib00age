@@ -18,6 +18,12 @@ const TYPES: Record<string, '.cbz' | '.cbr'> = {
 
 class ShownError extends Error {}
 
+// The app passes in Electron's own, which trusts the certificates the system does.
+let send: typeof fetch = fetch;
+export function useFetch(replacement: typeof fetch): void {
+  send = replacement;
+}
+
 const stopped = () => new ShownError('The download stopped before it finished.');
 const tooLarge = () => new ShownError('That comic is larger than the 2 GB limit.');
 
@@ -25,7 +31,7 @@ const tooLarge = () => new ShownError('That comic is larger than the 2 GB limit.
 async function request(server: string, path: string, signal: AbortSignal): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(server + path, { redirect: 'error', signal });
+    response = await send(server + path, { redirect: 'error', signal });
   } catch (error) {
     const cause = String((error as Error).cause ?? error);
     throw new ShownError(

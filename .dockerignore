@@ -25,6 +25,8 @@ src/tray/*.log
 # The Android app is not part of the server image. Excluding it also keeps
 # android/key.properties and the release keystore out of the build context.
 src/flutter_app/
+# Nor is the desktop reader (its node_modules alone is hundreds of MB).
+src/desktop_reader/
 **/key.properties
 *.jks
 *.keystore

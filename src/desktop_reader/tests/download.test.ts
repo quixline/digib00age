@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { cleanOldDownloads, downloadIssue, fetchIssue, safeFileName, testServer } from '../src/main/download.ts';
+import { cleanOldDownloads, downloadIssue, fetchIssue, safeFileName, testServer, useFetch } from '../src/main/download.ts';
 
 const CBZ = 'application/vnd.comicbook+zip';
 const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));
@@ -186,4 +186,18 @@ test('removes downloads more than a day old', async (t) => {
   assert.equal(existsSync(fresh), true);
   assert.equal(existsSync(other), true, 'only the app\'s own download folders are removed');
   await cleanOldDownloads(join(dir, 'not-there'));
+});
+
+test('talks to the server with the fetch it is given', async () => {
+  const asked: string[] = [];
+  useFetch(async (input) => {
+    asked.push(String(input));
+    return Response.json({ status: 'ok' });
+  });
+  try {
+    assert.equal(await testServer('http://given:1'), true);
+  } finally {
+    useFetch(fetch);
+  }
+  assert.deepEqual(asked, ['http://given:1/api/ping']);
 });

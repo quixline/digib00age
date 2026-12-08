@@ -1,0 +1,125 @@
+// The Electron part: the window, the link scheme and the wiring. The behaviour
+// itself is in the modules beside this one.
+import { app, BrowserWindow, dialog, ipcMain, Menu, net } from 'electron';
+import { join } from 'node:path';
+import { findLinkInArgv } from '../shared/link.ts';
+import type { Status } from '../shared/types.ts';
+import { cleanOldDownloads, downloadIssue, fetchIssue, testServer, useFetch } from './download.ts';
+import { createLinkHandler } from './handler.ts';
+import { openExternal } from './launch.ts';
+import { createSettingsStore } from './settings.ts';
+
+const TITLE = 'digib00age Desktop Reader';
+// Long enough to read, and for the reader's own window to come up first.
+const MINIMISE_AFTER_MS = 1500;
+
+function run(): void {
+  const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
+  const downloads = join(app.getPath('temp'), 'digib00age-reader');
+
+  let window: BrowserWindow;
+  let status: Status = { kind: 'idle' };
+  let minimising: NodeJS.Timeout | undefined;
+
+  function report(next: Status): void {
+    status = next;
+    clearTimeout(minimising);
+    if (window.isDestroyed()) return;
+    window.webContents.send('status', next);
+    if (next.kind === 'done') minimising = setTimeout(() => window.minimize(), MINIMISE_AFTER_MS);
+  }
+
+  function bringForward(): void {
+    clearTimeout(minimising);
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+  }
+
+  const handle = createLinkHandler({
+    settings,
+    async confirmServer(origin) {
+      bringForward();
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        title: TITLE,
+        message: `Allow comics from ${origin}?`,
+        detail: 'A web page asked to open a comic from this server. Only allow servers you run.',
+        buttons: ['Don’t allow', 'Allow'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    },
+    fetchIssue,
+    download: (server, issueId, issue, onProgress) => downloadIssue(server, issueId, issue, downloads, onProgress),
+    openExternal,
+    report,
+  });
+
+  function createWindow(): void {
+    window = new BrowserWindow({
+      title: TITLE,
+      width: 600,
+      height: 640,
+      useContentSize: true,
+      show: false,
+      webPreferences: {
+        preload: join(import.meta.dirname, '../preload/index.cjs'),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.once('ready-to-show', () => window.show());
+    window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+  }
+
+  ipcMain.handle('getState', () => ({ settings: settings.get(), status }));
+  ipcMain.handle('chooseReader', async () => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: 'Choose a reader program',
+      properties: ['openFile'],
+      filters: process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : [],
+    });
+    if (!filePaths[0]) return settings.get();
+    const saved = settings.setExternalReader(filePaths[0]);
+    // The offer to choose one has been taken up.
+    if (status.kind === 'placeholder') report({ kind: 'idle' });
+    return saved;
+  });
+  ipcMain.handle('clearReader', () => settings.setExternalReader(null));
+  ipcMain.handle('removeServer', (_event, origin: string) => settings.remove(origin));
+  // Only an allowed server is ever contacted.
+  ipcMain.handle('testServer', (_event, origin: string) =>
+    settings.get().trustedServers.includes(origin) ? testServer(origin) : false,
+  );
+
+  app.on('second-instance', (_event, argv) => {
+    bringForward();
+    const link = findLinkInArgv(argv);
+    if (link) void handle(link);
+  });
+  app.on('window-all-closed', () => app.quit());
+
+  void app.whenReady().then(async () => {
+    // Until the installer exists, the link points back at this code folder.
+    if (app.isPackaged) app.setAsDefaultProtocolClient('digib00age');
+    else app.setAsDefaultProtocolClient('digib00age', process.execPath, [app.getAppPath()]);
+
+    useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
+    Menu.setApplicationMenu(null);
+    createWindow();
+    await cleanOldDownloads(downloads);
+
+    const link = findLinkInArgv(process.argv);
+    if (link) void handle(link);
+  });
+}
+
+// One copy only: a second one hands its link to the first and stops.
+if (app.requestSingleInstanceLock()) run();
+else app.quit();

@@ -1,0 +1,84 @@
+/* Colours from the web app's tokens. No web fonts: the window loads nothing
+   from outside itself. */
+:root {
+  color-scheme: light dark;
+  --bg: #d2edf5;
+  --card: #d8e3ef;
+  --field: #edf0f4;
+  --text: #14161a;
+  --text2: #464c56;
+  --border: #c8d1dc;
+  --accent: #0a5fff;
+  --ok: #1b6e41;
+  --err: #9e2a23;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0e10;
+    --card: #16181c;
+    --field: #1f2228;
+    --text: #f2f4f7;
+    --text2: #9ba1ac;
+    --border: #2c3038;
+    --ok: #3fb877;
+    --err: #ff7a80;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px 'Hanken Grotesk', system-ui, 'Segoe UI', sans-serif;
+}
+main { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+h2 { margin: 8px 0 0; font-size: 15px; font-weight: 800; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.list { padding-block: 8px; gap: 0; }
+.list .note { padding: 8px 0; }
+.heading { font-size: 15px; font-weight: 700; }
+.note { color: var(--text2); }
+.error { border-color: var(--err); }
+.error .heading, .bad { color: var(--err); }
+.ok { color: var(--ok); font-weight: 600; }
+.field { padding: 8px 12px; background: var(--field); border: 1px solid var(--border); border-radius: 6px; }
+.row { display: flex; gap: 8px; }
+
+progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--field); }
+progress::-webkit-progress-value { background: var(--accent); }
+
+button {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 4px 22px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.primary { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
+button.small { align-self: center; min-height: 32px; padding: 2px 14px; font-size: 12px; font-weight: 400; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+ul { margin: 0; padding: 0; list-style: none; }
+ul:empty { display: none; }
+li { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+li + li { border-top: 1px solid var(--border); }
+li .name { flex: 1; min-width: 0; }

@@ -1,0 +1,40 @@
+// The words on the status card.
+import type { Status } from '../../shared/types.ts';
+
+export interface StatusView {
+  error: boolean;
+  heading: string;
+  detail: string;
+  progress: { value: number | null; max: number | null } | null;
+  offerChoose: boolean;
+}
+
+const megabytes = (bytes: number) => `${Math.round(bytes / 1024 ** 2)} MB`;
+const programName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
+
+export function describeStatus(status: Status, readerPath: string | null): StatusView {
+  const view = { error: false, detail: '', progress: null, offerChoose: false };
+  switch (status.kind) {
+    case 'idle':
+      return { ...view, heading: 'Waiting for a comic', detail: 'Click Read in your library, with "Desktop Reader" chosen.' };
+    case 'working': {
+      const { received, total } = status;
+      let detail = received === undefined ? '' : megabytes(received);
+      if (total !== undefined) detail += ` of ${megabytes(total)}`;
+      return { ...view, heading: status.text, detail, progress: { value: total ? received! : null, max: total ?? null } };
+    }
+    case 'done': {
+      const where = readerPath ? `In ${programName(readerPath)}. ` : '';
+      return { ...view, heading: status.text, detail: `${where}This window then minimises.` };
+    }
+    case 'error':
+      return { ...view, error: true, heading: "Couldn't open that comic", detail: status.text };
+    case 'placeholder':
+      return {
+        ...view,
+        heading: "The built-in reader isn't here yet",
+        detail: `It would open ${status.title} at page ${status.page}. Choose a reader program to read it now.`,
+        offerChoose: true,
+      };
+  }
+}

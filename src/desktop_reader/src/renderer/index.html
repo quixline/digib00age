@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>digib00age Desktop Reader</title>
+</head>
+<body>
+  <main>
+    <section id="status" class="card" aria-live="polite">
+      <p id="heading" class="heading"></p>
+      <progress id="progress" hidden></progress>
+      <p id="detail" class="note" hidden></p>
+      <button id="choose" class="primary" hidden>Choose reader program…</button>
+    </section>
+
+    <h2>Reader program</h2>
+    <section class="card">
+      <p id="program" class="field"></p>
+      <div class="row">
+        <button id="browse" class="primary">Browse…</button>
+        <button id="clear">Clear</button>
+      </div>
+      <p class="note">Comics are downloaded and opened in this program.</p>
+    </section>
+
+    <h2>Allowed servers</h2>
+    <section class="card list">
+      <ul id="servers"></ul>
+      <p id="no-servers" class="note">None yet. You'll be asked the first time one sends a comic.</p>
+    </section>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
