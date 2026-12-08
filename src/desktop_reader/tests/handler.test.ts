@@ -1,0 +1,196 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createLinkHandler, type HandlerDeps } from '../src/main/handler.ts';
+import type { SettingsStore } from '../src/main/settings.ts';
+import type { Settings, Status } from '../src/shared/types.ts';
+
+const SERVER = 'http://library:9800';
+const link = (issue: number, server = SERVER) =>
+  `digib00age://open?server=${encodeURIComponent(server)}&issue=${issue}`;
+
+function memorySettings(start: Settings): SettingsStore {
+  let settings = start;
+  return {
+    get: () => settings,
+    setExternalReader: (path) => (settings = { ...settings, externalReader: path }),
+    trust: (origin) => (settings = { ...settings, trustedServers: [...settings.trustedServers, origin] }),
+    remove: (origin) =>
+      (settings = { ...settings, trustedServers: settings.trustedServers.filter((s) => s !== origin) }),
+  };
+}
+
+// A trusted server and a chosen program, unless a test says otherwise.
+function setup(start: Partial<Settings> = {}, overrides: Partial<HandlerDeps> = {}) {
+  const calls: string[] = [];
+  const statuses: Status[] = [];
+  const settings = memorySettings({ externalReader: '/opt/reader', trustedServers: [SERVER], ...start });
+  const deps: HandlerDeps = {
+    settings,
+    confirmServer: async (origin) => {
+      calls.push(`confirm ${origin}`);
+      return true;
+    },
+    fetchIssue: async (_server, id) => {
+      calls.push(`fetch ${id}`);
+      return { series: 'Alpha', number: '12', currentPage: 4 };
+    },
+    download: async (_server, id) => {
+      calls.push(`download ${id}`);
+      return `/tmp/${id}.cbz`;
+    },
+    openExternal: async (program, file) => {
+      calls.push(`open ${program} ${file}`);
+    },
+    report: (status) => statuses.push(status),
+    ...overrides,
+  };
+  return { handle: createLinkHandler(deps), calls, statuses, settings };
+}
+
+test('a bad link reports an error and does nothing else', async () => {
+  const { handle, calls, statuses } = setup();
+  await handle('digib00age://open?server=ftp%3A%2F%2Fx&issue=1');
+  assert.deepEqual(statuses, [{ kind: 'error', text: "The link's server address isn't valid." }]);
+  assert.deepEqual(calls, []);
+});
+
+test('an unknown server that is not allowed is neither fetched nor saved', async () => {
+  const asked: string[] = [];
+  const { handle, calls, statuses, settings } = setup(
+    { trustedServers: [] },
+    {
+      confirmServer: async (origin) => {
+        asked.push(origin);
+        return false;
+      },
+    },
+  );
+  await handle(link(7));
+  assert.deepEqual(asked, [SERVER]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(settings.get().trustedServers, []);
+  assert.deepEqual(statuses, [{ kind: 'idle' }]);
+});
+
+test('an unknown server that is allowed is saved before anything is fetched', async () => {
+  let savedAtFetch: string[] = [];
+  const ctx = setup(
+    { trustedServers: [] },
+    {
+      fetchIssue: async () => {
+        savedAtFetch = [...ctx.settings.get().trustedServers];
+        return { series: 'Alpha', number: '12', currentPage: 0 };
+      },
+    },
+  );
+  await ctx.handle(link(7));
+  assert.deepEqual(savedAtFetch, [SERVER]);
+  assert.equal(ctx.calls[0], `confirm ${SERVER}`);
+});
+
+test('a trusted server is not asked about', async () => {
+  const { handle, calls } = setup();
+  await handle(link(7));
+  assert.deepEqual(calls, ['fetch 7', 'download 7', 'open /opt/reader /tmp/7.cbz']);
+});
+
+test('with no reader program it shows the issue and page and downloads nothing', async () => {
+  const { handle, calls, statuses } = setup({ externalReader: null });
+  await handle(link(7));
+  assert.deepEqual(calls, ['fetch 7']);
+  assert.deepEqual(statuses, [{ kind: 'placeholder', title: 'Alpha #12', page: 5 }]);
+});
+
+test('an issue with no number is named by its series alone', async () => {
+  const { handle, statuses } = setup(
+    { externalReader: null },
+    { fetchIssue: async () => ({ series: 'Alpha', number: null, currentPage: 0 }) },
+  );
+  await handle(link(7));
+  assert.deepEqual(statuses, [{ kind: 'placeholder', title: 'Alpha', page: 1 }]);
+});
+
+test('reports the download as it goes and ends as done', async () => {
+  const { handle, statuses } = setup(
+    {},
+    {
+      download: async (_server, _id, _issue, onProgress) => {
+        onProgress(10, 40);
+        onProgress(20, null);
+        return '/tmp/7.cbz';
+      },
+    },
+  );
+  await handle(link(7));
+  assert.deepEqual(statuses, [
+    { kind: 'working', text: 'Downloading Alpha #12' },
+    { kind: 'working', text: 'Downloading Alpha #12', received: 10, total: 40 },
+    { kind: 'working', text: 'Downloading Alpha #12', received: 20 },
+    { kind: 'done', text: 'Opened Alpha #12' },
+  ]);
+});
+
+test('the same link twice before the first finishes downloads once', async () => {
+  const { handle, calls } = setup();
+  await Promise.all([handle(link(7)), handle(link(7, `${SERVER}/`))]);
+  assert.deepEqual(calls, ['fetch 7', 'download 7', 'open /opt/reader /tmp/7.cbz']);
+});
+
+test('the same link again after it finished runs again', async () => {
+  const { handle, calls } = setup();
+  await handle(link(7));
+  await handle(link(7));
+  assert.equal(calls.filter((c) => c === 'download 7').length, 2);
+});
+
+test('two different links run one after the other, in order', async () => {
+  const { handle, calls } = setup();
+  await Promise.all([handle(link(7)), handle(link(8))]);
+  assert.deepEqual(calls, [
+    'fetch 7',
+    'download 7',
+    'open /opt/reader /tmp/7.cbz',
+    'fetch 8',
+    'download 8',
+    'open /opt/reader /tmp/8.cbz',
+  ]);
+});
+
+for (const step of ['fetchIssue', 'download', 'openExternal'] as const) {
+  test(`a failing ${step} reports its message and the next link still runs`, async () => {
+    let failed = false;
+    const real = { fetchIssue: 'fetch', download: 'download', openExternal: 'open' }[step];
+    const { handle, calls, statuses } = setup(
+      {},
+      {
+        [step]: async () => {
+          if (!failed) {
+            failed = true;
+            throw new Error('It broke.');
+          }
+          calls.push(`${real} again`);
+          return step === 'fetchIssue' ? { series: 'Alpha', number: '12', currentPage: 0 } : '/tmp/x.cbz';
+        },
+      },
+    );
+    await Promise.all([handle(link(7)), handle(link(8))]);
+    assert.deepEqual(statuses.find((s) => s.kind === 'error'), { kind: 'error', text: 'It broke.' });
+    assert.ok(calls.includes(`${real} again`));
+    assert.equal(statuses.at(-1)?.kind, 'done');
+  });
+}
+
+test('never rejects, even when reporting itself fails', async () => {
+  const { handle, calls } = setup(
+    {},
+    {
+      report: () => {
+        throw new Error('The window has gone.');
+      },
+    },
+  );
+  await handle('nonsense');
+  await handle(link(7));
+  await handle(link(8));
+  assert.ok(calls.includes('fetch 8'));
+});
