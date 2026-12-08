@@ -2823,6 +2823,18 @@ select.filter-select:focus,
   border-color: var(--accent-hover);
 }
 
+.issue-desktop-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.issue-desktop-hint a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
 .btn-status-toggle {
   display: block;
   text-align: center;

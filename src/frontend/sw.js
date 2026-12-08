@@ -17,6 +17,7 @@ const APP_SHELL = [
   '/static/css/tokens-dark.css',
   '/static/css/tokens-light.css',
   '/static/css/style.css',
+  '/static/js/readerChoice.js',
   '/static/js/app.js',
   '/static/js/auth.js',
   '/static/js/pwa.js',

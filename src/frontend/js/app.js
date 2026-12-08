@@ -841,6 +841,10 @@ let viewMode = localStorage.getItem('cv_view_mode') || 'grid';
 // title. Fetched once in initLibrary(); defaults to off until that resolves.
 let showIssueTitleOnCards = false;
 
+// Which reader the Read button opens (Admin > Library Appearance > Reader).
+// Comes with /nav/config, which needs no password; see launchReader().
+let serverReaderChoice = 'web';
+
 let currentPage = 1;
 let pageSize    = parseInt(localStorage.getItem('cv_page_size') || '50', 10);
 
@@ -1054,6 +1058,7 @@ function libraryBadgeChar(name) {
 async function loadCustomTabsNav() {
   try {
     const nav = await apiFetch('/nav/config');
+    serverReaderChoice = nav.reader_choice;
     const container = document.getElementById('sidebarLibraries');
     if (!container) return;
     (nav.custom_tabs || []).forEach((tab) => {
@@ -3043,7 +3048,7 @@ async function markAllRead(issues) {
 async function initIssue() {
   bindSidebarToggle();
   bindSidebarNav();
-  loadCustomTabsNav();
+  const navLoaded = loadCustomTabsNav();
   const issueId = window.location.pathname.replace(/^\/issue\//, '');
   const content = document.getElementById('issueContent');
 
@@ -3065,6 +3070,10 @@ async function initIssue() {
         window.history.back();
       }
     });
+
+    // The reader choice has to be in hand before Read can be clicked: waiting
+    // for it inside the click would get the web reader's popup blocked.
+    await navLoaded;
 
     content.innerHTML = '';
     content.appendChild(buildIssueDetail(data));
@@ -3109,7 +3118,7 @@ async function initIssue() {
 // falling back to this page's own web reader (2026-09-07, BUG-049).
 const READER_CONTROL_PORT = 9801;
 
-function launchReader(issueId) {
+function launchWebReader(issueId) {
   const readerUrl = `/reader/${issueId}`;
   const isLocalInstance = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
@@ -3128,6 +3137,19 @@ function launchReader(issueId) {
     .catch(() => {
       window.open(readerUrl, 'cv-reader-window', 'popup,width=900,height=1100');
     });
+}
+
+// The Read button and cover: the web reader above, or the desktop reader
+// (DESKTOP_READER_SPEC.md) when the server is set to it. A page can't tell
+// whether a link opened anything, so the web reader stays on offer.
+function launchReader(issueId) {
+  if (resolveReaderChoice(serverReaderChoice, navigator.userAgent) !== 'desktop') {
+    launchWebReader(issueId);
+    return;
+  }
+  window.location.href = buildDesktopLink(window.location.origin, issueId);
+  const hint = document.getElementById('desktopReaderHint');
+  if (hint) hint.hidden = false;
 }
 
 // ── Issue detail layout ───────────────────────────────────────────────────────
@@ -3226,6 +3248,19 @@ function buildIssueDetail(data) {
     launchReader(data.id);
   });
   actions.appendChild(readActionBtn);
+
+  // Shown by launchReader() after it hands over to the desktop reader.
+  const desktopHint = el('p', 'issue-desktop-hint', 'Not opening? ');
+  desktopHint.id = 'desktopReaderHint';
+  desktopHint.hidden = true;
+  const webReaderLink = el('a', null, 'Read in the web reader');
+  webReaderLink.href = `/reader/${data.id}`;
+  webReaderLink.addEventListener('click', (e) => {
+    e.preventDefault();
+    launchWebReader(data.id);
+  });
+  desktopHint.appendChild(webReaderLink);
+  actions.appendChild(desktopHint);
 
   // Live-syncs every read-state-dependent visual on this page (cover frame
   // ring colour, progress bar, Read/Continue Reading label) from `data`, so

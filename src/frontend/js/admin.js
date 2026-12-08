@@ -47,6 +47,7 @@ const ADMIN_CATEGORIES = [
     { id: 'theme', label: 'Theme Selection' },
     { id: 'card-size', label: 'Card Size' },
     { id: 'pagination', label: 'Pagination' },
+    { id: 'reader', label: 'Reader' },
   ] },
   { id: 'processing-tools', label: 'Processing Tools', subItems: [
     { id: 'filename-editor', label: 'Filename Editor' },
@@ -626,6 +627,7 @@ async function loadConfig() {
   document.getElementById('backupFolderInput').value = _config.backup_folder || '';
   document.getElementById('backupFreqSelect').value = _config.backup_frequency || 'off';
   document.getElementById('showIssueTitleCheckbox').checked = !!_config.show_issue_title_on_cards;
+  document.getElementById('readerChoiceSelect').value = _config.reader_choice || 'web';
 }
 
 function initScanSettings() {
@@ -981,6 +983,9 @@ function initTheme() {
 
   document.getElementById('showIssueTitleCheckbox').addEventListener('change', (e) => {
     patchConfig({ show_issue_title_on_cards: e.target.checked });
+  });
+  document.getElementById('readerChoiceSelect').addEventListener('change', (e) => {
+    patchConfig({ reader_choice: e.target.value });
   });
 }
 
