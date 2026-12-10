@@ -56,3 +56,27 @@ test('Electron registers links against the desktop file the .deb installs', () =
   // Electron's setAsDefaultProtocolClient names the .desktop file from package.json's desktopName.
   assert.equal(pkg.desktopName, `${build.linux?.executableName}.desktop`);
 });
+
+// The build workflow runs by hand and only leaves downloadable files: nothing is published before v1.2.0.
+const workflowUrl = new URL('../../.github/workflows/reader-launcher-build.yml', root);
+const workflow = existsSync(workflowUrl) ? readFileSync(workflowUrl, 'utf8') : '';
+
+test('the build workflow exists and runs only when started by hand', () => {
+  assert.notEqual(workflow, '', 'reader-launcher-build.yml is missing');
+  assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\s+(push|pull_request|schedule|release|workflow_run):/m);
+});
+
+test('the build workflow checks the code, then builds on Windows and Linux', () => {
+  assert.match(workflow, /windows-latest/);
+  assert.match(workflow, /ubuntu-latest/);
+  assert.match(workflow, /npm run typecheck/);
+  assert.match(workflow, /npm test/);
+  assert.match(workflow, /npm run dist -- --publish never/);
+  assert.match(workflow, /working-directory: src\/desktop_reader/);
+});
+
+test('the build workflow uploads files and never publishes a release', () => {
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.doesNotMatch(workflow, /gh release|action-gh-release|softprops|GH_TOKEN/);
+});
