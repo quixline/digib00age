@@ -8,7 +8,7 @@ test('waiting for a comic', () => {
   assert.deepEqual(describeStatus({ kind: 'idle' }, null), {
     error: false,
     heading: 'Waiting for a comic',
-    detail: 'Click Read in your library, with "Desktop Reader" chosen.',
+    detail: 'Click Read in your library, with "Reader Launcher" chosen.',
     progress: null,
     offerChoose: false,
   });

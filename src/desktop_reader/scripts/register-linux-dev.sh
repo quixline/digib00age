@@ -12,7 +12,7 @@ mkdir -p "$apps"
 cat > "$apps/$name" <<ENTRY
 [Desktop Entry]
 Type=Application
-Name=digib00age Desktop Reader (dev)
+Name=digib00age Reader Launcher (dev)
 Exec="$electron" "$app" %u
 Terminal=false
 NoDisplay=true

@@ -16,7 +16,7 @@ export function describeStatus(status: Status, readerPath: string | null): Statu
   const view = { error: false, detail: '', progress: null, offerChoose: false };
   switch (status.kind) {
     case 'idle':
-      return { ...view, heading: 'Waiting for a comic', detail: 'Click Read in your library, with "Desktop Reader" chosen.' };
+      return { ...view, heading: 'Waiting for a comic', detail: 'Click Read in your library, with "Reader Launcher" chosen.' };
     case 'working': {
       const { received, total } = status;
       let detail = received === undefined ? '' : megabytes(received);

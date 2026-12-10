@@ -1,7 +1,7 @@
 {
   "name": "digib00age-desktop-reader",
   "version": "1.1.0",
-  "description": "Desktop reader for a digib00age library (Windows and Linux)",
+  "description": "Reader Launcher for a digib00age library (Windows and Linux)",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",

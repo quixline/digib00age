@@ -10,7 +10,7 @@ import { changeSettings, createLinkHandler } from './handler.ts';
 import { openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
 
-const TITLE = 'digib00age Desktop Reader';
+const TITLE = 'digib00age Reader Launcher';
 // Long enough to read, and for the reader's own window to come up first.
 const MINIMISE_AFTER_MS = 1500;
 
