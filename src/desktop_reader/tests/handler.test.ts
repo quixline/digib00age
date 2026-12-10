@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLinkHandler, type HandlerDeps } from '../src/main/handler.ts';
+import { changeSettings, createLinkHandler, type HandlerDeps } from '../src/main/handler.ts';
 import type { SettingsStore } from '../src/main/settings.ts';
 import type { Settings, Status } from '../src/shared/types.ts';
 
@@ -12,6 +12,7 @@ function memorySettings(start: Settings): SettingsStore {
   let settings = start;
   return {
     get: () => settings,
+    damaged: () => false,
     setExternalReader: (path) => (settings = { ...settings, externalReader: path }),
     trust: (origin) => (settings = { ...settings, trustedServers: [...settings.trustedServers, origin] }),
     remove: (origin) =>
@@ -40,6 +41,10 @@ function setup(start: Partial<Settings> = {}, overrides: Partial<HandlerDeps> = 
     },
     openExternal: async (program, file) => {
       calls.push(`open ${program} ${file}`);
+    },
+    programExists: () => true,
+    discard: async (file) => {
+      calls.push(`discard ${file}`);
     },
     report: (status) => statuses.push(status),
     ...overrides,
@@ -193,4 +198,52 @@ test('never rejects, even when reporting itself fails', async () => {
   await handle(link(7));
   await handle(link(8));
   assert.ok(calls.includes('fetch 8'));
+});
+
+test('a reader program that has gone is reported before anything is downloaded', async () => {
+  const { handle, calls, statuses } = setup({}, { programExists: () => false });
+  await handle(link(1));
+  assert.deepEqual(calls, ['fetch 1']);
+  const last = statuses.at(-1);
+  assert.equal(last?.kind, 'error');
+  assert.match((last as { text: string }).text, /\/opt\/reader/);
+  assert.match((last as { text: string }).text, /Choose/);
+});
+
+test('a download is removed when the reader program cannot be started', async () => {
+  const { handle, calls, statuses } = setup(
+    {},
+    {
+      openExternal: async () => {
+        throw new Error('Could not start it.');
+      },
+    },
+  );
+  await handle(link(1));
+  assert.ok(calls.includes('discard /tmp/1.cbz'), calls.join(', '));
+  assert.deepEqual(statuses.at(-1), { kind: 'error', text: 'Could not start it.' });
+});
+
+test('a settings change that fails is reported, and the current settings stay', () => {
+  const current = { externalReader: null, trustedServers: [] };
+  const statuses: Status[] = [];
+
+  const result = changeSettings(
+    () => {
+      throw new Error("Couldn't save your settings.");
+    },
+    () => current,
+    (status) => statuses.push(status),
+  );
+
+  assert.equal(result, current);
+  assert.deepEqual(statuses, [{ kind: 'error', text: "Couldn't save your settings." }]);
+});
+
+test('a settings change that works is returned and nothing is reported', () => {
+  const changed = { externalReader: '/opt/reader', trustedServers: [] };
+  const statuses: Status[] = [];
+  const result = changeSettings(() => changed, () => changed, (status) => statuses.push(status));
+  assert.equal(result, changed);
+  assert.deepEqual(statuses, []);
 });

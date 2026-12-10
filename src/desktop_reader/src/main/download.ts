@@ -2,7 +2,7 @@
 // be shown to the person as it is.
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers';
 import type { IssueInfo } from '../shared/types.ts';
@@ -22,6 +22,21 @@ class ShownError extends Error {}
 let send: typeof fetch = fetch;
 export function useFetch(replacement: typeof fetch): void {
   send = replacement;
+}
+
+/**
+ * Where downloads go. On Linux the temp folder is shared between people and may
+ * live in memory, so a per-user cache folder is used there instead.
+ */
+export function downloadsFolder(where: {
+  platform: string;
+  temp: string;
+  home: string;
+  env: Record<string, string | undefined>;
+}): string {
+  if (where.platform !== 'linux') return join(where.temp, 'digib00age-reader');
+  const cache = where.env.XDG_CACHE_HOME || join(where.home, '.cache');
+  return join(cache, 'digib00age-reader');
 }
 
 const stopped = () => new ShownError('The download stopped before it finished.');
@@ -108,6 +123,7 @@ export async function downloadIssue(
     if (total !== null && total > maxBytes) throw tooLarge();
 
     await mkdir(baseDir, { recursive: true });
+    await cleanOldDownloads(baseDir); // the app stays open for days, so tidy as it goes
     folder = await mkdtemp(join(baseDir, FOLDER_PREFIX));
     const file = join(folder, safeFileName(issue.series, issue.number, ext));
 
@@ -151,4 +167,11 @@ export async function cleanOldDownloads(baseDir: string, now = Date.now()): Prom
       // Still open in a reader: it goes next time.
     }
   }
+}
+
+/** Removes the folder a download was saved in, once it is no use. Anything else is left alone. */
+export async function removeDownload(file: string): Promise<void> {
+  const folder = dirname(file);
+  if (!basename(folder).startsWith(FOLDER_PREFIX)) return;
+  await rm(folder, { recursive: true, force: true });
 }

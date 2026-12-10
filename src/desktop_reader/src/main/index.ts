@@ -1,12 +1,13 @@
 // The Electron part: the window, the link scheme and the wiring. The behaviour
 // itself is in the modules beside this one.
 import { app, BrowserWindow, dialog, ipcMain, Menu, net } from 'electron';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { findLinkInArgv } from '../shared/link.ts';
 import type { Status } from '../shared/types.ts';
-import { cleanOldDownloads, downloadIssue, fetchIssue, testServer, useFetch } from './download.ts';
-import { createLinkHandler } from './handler.ts';
-import { openExternal } from './launch.ts';
+import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload, testServer, useFetch } from './download.ts';
+import { changeSettings, createLinkHandler } from './handler.ts';
+import { openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
 
 const TITLE = 'digib00age Desktop Reader';
@@ -15,7 +16,12 @@ const MINIMISE_AFTER_MS = 1500;
 
 function run(): void {
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
-  const downloads = join(app.getPath('temp'), 'digib00age-reader');
+  const downloads = downloadsFolder({
+    platform: process.platform,
+    temp: app.getPath('temp'),
+    home: homedir(),
+    env: process.env,
+  });
 
   let window: BrowserWindow;
   let status: Status = { kind: 'idle' };
@@ -55,6 +61,8 @@ function run(): void {
     fetchIssue,
     download: (server, issueId, issue, onProgress) => downloadIssue(server, issueId, issue, downloads, onProgress),
     openExternal,
+    programExists,
+    discard: removeDownload,
     report,
   });
 
@@ -86,13 +94,15 @@ function run(): void {
       filters: process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : [],
     });
     if (!filePaths[0]) return settings.get();
-    const saved = settings.setExternalReader(filePaths[0]);
+    const saved = changeSettings(() => settings.setExternalReader(filePaths[0]), settings.get, report);
     // The offer to choose one has been taken up.
-    if (status.kind === 'placeholder') report({ kind: 'idle' });
+    if (saved.externalReader === filePaths[0] && status.kind === 'placeholder') report({ kind: 'idle' });
     return saved;
   });
-  ipcMain.handle('clearReader', () => settings.setExternalReader(null));
-  ipcMain.handle('removeServer', (_event, origin: string) => settings.remove(origin));
+  ipcMain.handle('clearReader', () => changeSettings(() => settings.setExternalReader(null), settings.get, report));
+  ipcMain.handle('removeServer', (_event, origin: string) =>
+    changeSettings(() => settings.remove(origin), settings.get, report),
+  );
   // Only an allowed server is ever contacted.
   ipcMain.handle('testServer', (_event, origin: string) =>
     settings.get().trustedServers.includes(origin) ? testServer(origin) : false,
@@ -113,6 +123,12 @@ function run(): void {
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     Menu.setApplicationMenu(null);
     createWindow();
+    if (settings.get() && settings.damaged()) {
+      report({
+        kind: 'error',
+        text: "Your saved settings couldn't be read, so they've been reset. The old file is kept as settings.json.damaged in the app's settings folder.",
+      });
+    }
     await cleanOldDownloads(downloads);
 
     const link = findLinkInArgv(process.argv);

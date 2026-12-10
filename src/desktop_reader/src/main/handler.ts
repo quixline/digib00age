@@ -1,7 +1,7 @@
 // What happens when a link arrives: check the server is allowed, then hand the
 // comic to the reader program. Links are dealt with one at a time.
 import { parseLink } from '../shared/link.ts';
-import type { DesktopLink, IssueInfo, Status } from '../shared/types.ts';
+import type { DesktopLink, IssueInfo, Settings, Status } from '../shared/types.ts';
 import type { SettingsStore } from './settings.ts';
 
 export interface HandlerDeps {
@@ -15,7 +15,25 @@ export interface HandlerDeps {
     onProgress: (received: number, total: number | null) => void,
   ): Promise<string>;
   openExternal(program: string, file: string): Promise<void>;
+  /** Whether the chosen reader program is still there to start. */
+  programExists(program: string): boolean;
+  /** Removes a downloaded comic that was never opened. */
+  discard(file: string): Promise<void>;
   report(status: Status): void;
+}
+
+/** Makes a settings change; if it can't be saved, says why and leaves the settings as they were. */
+export function changeSettings(
+  change: () => Settings,
+  current: () => Settings,
+  report: (status: Status) => void,
+): Settings {
+  try {
+    return change();
+  } catch (error) {
+    report({ kind: 'error', text: (error as Error).message });
+    return current();
+  }
 }
 
 export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<void> {
@@ -33,12 +51,22 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     const program = deps.settings.get().externalReader;
     if (!program) return deps.report({ kind: 'placeholder', title, page: issue.currentPage + 1 });
 
+    // Better to say so now than after waiting for a large download.
+    if (!deps.programExists(program)) {
+      throw new Error(`The reader program isn't there any more (${program}). Choose it again.`);
+    }
+
     const text = `Downloading ${title}`;
     deps.report({ kind: 'working', text });
     const file = await deps.download(server, issueId, issue, (received, total) =>
       deps.report({ kind: 'working', text, received, ...(total !== null && { total }) }),
     );
-    await deps.openExternal(program, file);
+    try {
+      await deps.openExternal(program, file);
+    } catch (error) {
+      await deps.discard(file).catch(() => {});
+      throw error;
+    }
     deps.report({ kind: 'done', text: `Opened ${title}` });
   }
 

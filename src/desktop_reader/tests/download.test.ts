@@ -6,7 +6,16 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { cleanOldDownloads, downloadIssue, fetchIssue, safeFileName, testServer, useFetch } from '../src/main/download.ts';
+import {
+  cleanOldDownloads,
+  downloadIssue,
+  downloadsFolder,
+  fetchIssue,
+  removeDownload,
+  safeFileName,
+  testServer,
+  useFetch,
+} from '../src/main/download.ts';
 
 const CBZ = 'application/vnd.comicbook+zip';
 const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));
@@ -164,7 +173,7 @@ test('names the file after the comic, safely on Windows and Linux', () => {
   assert.ok(safeFileName('x'.repeat(400), '1', '.cbz').length <= 124);
   assert.equal(safeFileName('Astérix', '3', '.cbz'), 'Astérix 3.cbz');
   // Linux limits a name to 255 bytes, not characters
-  assert.ok(Buffer.byteLength(safeFileName('漫'.repeat(200), '1', '.cbz')) <= 124);
+  assert.ok(Buffer.byteLength(safeFileName('€'.repeat(200), '1', '.cbz')) <= 124);
 });
 
 test('removes downloads more than a day old', async (t) => {
@@ -216,4 +225,49 @@ test('a comic of 3 GB is within the limit', async (t) => {
 
 test('a comic over 4 GB is refused', async (t) => {
   await assert.rejects(declaring(t, 4 * 1024 ** 3 + 1), /larger than the 4 GB limit/);
+});
+
+test('tidies downloads more than a day old before each new download', async (t) => {
+  const server = await serve(t, (_, res) => sendComic(res));
+  const dir = scratch(t);
+  const old = join(dir, 'comic-old');
+  mkdirSync(old);
+  writeFileSync(join(old, 'a.cbz'), 'x');
+  const dayBefore = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  utimesSync(old, dayBefore, dayBefore);
+
+  const file = await downloadIssue(server, 1, alpha, dir, ignore);
+
+  assert.equal(existsSync(old), false);
+  assert.equal(existsSync(file), true);
+});
+
+test('downloads go in a per-user cache folder on Linux and the temp folder elsewhere', () => {
+  const linux = { platform: 'linux', temp: '/tmp', home: '/home/a' } as const;
+  assert.equal(downloadsFolder({ ...linux, env: {} }), join('/home/a', '.cache', 'digib00age-reader'));
+  assert.equal(
+    downloadsFolder({ ...linux, env: { XDG_CACHE_HOME: '/x/cache' } }),
+    join('/x/cache', 'digib00age-reader'),
+  );
+  assert.equal(
+    downloadsFolder({ platform: 'win32', temp: 'C:\\Temp', home: 'C:\\Users\\a', env: {} }),
+    join('C:\\Temp', 'digib00age-reader'),
+  );
+});
+
+test('removes one download folder, and nothing that is not its own', async (t) => {
+  const dir = scratch(t);
+  const mine = join(dir, 'comic-1');
+  const other = join(dir, 'something-else');
+  for (const folder of [mine, other]) {
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'a.cbz'), 'x');
+  }
+
+  await removeDownload(join(mine, 'a.cbz'));
+  await removeDownload(join(other, 'a.cbz'));
+  await removeDownload(join(dir, 'comic-gone', 'a.cbz'));
+
+  assert.equal(existsSync(mine), false);
+  assert.equal(existsSync(other), true);
 });

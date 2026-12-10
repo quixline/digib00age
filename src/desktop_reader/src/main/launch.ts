@@ -1,4 +1,16 @@
 import { spawn } from 'node:child_process';
+import { accessSync, constants, statSync } from 'node:fs';
+
+/** Whether the program is still there, and on Linux and macOS whether it can be run. */
+export function programExists(program: string): boolean {
+  try {
+    if (!statSync(program).isFile()) return false;
+    if (process.platform !== 'win32') accessSync(program, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Starts the reader program on the file. Resolves once it has started. */
 export function openExternal(program: string, file: string): Promise<void> {
