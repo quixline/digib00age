@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+
+// The installer settings live in package.json ("build"). These checks keep the parts the app relies on
+// from being changed by accident: the link scheme, a per-user Windows install, and the Linux packages.
+const root = new URL('..', import.meta.url);
+const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+const build = pkg.build ?? {};
+const targetNames = (targets: unknown): string[] =>
+  (Array.isArray(targets) ? targets : [targets]).map((t) => (typeof t === 'string' ? t : t?.target));
+
+test('the installer is named for the Reader Launcher', () => {
+  assert.equal(build.appId, 'cc.digib00age.reader-launcher');
+  assert.equal(build.productName, 'digib00age Reader Launcher');
+});
+
+test('the digib00age link scheme is registered by the installers', () => {
+  const schemes = (build.protocols ?? []).flatMap((p: { schemes: string[] }) => p.schemes);
+  assert.deepEqual(schemes, ['digib00age']);
+});
+
+test('Windows gets a per-user NSIS installer', () => {
+  assert.deepEqual(targetNames(build.win?.target), ['nsis']);
+  assert.equal(build.nsis?.perMachine, false);
+  assert.equal(build.nsis?.deleteAppDataOnUninstall, false);
+});
+
+test('Linux gets a .deb and an AppImage', () => {
+  assert.deepEqual(targetNames(build.linux?.target).sort(), ['AppImage', 'deb']);
+});
+
+test('only the built app goes into the package, and the icons exist', () => {
+  assert.ok(build.files.includes('out/**'));
+  assert.ok(!build.files.some((f: string) => /^(src|tests)\b/.test(f)));
+  for (const icon of [build.win?.icon, build.linux?.icon]) {
+    assert.ok(icon && existsSync(new URL(icon, root)), `${icon} is missing`);
+  }
+});
+
+test('npm run dist builds the installers', () => {
+  assert.match(pkg.scripts?.dist ?? '', /electron-builder/);
+});
