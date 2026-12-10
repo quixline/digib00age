@@ -22,6 +22,8 @@ function showStatus(): void {
   element('heading').textContent = view.heading;
   element('detail').textContent = view.detail;
   element('detail').hidden = !view.detail;
+  element('waiting').textContent = view.waiting;
+  element('waiting').hidden = !view.waiting;
   element('choose').hidden = !view.offerChoose;
 
   const bar = element<HTMLProgressElement>('progress');

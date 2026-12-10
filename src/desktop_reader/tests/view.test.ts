@@ -11,6 +11,7 @@ test('waiting for a comic', () => {
     detail: 'Click Read in your library, with "Reader Launcher" chosen.',
     progress: null,
     offerChoose: false,
+    waiting: '',
   });
 });
 
@@ -54,9 +55,13 @@ test('with no reader program it offers to choose one', () => {
   assert.equal(view.offerChoose, true);
 });
 
-test('links waiting behind a download are counted', () => {
+test('links waiting behind a download are counted, apart from the progress so they can stand out', () => {
   const one = describeStatus({ kind: 'working', text: 'Downloading Alpha #1', received: 3 * MB, queued: 1 }, null);
-  assert.equal(one.detail, '3 MB · 1 more waiting');
+  assert.equal(one.detail, '3 MB');
+  assert.equal(one.waiting, '1 more waiting');
   const two = describeStatus({ kind: 'working', text: 'Downloading Alpha #1', queued: 2 }, null);
-  assert.equal(two.detail, '2 more waiting');
+  assert.equal(two.detail, '');
+  assert.equal(two.waiting, '2 more waiting');
+  const none = describeStatus({ kind: 'working', text: 'Downloading Alpha #1', received: 3 * MB }, null);
+  assert.equal(none.waiting, '');
 });

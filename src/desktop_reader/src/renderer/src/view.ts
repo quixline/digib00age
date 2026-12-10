@@ -7,13 +7,15 @@ export interface StatusView {
   detail: string;
   progress: { value: number | null; max: number | null } | null;
   offerChoose: boolean;
+  /** Links waiting behind this one; shown apart, in a colour that catches the eye. */
+  waiting: string;
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1024 ** 2)} MB`;
 const programName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
 
 export function describeStatus(status: Status, readerPath: string | null): StatusView {
-  const view = { error: false, detail: '', progress: null, offerChoose: false };
+  const view = { error: false, detail: '', progress: null, offerChoose: false, waiting: '' };
   switch (status.kind) {
     case 'idle':
       return { ...view, heading: 'Waiting for a comic', detail: 'Click Read in your library, with "Reader Launcher" chosen.' };
@@ -21,8 +23,8 @@ export function describeStatus(status: Status, readerPath: string | null): Statu
       const { received, total } = status;
       let detail = received === undefined ? '' : megabytes(received);
       if (total !== undefined) detail += ` of ${megabytes(total)}`;
-      if (status.queued) detail += `${detail ? ' · ' : ''}${status.queued} more waiting`;
-      return { ...view, heading: status.text, detail, progress: { value: total ? received! : null, max: total ?? null } };
+      const waiting = status.queued ? `${status.queued} more waiting` : '';
+      return { ...view, heading: status.text, detail, waiting, progress: { value: total ? received! : null, max: total ?? null } };
     }
     case 'done': {
       const where = readerPath ? `In ${programName(readerPath)}. ` : '';

@@ -11,6 +11,7 @@
   --accent: #0a5fff;
   --ok: #1b6e41;
   --err: #9e2a23;
+  --warn: #8a4b00;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -22,6 +23,7 @@
     --border: #2c3038;
     --ok: #3fb877;
     --err: #ff7a80;
+    --warn: #ffb547;
   }
 }
 
@@ -54,6 +56,7 @@ p { margin: 0; }
 .error { border-color: var(--err); }
 .error .heading, .bad { color: var(--err); }
 .ok { color: var(--ok); font-weight: 600; }
+.waiting { color: var(--warn); font-weight: 700; }
 .field { padding: 8px 12px; background: var(--field); border: 1px solid var(--border); border-radius: 6px; }
 .row { display: flex; gap: 8px; }
 
