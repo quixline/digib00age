@@ -1,0 +1,73 @@
+{
+  "name": "digib00age-desktop-reader",
+  "version": "0.1.0",
+  "description": "Desktop reader for a digib00age library (Windows and Linux)",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"tests/*.test.ts\" \"../electron_shared/tests/*.test.ts\"",
+    "dist": "npm run build && electron-builder"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "preact": "^11.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  },
+  "homepage": "https://digib00age.cc",
+  "desktopName": "digib00age-reader.desktop",
+  "author": {
+    "name": "digib00age",
+    "email": "noreply@digib00age.cc"
+  },
+  "build": {
+    "appId": "cc.digib00age.reader",
+    "productName": "digib00age Reader",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "out/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "digib00age-reader-setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Graphics",
+      "executableName": "digib00age-reader",
+      "artifactName": "digib00age-reader-${version}.${ext}"
+    },
+    "deb": {
+      "packageName": "digib00age-reader",
+      "packageCategory": "graphics"
+    }
+  }
+}

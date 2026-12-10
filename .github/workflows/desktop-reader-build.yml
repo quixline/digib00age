@@ -1,0 +1,58 @@
+name: Desktop Reader build (Windows NSIS installer + Linux .deb)
+
+# Builds the Desktop Reader's installers (src/desktop_reader/, dev/docs/DESKTOP_READER_SPEC.md section 7.6)
+# and leaves them as downloadable build files on the run. Run by hand: nothing is published to a GitHub
+# Release, and nothing is signed (no certificate can be had yet). The server's own installers are built by
+# windows-build.yml and are not affected.
+#
+# The Windows installer is a per-user NSIS .exe. Linux is a .deb only: it ships the AppArmor profile that
+# keeps Chromium's sandbox on in Ubuntu 24.04+, which an AppImage can't (DECISIONS.md, 2026-12-10).
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: digib00age-reader-windows
+            files: src/desktop_reader/dist/*.exe
+          - os: ubuntu-latest
+            artifact: digib00age-reader-linux
+            files: src/desktop_reader/dist/*.deb
+    runs-on: ${{ matrix.os }}
+
+    defaults:
+      run:
+        working-directory: src/desktop_reader
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/desktop_reader/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build the installer
+        # --publish never: electron-builder must not try to upload anything.
+        run: npm run dist -- --publish never
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error

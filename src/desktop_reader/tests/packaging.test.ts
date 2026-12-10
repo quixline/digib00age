@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+
+// The installer settings live in package.json ("build"). These checks keep the Desktop Reader's identity apart
+// from the Reader Launcher's (the two install side by side) and keep the parts the app relies on from changing by accident.
+const root = new URL('..', import.meta.url);
+const read = (url: URL) => JSON.parse(readFileSync(url, 'utf8'));
+const pkg = read(new URL('package.json', root));
+const launcher = read(new URL('../reader_launcher/package.json', root));
+const build = pkg.build ?? {};
+const targetNames = (targets: unknown): string[] =>
+  (Array.isArray(targets) ? targets : [targets]).map((t) => (typeof t === 'string' ? t : t?.target));
+
+test('the installer is named for the Desktop Reader', () => {
+  assert.equal(build.appId, 'cc.digib00age.reader');
+  assert.equal(build.productName, 'digib00age Reader');
+});
+
+test('nothing that names the app or its files is shared with the Reader Launcher', () => {
+  const identity = (p: typeof pkg) => [
+    p.build.appId,
+    p.build.productName,
+    p.desktopName,
+    p.build.linux.executableName,
+    p.build.deb.packageName,
+    p.build.nsis.artifactName,
+    p.build.linux.artifactName,
+  ];
+  const ours = identity(pkg);
+  const theirs = new Set(identity(launcher));
+  for (const value of ours) assert.ok(!theirs.has(value), `${value} is also the Reader Launcher's`);
+});
+
+test('it does not take over the digib00age link scheme, which belongs to the Reader Launcher', () => {
+  assert.equal(build.protocols, undefined);
+});
+
+test('Windows gets a per-user NSIS installer that keeps its data on uninstall', () => {
+  assert.deepEqual(targetNames(build.win?.target), ['nsis']);
+  assert.equal(build.nsis?.perMachine, false);
+  assert.equal(build.nsis?.deleteAppDataOnUninstall, false);
+});
+
+// An AppImage can't carry the AppArmor profile that lets Ubuntu 24.04+ run the app with its sandbox on.
+test('Linux gets a .deb and nothing that would run without the sandbox', () => {
+  assert.deepEqual(targetNames(build.linux?.target), ['deb']);
+});
+
+test('only the built app goes into the package, and the icons exist', () => {
+  assert.ok(build.files.includes('out/**'));
+  assert.ok(!build.files.some((f: string) => /^(src|tests)\b/.test(f)));
+  for (const icon of [build.win?.icon, build.linux?.icon]) {
+    assert.ok(icon && existsSync(new URL(icon, root)), `${icon} is missing`);
+  }
+});
+
+test('npm run dist builds the installers', () => {
+  assert.match(pkg.scripts?.dist ?? '', /electron-builder/);
+});
+
+test('the author has an email, which the .deb needs for its maintainer field', () => {
+  assert.match(pkg.author?.email ?? '', /^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+});
+
+test('the desktop file name matches the executable the .deb installs', () => {
+  assert.equal(pkg.desktopName, `${build.linux?.executableName}.desktop`);
+});
+
+test('npm test runs the code both Electron apps share', () => {
+  assert.match(pkg.scripts?.test ?? '', /\.\.\/electron_shared\/tests/);
+});
+
+// The window must stay sandboxed and isolated, and the page may load nothing from outside itself.
+const main = readFileSync(new URL('src/main/index.ts', root), 'utf8');
+const page = readFileSync(new URL('src/renderer/index.html', root), 'utf8');
+
+test('the window is sandboxed, isolated, and cannot open or navigate anywhere', () => {
+  assert.match(main, /contextIsolation: true/);
+  assert.match(main, /sandbox: true/);
+  assert.match(main, /nodeIntegration: false/);
+  assert.match(main, /setWindowOpenHandler\(\(\) => \(\{ action: 'deny' \}\)\)/);
+  assert.match(main, /'will-navigate', \(event\) => event\.preventDefault\(\)/);
+});
+
+test('only one copy runs, and the app never claims the digib00age link', () => {
+  assert.match(main, /requestSingleInstanceLock\(\)/);
+  assert.doesNotMatch(main, /setAsDefaultProtocolClient/);
+});
+
+test('the page allows nothing from outside itself', () => {
+  assert.match(page, /Content-Security-Policy" content="default-src 'self'"/);
+});
+
+// The build workflow runs by hand and only leaves downloadable files: nothing is published.
+const workflowUrl = new URL('../../.github/workflows/desktop-reader-build.yml', root);
+const workflow = existsSync(workflowUrl) ? readFileSync(workflowUrl, 'utf8') : '';
+
+test('the build workflow exists and runs only when started by hand', () => {
+  assert.notEqual(workflow, '', 'desktop-reader-build.yml is missing');
+  assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\s+(push|pull_request|schedule|release|workflow_run):/m);
+});
+
+test('the build workflow checks the code, then builds on Windows and Linux', () => {
+  assert.match(workflow, /windows-latest/);
+  assert.match(workflow, /ubuntu-latest/);
+  assert.match(workflow, /npm run typecheck/);
+  assert.match(workflow, /npm test/);
+  assert.match(workflow, /npm run dist -- --publish never/);
+  assert.match(workflow, /working-directory: src\/desktop_reader/);
+});
+
+test('the build workflow uploads files and never publishes a release', () => {
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.doesNotMatch(workflow, /gh release|action-gh-release|softprops|GH_TOKEN/);
+});
+
+// The fonts and logos the page names must exist, and the licence texts it shows must be the real ones.
+const css = readFileSync(new URL('src/renderer/src/theme.css', root), 'utf8');
+
+test('every font file the theme names is in the project', () => {
+  const urls = [...css.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 6);
+  for (const url of urls) assert.ok(existsSync(new URL(`src/renderer/src/${url}`, root)), `${url} is missing`);
+});
+
+test('the theme has a dark and a light set of colours', () => {
+  assert.match(css, /--canvas: #0d0e10/);
+  assert.match(css, /prefers-color-scheme: light/);
+  assert.match(css, /--canvas: #d2edf5/);
+});
+
+test('the licence texts shown in About are the real licences', () => {
+  for (const name of ['hanken-grotesk-ofl', 'big-shoulders-display-ofl']) {
+    const text = readFileSync(new URL(`assets/licences/${name}.txt`, root), 'utf8');
+    assert.match(text, /SIL OPEN FONT LICENSE Version 1\.1/);
+  }
+  assert.match(readFileSync(new URL('node_modules/preact/LICENSE', root), 'utf8'), /MIT License/i);
+});
+
+test('small fonts and images are never turned into data: URLs, which the page policy would refuse', () => {
+  assert.match(readFileSync(new URL('electron.vite.config.ts', root), 'utf8'), /assetsInlineLimit: 0/);
+});
