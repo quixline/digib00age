@@ -42,6 +42,7 @@
       <a href="#library-index" class="guide-sub-link">Index &amp; Toolbar</a>
       <a href="#folder-view" class="guide-sub-link">Folder View</a>
       <a href="#web-reader" class="guide-sub-link">Web Reader</a>
+      <a href="#reader-launcher" class="guide-sub-link">Reader Launcher</a>
       <a href="#series-page" class="guide-sub-link">Series Page</a>
       <a href="#issue-page" class="guide-sub-link">Issue Page</a>
       <a href="#selection-bar" class="guide-sub-link">Bulk Actions</a>
@@ -60,6 +61,7 @@
           <a href="#library-index" class="guide-toc-pill">Library Index</a>
           <a href="#folder-view" class="guide-toc-pill">Folder View</a>
           <a href="#web-reader" class="guide-toc-pill">Web Reader</a>
+          <a href="#reader-launcher" class="guide-toc-pill">Reader Launcher</a>
           <a href="#series-page" class="guide-toc-pill">Series Page</a>
           <a href="#issue-page" class="guide-toc-pill">Issue Page</a>
           <a href="#selection-bar" class="guide-toc-pill">Bulk Actions</a>
@@ -95,7 +97,7 @@
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
 
       <h2 id="web-reader">In-Browser Web Reader</h2>
-      <p>digib00age includes a built-in, full-screen <strong>Web Reader</strong> that opens directly in your browser at <code>/reader/{id}</code> whenever you click <strong>Read</strong> or a comic's cover. No external app installation is required!</p>
+      <p>digib00age includes a built-in, full-screen <strong>Web Reader</strong> that opens directly in your browser at <code>/reader/{id}</code> whenever you click <strong>Read</strong> or a comic's cover, unless your admin has chosen the <a href="#reader-launcher">Reader Launcher</a> instead. No external app installation is required!</p>
 
       <div class="guide-card">
         <h3>Web Reader Features &amp; Controls</h3>
@@ -152,13 +154,40 @@
 
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
 
+      <h2 id="reader-launcher">Reader Launcher (optional)</h2>
+      <p>The <strong>Reader Launcher</strong> is a small app for Windows and Linux computers. When it is switched on, <strong>Read</strong> downloads the comic and opens it in a reader program you choose, such as CDisplayEx on Windows or Okular on Linux, instead of the Web Reader. The Admin page decides which one <strong>Read</strong> uses (<a href="/guide/admin#reader-choice">Admin &rarr; Library Appearance &rarr; Reader</a>); the Launcher has to be installed on every computer you browse from.</p>
+
+      <div class="guide-card">
+        <h3>Installing it</h3>
+        <ul>
+          <li><strong>Windows:</strong> run the Reader Launcher installer. It installs for your account only and needs no administrator rights. Windows may show &ldquo;Windows protected your PC&rdquo; because the installer isn't code-signed yet: choose <strong>More info</strong> &rarr; <strong>Run anyway</strong>.</li>
+          <li><strong>Linux (Ubuntu and similar):</strong> install the <code>.deb</code> from your software installer, or run <code>sudo apt install ./digib00age-reader-launcher-*.deb</code> in the folder it was saved to.</li>
+        </ul>
+      </div>
+
+      <div class="guide-card">
+        <h3>Setting it up</h3>
+        <ol>
+          <li>Open the Reader Launcher and, under <strong>Reader program</strong>, press <strong>Browse&hellip;</strong> and choose the program that should open your comics.</li>
+          <li>Allow your library. Either type its address into <strong>Add a server</strong> the way you open it in the browser (for example <code>library:9800</code>) and press <strong>Add</strong>, or just click <strong>Read</strong> and answer <strong>Allow</strong> when it asks &ldquo;Allow comics from&hellip;?&rdquo;. A web page can send these links, so only allow servers you run.</li>
+          <li>Click <strong>Read</strong> on a comic. The Launcher downloads it, opens it in your reader program, then minimises.</li>
+        </ol>
+      </div>
+
+      <div class="guide-callout">
+        <span class="guide-callout-label">Good to know</span>
+        <p>Comics are downloaded to a temporary folder and removed after a day. If you click several comics in a row they open one after another, and the Launcher shows how many are still waiting. On Linux, if the &ldquo;Allow&rdquo; question is hidden behind other windows, a notification tells you; click it to bring the question forward. Reading progress made in the other reader program isn't sent back to your library.</p>
+      </div>
+
+      <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
+
       <h2 id="series-page">The series page</h2>
       <p>Opening a series shows its publisher, year, genre tags, issue count, and a <strong>Mark all read</strong> button. Below is the full issue list showing thumbnails, issue numbers, titles, page counts, genres, and summaries. The same toolbar as the browse surfaces sits above the list, with one difference: the sort dropdown offers <strong>Issue #</strong> in place of <strong>Issues</strong>, since you're sorting rows within one series rather than aggregate series cards. Click the status icon (○ / ◕ / ✓) on any row to toggle read status without opening the issue.</p>
 
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
 
       <h2 id="issue-page">The issue page</h2>
-      <p>The issue page displays cover art, series title, issue number, badges, metadata, summary, story arc, and writer/artist credit links. Click cover art or <strong>Start / Continue / Read Again</strong> to open the built-in Web Reader.</p>
+      <p>The issue page displays cover art, series title, issue number, badges, metadata, summary, story arc, and writer/artist credit links. Click cover art or <strong>Start / Continue / Read Again</strong> to open the built-in Web Reader (or the Reader Launcher, if your admin has chosen it).</p>
       <p>From here you can also toggle <strong>Mark as Read</strong>, add to <strong>Favourites</strong> or <strong>Reading Queue</strong>, set 1–5 star ratings, toggle <strong>Flag for Review</strong>, or launch <strong>Edit XML</strong> to open the Basic Editor.</p>
 
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
