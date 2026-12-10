@@ -80,3 +80,14 @@ test('the build workflow uploads files and never publishes a release', () => {
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.doesNotMatch(workflow, /gh release|action-gh-release|softprops|GH_TOKEN/);
 });
+
+// electron-builder registers the link scheme on Windows only when the running app asks (setAsDefaultProtocolClient),
+// and its uninstaller doesn't undo that. This hook removes it, but only if it still points at the install being removed.
+const uninstallHook = existsSync(new URL('assets/installer.nsh', root)) ? readFileSync(new URL('assets/installer.nsh', root), 'utf8') : '';
+
+test('uninstalling removes the digib00age link registration, but only our own', () => {
+  assert.match(uninstallHook, /!macro customUnInstall/);
+  assert.match(uninstallHook, /ReadRegStr \$0 HKCU "Software\\Classes\\digib00age\\shell\\open\\command"/);
+  assert.match(uninstallHook, /StrCmp \$0 '"\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}" "%1"'/);
+  assert.match(uninstallHook, /DeleteRegKey HKCU "Software\\Classes\\digib00age"/);
+});
