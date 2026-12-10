@@ -26,8 +26,10 @@ test('Windows gets a per-user NSIS installer', () => {
   assert.equal(build.nsis?.deleteAppDataOnUninstall, false);
 });
 
-test('Linux gets a .deb and an AppImage', () => {
-  assert.deepEqual(targetNames(build.linux?.target).sort(), ['AppImage', 'deb']);
+// An AppImage can't carry the AppArmor profile that lets Ubuntu 24.04+ run the app with its sandbox on, and its
+// launch script then adds --no-sandbox by itself. The sandbox is never turned off, so there is only a .deb.
+test('Linux gets a .deb and nothing that would run without the sandbox', () => {
+  assert.deepEqual(targetNames(build.linux?.target), ['deb']);
 });
 
 test('only the built app goes into the package, and the icons exist', () => {

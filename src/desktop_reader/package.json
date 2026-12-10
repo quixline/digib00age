@@ -65,8 +65,7 @@
     },
     "linux": {
       "target": [
-        "deb",
-        "AppImage"
+        "deb"
       ],
       "icon": "assets/icon.png",
       "category": "Graphics",
