@@ -23,6 +23,7 @@
     "vite": "^8.4.2"
   },
   "homepage": "https://digib00age.cc",
+  "desktopName": "digib00age-reader-launcher.desktop",
   "author": {
     "name": "digib00age",
     "email": "noreply@digib00age.cc"
@@ -71,6 +72,10 @@
       "category": "Graphics",
       "executableName": "digib00age-reader-launcher",
       "artifactName": "digib00age-reader-launcher-${version}.${ext}"
+    },
+    "deb": {
+      "packageName": "digib00age-reader-launcher",
+      "packageCategory": "graphics"
     }
   }
 }

@@ -45,3 +45,12 @@ test('npm run dist builds the installers', () => {
 test('the author has an email, which the .deb needs for its maintainer field', () => {
   assert.match(pkg.author?.email ?? '', /^[^@\s]+@[^@\s]+\.[^@\s]+$/);
 });
+
+test('the .deb is named for the Reader Launcher, so the Desktop Reader can have its own package name', () => {
+  assert.equal(build.deb?.packageName, 'digib00age-reader-launcher');
+});
+
+test('Electron registers links against the desktop file the .deb installs', () => {
+  // Electron's setAsDefaultProtocolClient names the .desktop file from package.json's desktopName.
+  assert.equal(pkg.desktopName, `${build.linux?.executableName}.desktop`);
+});
