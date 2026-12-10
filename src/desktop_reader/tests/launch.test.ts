@@ -54,3 +54,15 @@ test('says what is wrong, by the kind of failure', () => {
     assert.ok(startFailureText(program, code).includes(program));
   }
 });
+
+test('a file that is not really a program says so, not that it is missing', async (t) => {
+  const dir = scratch(t);
+  const fake = join(dir, 'fake.exe'); // text inside: Windows refuses it (UNKNOWN), Linux sees no execute bit (EACCES)
+  writeFileSync(fake, 'not a program');
+
+  await assert.rejects(openExternal(fake, join(dir, 'a.cbz')), (error: Error) => {
+    assert.match(error.message, /isn't a program this app can start/);
+    assert.doesNotMatch(error.message, /still there/);
+    return true;
+  });
+});
