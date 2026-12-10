@@ -1,6 +1,6 @@
 name: Reader Launcher build (Windows NSIS installer + Linux .deb)
 
-# Builds the Reader Launcher's installers (src/desktop_reader/, dev/docs/DESKTOP_READER_SPEC.md section 5)
+# Builds the Reader Launcher's installers (src/reader_launcher/, dev/docs/DESKTOP_READER_SPEC.md section 5)
 # and leaves them as downloadable build files on the run. Run by hand: nothing is published to a GitHub
 # Release, and nothing is signed (no certificate can be had yet). The server's own installers are built by
 # windows-build.yml and are not affected.
@@ -18,15 +18,15 @@ jobs:
         include:
           - os: windows-latest
             artifact: digib00age-reader-launcher-windows
-            files: src/desktop_reader/dist/*.exe
+            files: src/reader_launcher/dist/*.exe
           - os: ubuntu-latest
             artifact: digib00age-reader-launcher-linux
-            files: src/desktop_reader/dist/*.deb
+            files: src/reader_launcher/dist/*.deb
     runs-on: ${{ matrix.os }}
 
     defaults:
       run:
-        working-directory: src/desktop_reader
+        working-directory: src/reader_launcher
 
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: src/desktop_reader/package-lock.json
+          cache-dependency-path: src/reader_launcher/package-lock.json
 
       - name: Install dependencies
         run: npm ci

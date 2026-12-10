@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers';
+import { serverRequest, ShownError } from '../../../electron_shared/server-request.ts';
 import type { IssueInfo } from '../shared/types.ts';
 
 const MAX_BYTES = 4 * 1024 ** 3;
@@ -15,14 +16,6 @@ const TYPES: Record<string, '.cbz' | '.cbr'> = {
   'application/vnd.comicbook+zip': '.cbz',
   'application/x-cbr': '.cbr',
 };
-
-class ShownError extends Error {}
-
-// The app passes in Electron's own, which trusts the certificates the system does.
-let send: typeof fetch = fetch;
-export function useFetch(replacement: typeof fetch): void {
-  send = replacement;
-}
 
 /**
  * Where downloads go. On Linux the temp folder is shared between people and may
@@ -42,32 +35,8 @@ export function downloadsFolder(where: {
 const stopped = () => new ShownError('The download stopped before it finished.');
 const tooLarge = () => new ShownError('That comic is larger than the 4 GB limit.');
 
-// A redirect is refused: it could send the request somewhere never allowed.
-async function request(server: string, path: string, signal: AbortSignal): Promise<Response> {
-  let response: Response;
-  try {
-    response = await send(server + path, { redirect: 'error', signal });
-  } catch (error) {
-    const cause = String((error as Error).cause ?? error);
-    throw new ShownError(
-      cause.includes('redirect')
-        ? `The server at ${server} tried to redirect the app, which isn't allowed.`
-        : `The server at ${server} didn't answer.`,
-    );
-  }
-  if (response.status === 404) throw new ShownError("The server couldn't find that comic.");
-  if (!response.ok) throw new ShownError(`The server answered with an error (${response.status}).`);
-  return response;
-}
-
-export async function testServer(server: string): Promise<boolean> {
-  try {
-    const response = await request(server, '/api/ping', AbortSignal.timeout(5000));
-    return (await response.json())?.status === 'ok';
-  } catch {
-    return false;
-  }
-}
+const request = (server: string, path: string, signal: AbortSignal) =>
+  serverRequest(server, path, signal, "The server couldn't find that comic.");
 
 export async function fetchIssue(server: string, issueId: number): Promise<IssueInfo> {
   const response = await request(server, `/api/issue/${issueId}`, AbortSignal.timeout(15_000));

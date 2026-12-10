@@ -3,10 +3,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pingServer, useFetch } from '../../../electron_shared/server-request.ts';
 import { findLinkInArgv } from '../shared/link.ts';
 import type { Status } from '../shared/types.ts';
 import { watchForAttention, type AttentionDeps } from './attention.ts';
-import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload, testServer, useFetch } from './download.ts';
+import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload } from './download.ts';
 import { addServer, changeSettings, createLinkHandler } from './handler.ts';
 import { openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
@@ -131,7 +132,7 @@ function run(): void {
   );
   // Only an allowed server is ever contacted.
   ipcMain.handle('testServer', (_event, origin: string) =>
-    settings.get().trustedServers.includes(origin) ? testServer(origin) : false,
+    settings.get().trustedServers.includes(origin) ? pingServer(origin) : false,
   );
 
   app.on('second-instance', (_event, argv) => {

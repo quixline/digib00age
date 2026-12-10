@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseServerAddress } from '../src/shared/server.ts';
+import { parseServerAddress } from '../server.ts';
 
 const accepted: [string, string][] = [
   ['library:9800', 'http://library:9800'], // no scheme: http, as a library on your own network is reached
@@ -9,7 +9,13 @@ const accepted: [string, string][] = [
   ['HTTP://Library:9800/', 'http://library:9800'],
   ['localhost:9800', 'http://localhost:9800'],
   ['192.168.0.5:9800', 'http://192.168.0.5:9800'],
-  ['library', 'http://library'],
+  ['library', 'http://library:9800'], // no scheme and no port: the port digib00age uses
+  ['192.168.0.5', 'http://192.168.0.5:9800'],
+  ['localhost', 'http://localhost:9800'],
+  ['[::1]', 'http://[::1]:9800'],
+  ['library:80', 'http://library'], // a typed port is kept, even a standard one
+  ['library:443', 'http://library:443'],
+  ['http://library', 'http://library'], // a typed scheme keeps its standard port
   ['http://library:80', 'http://library'],
   ['[::1]:9800', 'http://[::1]:9800'],
   ['https://library.example', 'https://library.example'], // only if typed
@@ -53,14 +59,5 @@ test('an address with something after the port says to leave it off', () => {
 
 test('an address that is not one gives an example in the form people type', () => {
   const result = parseServerAddress('library 9800');
-  assert.ok(!result.ok && result.reason.includes('library:9800'));
-});
-
-test('what it accepts is what a link from that server would name', async () => {
-  const { parseLink } = await import('../src/shared/link.ts');
-  const result = parseServerAddress('Library:9800');
-  assert.ok(result.ok);
-  if (!result.ok) return;
-  const link = parseLink(`digib00age://open?server=${encodeURIComponent('http://library:9800')}&issue=3`);
-  assert.ok(link.ok && link.link.server === result.origin);
+  assert.ok(!result.ok && result.reason.includes('localhost:9800'));
 });

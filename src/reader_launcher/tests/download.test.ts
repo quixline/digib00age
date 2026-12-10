@@ -13,9 +13,8 @@ import {
   fetchIssue,
   removeDownload,
   safeFileName,
-  testServer,
-  useFetch,
 } from '../src/main/download.ts';
+import { pingServer as testServer, useFetch } from '../../electron_shared/server-request.ts';
 
 const CBZ = 'application/vnd.comicbook+zip';
 const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));

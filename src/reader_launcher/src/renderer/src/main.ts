@@ -84,7 +84,7 @@ const addForm = element<HTMLFormElement>('add');
 const addInput = element<HTMLInputElement>('server-address');
 const addButton = element<HTMLButtonElement>('add-button');
 const addMessage = element('add-message');
-const ADD_HINT = 'Type the address you use to open your library, such as library:9800. Only add servers you run.';
+const ADD_HINT = 'Type the address you use to open your library, such as localhost:9800. Only add servers you run.';
 
 function say(text: string, kind: 'note' | 'bad' | 'ok'): void {
   addMessage.textContent = text;

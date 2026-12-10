@@ -73,7 +73,7 @@ test('the build workflow checks the code, then builds on Windows and Linux', () 
   assert.match(workflow, /npm run typecheck/);
   assert.match(workflow, /npm test/);
   assert.match(workflow, /npm run dist -- --publish never/);
-  assert.match(workflow, /working-directory: src\/desktop_reader/);
+  assert.match(workflow, /working-directory: src\/reader_launcher/);
 });
 
 test('the build workflow uploads files and never publishes a release', () => {

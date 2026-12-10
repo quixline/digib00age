@@ -1,7 +1,7 @@
 // What happens when a link arrives: check the server is allowed, then hand the
 // comic to the reader program. Links are dealt with one at a time.
 import { parseLink } from '../shared/link.ts';
-import { parseServerAddress } from '../shared/server.ts';
+import { parseServerAddress } from '../../../electron_shared/server.ts';
 import type { AddServerResult, DesktopLink, IssueInfo, Settings, Status } from '../shared/types.ts';
 import type { SettingsStore } from './settings.ts';
 
