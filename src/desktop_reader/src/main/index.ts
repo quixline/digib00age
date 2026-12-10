@@ -1,10 +1,11 @@
 // The Electron part: the window, the link scheme and the wiring. The behaviour
 // itself is in the modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, net } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { findLinkInArgv } from '../shared/link.ts';
 import type { Status } from '../shared/types.ts';
+import { watchForAttention, type AttentionDeps } from './attention.ts';
 import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload, testServer, useFetch } from './download.ts';
 import { changeSettings, createLinkHandler } from './handler.ts';
 import { openExternal, programExists } from './launch.ts';
@@ -42,21 +43,43 @@ function run(): void {
     window.focus();
   }
 
+  const attention: AttentionDeps = {
+    isInFront: () => !window.isDestroyed() && window.isVisible() && !window.isMinimized() && window.isFocused(),
+    raise: bringForward,
+    notify(title, body, onClick) {
+      if (!Notification.isSupported()) return null;
+      const notification = new Notification({ title, body });
+      notification.on('click', onClick);
+      notification.show();
+      return notification;
+    },
+    later(run, ms) {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
+  };
+
   const handle = createLinkHandler({
     settings,
     async confirmServer(origin) {
       bringForward();
-      const { response } = await dialog.showMessageBox(window, {
-        type: 'question',
-        title: TITLE,
-        message: `Allow comics from ${origin}?`,
-        detail: 'A web page asked to open a comic from this server. Only allow servers you run.',
-        buttons: ['Don’t allow', 'Allow'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      });
-      return response === 1;
+      // GNOME may leave the window, and this question with it, behind other windows (BUG-080).
+      const answered = watchForAttention(attention, TITLE, `Allow comics from ${origin}?`);
+      try {
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'question',
+          title: TITLE,
+          message: `Allow comics from ${origin}?`,
+          detail: 'A web page asked to open a comic from this server. Only allow servers you run.',
+          buttons: ['Don’t allow', 'Allow'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        return response === 1;
+      } finally {
+        answered();
+      }
     },
     fetchIssue,
     download: (server, issueId, issue, onProgress) => downloadIssue(server, issueId, issue, downloads, onProgress),
