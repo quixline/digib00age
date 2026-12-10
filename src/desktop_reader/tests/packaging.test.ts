@@ -41,3 +41,7 @@ test('only the built app goes into the package, and the icons exist', () => {
 test('npm run dist builds the installers', () => {
   assert.match(pkg.scripts?.dist ?? '', /electron-builder/);
 });
+
+test('the author has an email, which the .deb needs for its maintainer field', () => {
+  assert.match(pkg.author?.email ?? '', /^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+});
