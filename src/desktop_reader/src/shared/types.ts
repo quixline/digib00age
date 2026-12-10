@@ -18,7 +18,7 @@ export interface IssueInfo {
 
 export type Status =
   | { kind: 'idle' }
-  | { kind: 'working'; text: string; received?: number; total?: number }
+  | { kind: 'working'; text: string; received?: number; total?: number; queued?: number }
   | { kind: 'done'; text: string }
   | { kind: 'error'; text: string }
   | { kind: 'placeholder'; title: string; page: number }; // 1-based

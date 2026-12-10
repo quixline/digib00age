@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
-import { openExternal } from '../src/main/launch.ts';
+import { openExternal, startFailureText } from '../src/main/launch.ts';
 
 function scratch(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'db00-launch-'));
@@ -37,5 +37,20 @@ test('names the program when it cannot be started', async (t) => {
       assert.ok(error.message.includes(program), error.message);
       return true;
     });
+  }
+});
+
+test('says what is wrong, by the kind of failure', () => {
+  const program = '/opt/reader/reader';
+  assert.match(startFailureText(program, 'ENOENT'), /wasn't found/);
+  for (const code of ['EACCES', 'EPERM', 'EINVAL', 'EFTYPE', 'UNKNOWN']) {
+    const text = startFailureText(program, code);
+    assert.match(text, /isn't a program this app can start/, code);
+    assert.doesNotMatch(text, /still there/, code);
+  }
+  assert.match(startFailureText(program, 'EMFILE'), /EMFILE/);
+  assert.match(startFailureText(program, undefined), /^Couldn't start \/opt\/reader\/reader\./);
+  for (const code of ['ENOENT', 'EACCES', 'EMFILE', undefined]) {
+    assert.ok(startFailureText(program, code).includes(program));
   }
 });

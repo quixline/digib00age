@@ -247,3 +247,47 @@ test('a settings change that works is returned and nothing is reported', () => {
   assert.equal(result, changed);
   assert.deepEqual(statuses, []);
 });
+
+const OTHER = 'http://other:9800';
+
+test('a refused server is not asked about again for links that were already waiting', async () => {
+  const asked: string[] = [];
+  const { handle, calls } = setup(
+    { trustedServers: [] },
+    {
+      confirmServer: async (origin) => {
+        asked.push(origin);
+        return false;
+      },
+    },
+  );
+  await Promise.all([handle(link(1)), handle(link(2)), handle(link(3))]);
+  assert.deepEqual(asked, [SERVER]);
+  assert.deepEqual(calls, []);
+});
+
+test('a refusal does not stop links for other servers, or a link clicked after it', async () => {
+  const asked: string[] = [];
+  const { handle } = setup(
+    { trustedServers: [] },
+    {
+      confirmServer: async (origin) => {
+        asked.push(origin);
+        return false;
+      },
+    },
+  );
+  await Promise.all([handle(link(1)), handle(link(2)), handle(link(3, OTHER))]);
+  assert.deepEqual(asked, [SERVER, OTHER]);
+  await handle(link(4));
+  assert.deepEqual(asked, [SERVER, OTHER, SERVER]);
+});
+
+test('a working report says how many links are waiting behind it', async () => {
+  const { handle, statuses } = setup();
+  await Promise.all([handle(link(7)), handle(link(8)), handle(link(9))]);
+  const working = statuses.filter((s) => s.kind === 'working') as { text: string; queued?: number }[];
+  assert.equal(working[0].queued, 2); // while 7 runs, 8 and 9 wait
+  assert.equal(working[1].queued, 1); // while 8 runs
+  assert.equal(working[2].queued, undefined); // 9 has nothing behind it
+});

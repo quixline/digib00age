@@ -53,3 +53,10 @@ test('with no reader program it offers to choose one', () => {
   assert.equal(view.detail, 'It would open Alpha #1 at page 5. Choose a reader program to read it now.');
   assert.equal(view.offerChoose, true);
 });
+
+test('links waiting behind a download are counted', () => {
+  const one = describeStatus({ kind: 'working', text: 'Downloading Alpha #1', received: 3 * MB, queued: 1 }, null);
+  assert.equal(one.detail, '3 MB · 1 more waiting');
+  const two = describeStatus({ kind: 'working', text: 'Downloading Alpha #1', queued: 2 }, null);
+  assert.equal(two.detail, '2 more waiting');
+});

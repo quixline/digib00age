@@ -147,12 +147,21 @@ export async function downloadIssue(
     await rename(`${file}.part`, file);
     return file;
   } catch (error) {
-    if (folder) await rm(folder, { recursive: true, force: true });
+    if (folder) await removeFolderQuietly(folder); // never lets its own failure replace the real one
     if (error instanceof ShownError) throw error;
     throw new ShownError("The comic couldn't be saved on this computer.", { cause: error });
   } finally {
     clearTimeout(idle);
     abort.abort(); // lets go of the connection if the body wasn't read
+  }
+}
+
+/** Removes a folder, trying again briefly if something still holds it; a folder that stays is left for the daily tidy. */
+export async function removeFolderQuietly(folder: string, remove: typeof rm = rm): Promise<void> {
+  try {
+    await remove(folder, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // e.g. EBUSY on Windows: the real reason for stopping matters more than this.
   }
 }
 

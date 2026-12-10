@@ -21,6 +21,7 @@ export function describeStatus(status: Status, readerPath: string | null): Statu
       const { received, total } = status;
       let detail = received === undefined ? '' : megabytes(received);
       if (total !== undefined) detail += ` of ${megabytes(total)}`;
+      if (status.queued) detail += `${detail ? ' · ' : ''}${status.queued} more waiting`;
       return { ...view, heading: status.text, detail, progress: { value: total ? received! : null, max: total ?? null } };
     }
     case 'done': {

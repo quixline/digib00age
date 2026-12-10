@@ -40,9 +40,18 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
   const waiting = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
 
-  async function open({ server, issueId }: DesktopLink): Promise<void> {
+  // Links count up as they arrive. A refusal covers every link already waiting for that server,
+  // so a page can't pile up one question after another; a link clicked afterwards asks again.
+  let arrived = 0;
+  const refused = new Map<string, number>();
+
+  async function open({ server, issueId }: DesktopLink, number: number): Promise<void> {
+    if ((refused.get(server) ?? 0) >= number) return;
     if (!deps.settings.get().trustedServers.includes(server)) {
-      if (!(await deps.confirmServer(server))) return deps.report({ kind: 'idle' });
+      if (!(await deps.confirmServer(server))) {
+        refused.set(server, arrived);
+        return deps.report({ kind: 'idle' });
+      }
       deps.settings.trust(server);
     }
 
@@ -57,9 +66,11 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     }
 
     const text = `Downloading ${title}`;
-    deps.report({ kind: 'working', text });
+    // Links behind this one, counted as each report goes out.
+    const queued = () => (waiting.size > 1 ? { queued: waiting.size - 1 } : {});
+    deps.report({ kind: 'working', text, ...queued() });
     const file = await deps.download(server, issueId, issue, (received, total) =>
-      deps.report({ kind: 'working', text, received, ...(total !== null && { total }) }),
+      deps.report({ kind: 'working', text, received, ...(total !== null && { total }), ...queued() }),
     );
     try {
       await deps.openExternal(program, file);
@@ -84,9 +95,10 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     const key = `${result.link.server} ${result.link.issueId}`;
     if (waiting.has(key)) return queue;
     waiting.add(key);
+    const number = ++arrived;
 
     queue = queue
-      .then(() => open(result.link))
+      .then(() => open(result.link, number))
       .catch((error) => fail((error as Error).message))
       .catch(() => {}) // reporting failed too: carry on with the next link
       .finally(() => waiting.delete(key));
