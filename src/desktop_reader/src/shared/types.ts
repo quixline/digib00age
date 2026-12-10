@@ -16,6 +16,9 @@ export interface IssueInfo {
   currentPage: number; // 0-based
 }
 
+/** What the Add server box gets back. */
+export type AddServerResult = { ok: true; origin: string; settings: Settings } | { ok: false; message: string };
+
 export type Status =
   | { kind: 'idle' }
   | { kind: 'working'; text: string; received?: number; total?: number; queued?: number }
@@ -28,6 +31,7 @@ export interface ReaderApi {
   getState(): Promise<{ settings: Settings; status: Status }>;
   chooseReader(): Promise<Settings>;
   clearReader(): Promise<Settings>;
+  addServer(text: string): Promise<AddServerResult>;
   removeServer(origin: string): Promise<Settings>;
   testServer(origin: string): Promise<boolean>;
   onStatus(callback: (status: Status) => void): () => void;

@@ -6,6 +6,7 @@ const api: ReaderApi = {
   getState: () => ipcRenderer.invoke('getState'),
   chooseReader: () => ipcRenderer.invoke('chooseReader'),
   clearReader: () => ipcRenderer.invoke('clearReader'),
+  addServer: (text) => ipcRenderer.invoke('addServer', text),
   removeServer: (origin) => ipcRenderer.invoke('removeServer', origin),
   testServer: (origin) => ipcRenderer.invoke('testServer', origin),
   onStatus(callback) {

@@ -7,7 +7,7 @@ import { findLinkInArgv } from '../shared/link.ts';
 import type { Status } from '../shared/types.ts';
 import { watchForAttention, type AttentionDeps } from './attention.ts';
 import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload, testServer, useFetch } from './download.ts';
-import { changeSettings, createLinkHandler } from './handler.ts';
+import { addServer, changeSettings, createLinkHandler } from './handler.ts';
 import { openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
 
@@ -123,6 +123,9 @@ function run(): void {
     return saved;
   });
   ipcMain.handle('clearReader', () => changeSettings(() => settings.setExternalReader(null), settings.get, report));
+  ipcMain.handle('addServer', (_event, text: unknown) =>
+    typeof text === 'string' ? addServer(text, settings) : { ok: false, message: "That isn't a server address." },
+  );
   ipcMain.handle('removeServer', (_event, origin: string) =>
     changeSettings(() => settings.remove(origin), settings.get, report),
   );

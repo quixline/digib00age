@@ -1,7 +1,8 @@
 // What happens when a link arrives: check the server is allowed, then hand the
 // comic to the reader program. Links are dealt with one at a time.
 import { parseLink } from '../shared/link.ts';
-import type { DesktopLink, IssueInfo, Settings, Status } from '../shared/types.ts';
+import { parseServerAddress } from '../shared/server.ts';
+import type { AddServerResult, DesktopLink, IssueInfo, Settings, Status } from '../shared/types.ts';
 import type { SettingsStore } from './settings.ts';
 
 export interface HandlerDeps {
@@ -33,6 +34,20 @@ export function changeSettings(
   } catch (error) {
     report({ kind: 'error', text: (error as Error).message });
     return current();
+  }
+}
+
+/** The Add server box: allows a server before any link has asked. Typing the address is the permission. */
+export function addServer(text: string, settings: SettingsStore): AddServerResult {
+  const address = parseServerAddress(text);
+  if (!address.ok) return { ok: false, message: address.reason };
+  if (settings.get().trustedServers.includes(address.origin)) {
+    return { ok: false, message: 'That server is already allowed.' };
+  }
+  try {
+    return { ok: true, origin: address.origin, settings: settings.trust(address.origin) };
+  } catch (error) {
+    return { ok: false, message: (error as Error).message };
   }
 }
 

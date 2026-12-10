@@ -80,6 +80,25 @@ button.primary { border-color: var(--accent); background: var(--accent); color: 
 button.small { align-self: center; min-height: 32px; padding: 2px 14px; font-size: 12px; font-weight: 400; }
 button:disabled { opacity: 0.5; cursor: default; }
 
+input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 8px 12px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+}
+input:focus { outline: none; border-color: var(--accent); }
+input[aria-invalid='true'] { border-color: var(--err); }
+input::placeholder { color: var(--text2); }
+.add { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 8px; }
+.add.divided { border-top: 1px solid var(--border); }
+.add label { font-weight: 700; }
+
 ul { margin: 0; padding: 0; list-style: none; }
 ul:empty { display: none; }
 li { display: flex; align-items: center; gap: 8px; padding: 8px 0; }

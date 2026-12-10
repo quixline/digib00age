@@ -48,6 +48,7 @@ function showSettings(): void {
   element('program').textContent = settings.externalReader ?? 'None chosen';
   element<HTMLButtonElement>('clear').disabled = !settings.externalReader;
   element('no-servers').hidden = settings.trustedServers.length > 0;
+  addForm.classList.toggle('divided', settings.trustedServers.length > 0);
 
   element('servers').replaceChildren(
     ...settings.trustedServers.map((origin) => {
@@ -78,6 +79,44 @@ function showSettings(): void {
     }),
   );
 }
+
+const addForm = element<HTMLFormElement>('add');
+const addInput = element<HTMLInputElement>('server-address');
+const addButton = element<HTMLButtonElement>('add-button');
+const addMessage = element('add-message');
+const ADD_HINT = 'Type the address you use to open your library, such as library:9800. Only add servers you run.';
+
+function say(text: string, kind: 'note' | 'bad' | 'ok'): void {
+  addMessage.textContent = text;
+  addMessage.className = kind;
+  addInput.setAttribute('aria-invalid', String(kind === 'bad'));
+}
+
+addInput.addEventListener('input', () => {
+  addButton.disabled = !addInput.value.trim();
+  say(ADD_HINT, 'note');
+});
+
+addForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!addInput.value.trim()) return;
+  addButton.disabled = true;
+  const result = await reader.addServer(addInput.value);
+  if (!result.ok) {
+    addButton.disabled = false;
+    say(result.message, 'bad');
+    return;
+  }
+  settings = result.settings;
+  addInput.value = '';
+  say(`Allowed ${result.origin}.`, 'ok');
+  // Tested at once, as the Test button does. It stays allowed whatever the answer.
+  tested.set(result.origin, 'Testing…');
+  show();
+  tested.set(result.origin, (await reader.testServer(result.origin)) ? 'Connected' : 'No answer');
+  showSettings();
+});
+say(ADD_HINT, 'note');
 
 function show(): void {
   showSettings();

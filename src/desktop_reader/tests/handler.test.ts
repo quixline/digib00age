@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changeSettings, createLinkHandler, type HandlerDeps } from '../src/main/handler.ts';
+import { addServer, changeSettings, createLinkHandler, type HandlerDeps } from '../src/main/handler.ts';
 import type { SettingsStore } from '../src/main/settings.ts';
 import type { Settings, Status } from '../src/shared/types.ts';
 
@@ -290,4 +290,39 @@ test('a working report says how many links are waiting behind it', async () => {
   assert.equal(working[0].queued, 2); // while 7 runs, 8 and 9 wait
   assert.equal(working[1].queued, 1); // while 8 runs
   assert.equal(working[2].queued, undefined); // 9 has nothing behind it
+});
+
+test('adding a server allows it, as the address it will be known by', () => {
+  const settings = memorySettings({ externalReader: null, trustedServers: [] });
+  const result = addServer('library:9800', settings);
+  assert.deepEqual(result, {
+    ok: true,
+    origin: 'http://library:9800',
+    settings: { externalReader: null, trustedServers: ['http://library:9800'] },
+  });
+  assert.deepEqual(settings.get().trustedServers, ['http://library:9800']);
+});
+
+test('adding a server that is already allowed says so and changes nothing', () => {
+  const settings = memorySettings({ externalReader: null, trustedServers: [SERVER] });
+  const result = addServer('LIBRARY:9800/', settings);
+  assert.deepEqual(result, { ok: false, message: 'That server is already allowed.' });
+  assert.deepEqual(settings.get().trustedServers, [SERVER]);
+});
+
+test('an address that is not accepted saves nothing and gives the reason', () => {
+  const settings = memorySettings({ externalReader: null, trustedServers: [] });
+  const result = addServer('library:9800/comics', settings);
+  assert.ok(!result.ok && /nothing after the port/.test(result.message));
+  assert.deepEqual(settings.get().trustedServers, []);
+});
+
+test('a server that cannot be saved is reported in the box, not lost', () => {
+  const settings = memorySettings({ externalReader: null, trustedServers: [] });
+  settings.trust = () => {
+    throw new Error("Couldn't save your settings (EACCES).");
+  };
+  const result = addServer('library:9800', settings);
+  assert.deepEqual(result, { ok: false, message: "Couldn't save your settings (EACCES)." });
+  assert.deepEqual(settings.get().trustedServers, []);
 });

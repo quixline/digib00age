@@ -28,7 +28,15 @@
     <h2>Allowed servers</h2>
     <section class="card list">
       <ul id="servers"></ul>
-      <p id="no-servers" class="note">None yet. You'll be asked the first time one sends a comic.</p>
+      <p id="no-servers" class="note">None yet. Add your library's address below, or you'll be asked the first time a link comes from it.</p>
+      <form id="add" class="add">
+        <label for="server-address">Add a server</label>
+        <div class="row">
+          <input id="server-address" type="text" spellcheck="false" autocomplete="off" placeholder="library:9800" aria-describedby="add-message">
+          <button id="add-button" class="primary" type="submit" disabled>Add</button>
+        </div>
+        <p id="add-message" class="note"></p>
+      </form>
     </section>
   </main>
   <script type="module" src="./src/main.ts"></script>
