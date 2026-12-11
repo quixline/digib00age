@@ -1,5 +1,5 @@
-// A title in the library: a card in the grid, or a row in the list. In this step the cards only show; opening a
-// series or an issue comes with those screens (v2.12 Item 4, step 4).
+// A title in the library: a card in the grid, or a row in the list. Where a page passes `onOpen`, the card opens
+// the series or issue page (v2.12 Item 4, step 4); without it the card only shows.
 import type { LibraryCard } from '../../../shared/types.ts';
 import { countWords, progressPercent, readState } from './organise.ts';
 
@@ -24,11 +24,33 @@ function Cover({ card, large }: { card: LibraryCard; large?: boolean }) {
   );
 }
 
-export function GridCard({ card }: { card: LibraryCard }) {
+interface Openable {
+  card: LibraryCard;
+  /** Opens what the card is: its series or its issue. A card with no way to open is only shown. */
+  onOpen?(card: LibraryCard): void;
+}
+
+/** Props that make a card a button for the keyboard and the mouse. */
+function opening(card: LibraryCard, onOpen?: (card: LibraryCard) => void) {
+  if (!onOpen) return {};
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    onClick: () => onOpen(card),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onOpen(card);
+      }
+    },
+  };
+}
+
+export function GridCard({ card, onOpen }: Openable) {
   const ribbon = [card.year, card.genres[0]].filter(Boolean).join(' · ');
   const count = countWords(card);
   return (
-    <article class="card">
+    <div class={`card${onOpen ? ' openable' : ''}`} {...opening(card, onOpen)}>
       <Cover card={card} />
       <div class="card-title" title={card.name}>{card.name}</div>
       {ribbon && <div class="card-meta">{ribbon}</div>}
@@ -36,18 +58,18 @@ export function GridCard({ card }: { card: LibraryCard }) {
         {count && <span>{count}</span>}
         <Stars rating={card.rating} />
       </div>
-    </article>
+    </div>
   );
 }
 
-export function ListRow({ card }: { card: LibraryCard }) {
+export function ListRow({ card, onOpen }: Openable) {
   const state = readState(card);
   const count = countWords(card);
   const head = [count, card.year].filter(Boolean).join(' · ');
   const credits = [card.publisher, card.writers[0]].filter(Boolean).join(' · ');
   const percent = progressPercent(card);
   return (
-    <article class={`row${state === 'read' ? ' is-read' : ''}`}>
+    <div {...opening(card, onOpen)} class={`row${state === 'read' ? ' is-read' : ''}${onOpen ? ' openable' : ''}`}>
       <span class={`row-stripe${state === 'read' ? '' : ' live'}`} />
       <Cover card={card} large />
       <div class="row-body">
@@ -62,6 +84,6 @@ export function ListRow({ card }: { card: LibraryCard }) {
         {state === 'progress' && percent > 0 && <div class="row-credits">{percent}% read</div>}
       </div>
       {card.unreadCount > 0 && state !== 'read' && <span class="unread-pill" title={`${card.unreadCount} unread`}>{card.unreadCount}</span>}
-    </article>
+    </div>
   );
 }

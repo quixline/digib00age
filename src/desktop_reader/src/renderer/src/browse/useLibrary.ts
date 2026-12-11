@@ -27,7 +27,7 @@ function remember(key: string, cards: LibraryCard[]) {
  * The library's cards for a server: all of them, those in one Libraries tab, or only the titles matching a search.
  * While the answer for a new search is awaited the cards already shown stay, so a search narrows them in place.
  */
-export function useLibrary(server: string, tabId: number | null, query = ''): LibraryState {
+export function useLibrary(server: string, tabId: number | null, query = '', refresh = 0): LibraryState {
   const key = `${server}|${tabId ?? 'all'}|${query}`;
   const [cards, setCards] = useState<LibraryCard[] | null>(() => cache.get(key) ?? null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +55,7 @@ export function useLibrary(server: string, tabId: number | null, query = ''): Li
     return () => {
       live = false;
     };
-  }, [key, tabId, query, attempt]);
+  }, [key, tabId, query, attempt, refresh]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return { cards, loading, problem, reload };

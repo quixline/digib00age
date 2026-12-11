@@ -10,6 +10,9 @@ import {
   filterOptions,
   groupCards,
   isFlat,
+  issueAsCard,
+  numberSortKey,
+  SERIES_DEFAULT,
   matchesSearch,
   stripCount,
   stripProgress,
@@ -255,4 +258,32 @@ test('a Home strip card counts pages for a single and the number for an issue, a
   assert.equal(stripProgress({ pageCount: 40, currentPage: 10 }), 25);
   assert.equal(stripProgress({ pageCount: 40, currentPage: 80 }), 100);
   assert.equal(stripProgress({ pageCount: null, currentPage: 3 }), 0);
+});
+
+test('issues sort by number: numbers in order, odd ones next, none last, ties by title', () => {
+  assert.equal(numberSortKey('2'), 2);
+  assert.equal(numberSortKey('10.5'), 10.5);
+  assert.ok(numberSortKey('Annual') > numberSortKey('99999'));
+  assert.ok(numberSortKey(null) > numberSortKey('Annual'));
+  const cards = [card({ name: 'None', number: null }), card({ name: 'Ten', number: '10' }), card({ name: 'Annual', number: 'Annual' }), card({ name: 'Two', number: '2' }), card({ name: 'Also two', number: '2' })];
+  assert.deepEqual(names(organise(cards, SERIES_DEFAULT)), ['Also two', 'Two', 'Ten', 'Annual', 'None']);
+  assert.deepEqual(names(organise(cards, { ...SERIES_DEFAULT, desc: true })), ['None', 'Annual', 'Ten', 'Also two', 'Two']);
+});
+
+test('an issue works as a card for the bar, with its status and progress', () => {
+  const base = {
+    id: 5, number: '5', title: null, year: 2020, month: 3, pageCount: 40, summary: null, cover: null, readStatus: 'reading' as const, currentPage: 10,
+    missing: false, favourite: true, flagged: false, rating: 3, genres: ['Noir'], format: 'Series', blackAndWhite: true, ageRating: 'Teen',
+    writer: 'Wu', publisher: 'X', addedAt: 5,
+  };
+  const c = issueAsCard(base, 'Neon Harbour');
+  assert.equal(c.name, 'Neon Harbour');
+  assert.equal(issueAsCard({ ...base, title: 'Low Water' }, 'Neon Harbour').name, 'Low Water');
+  assert.equal(readState(c), 'progress');
+  assert.equal(progressPercent(c), 25);
+  assert.equal(countWords(c), '#5');
+  assert.equal(readState(issueAsCard({ ...base, readStatus: 'read' }, 's')), 'read');
+  assert.equal(readState(issueAsCard({ ...base, readStatus: 'unread' }, 's')), 'unread');
+  assert.deepEqual(names(organise([c], bar({ genre: 'Noir', bw: 'yes', stars: 3, favourites: true }))), ['Neon Harbour']);
+  assert.deepEqual(names(organise([c], bar({ format: 'Single' }))), []);
 });

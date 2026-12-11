@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Navigation } from '../../../shared/types.ts';
 import { Browse } from '../browse/Browse.tsx';
 import { Home } from '../browse/Home.tsx';
+import { IssuePage } from '../browse/IssuePage.tsx';
+import { SeriesPage } from '../browse/SeriesPage.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
-import { resolveScreen, screenKey, screenTitle, searchPlaceholder } from './screens.ts';
-import type { Screen } from './screens.ts';
+import { openingCard, resolveScreen, screenKey, screenTitle, searchPlaceholder } from './screens.ts';
+import type { Detail, Screen } from './screens.ts';
 import { useSettings } from './useSettings.ts';
 import './shell.css';
 
@@ -18,9 +20,14 @@ const SEARCH_PAUSE_MS = 260;
 interface Props {
   screen: Screen;
   onScreen(screen: Screen): void;
+  /** The pages opened over the screen, newest last. Kept by the app so leaving the reader returns to them. */
+  detail: Detail[];
+  onDetail(detail: Detail[]): void;
+  /** Bumped by the app when a comic has been read, so what is shown is asked for again. */
+  refresh: number;
 }
 
-export function Shell({ screen, onScreen }: Props) {
+export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const settings = useSettings();
   const server = settings?.server ?? null;
 
@@ -46,6 +53,46 @@ export function Shell({ screen, onScreen }: Props) {
     // The screen is read when the answer arrives; asking again for every click would be wasteful.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, attempt, settings === null]);
+
+  // Read states changed here (marked read, say): the lists behind the page ask again. The pages themselves already show it.
+  const [changes, setChanges] = useState(0);
+  const listRefresh = refresh + changes;
+
+  const top = detail.length > 0 ? detail[detail.length - 1] : null;
+  const open = (next: Detail) => onDetail([...detail, next]);
+  const back = () => onDetail(detail.slice(0, -1));
+  const select = (next: Screen) => {
+    onDetail([]);
+    onScreen(next);
+  };
+
+  // The list is left where it was while a page is open over it, and found there again on Back.
+  const scroller = useRef<HTMLElement>(null);
+  const savedScroll = useRef(0);
+  const covered = top !== null;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (covered) {
+      savedScroll.current = el.scrollTop;
+      el.scrollTop = 0;
+    } else {
+      el.scrollTop = savedScroll.current;
+    }
+  }, [covered]);
+
+  // Esc goes back from a page, unless it is being used to leave a field or close a menu.
+  useEffect(() => {
+    if (!covered) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.key === 'Escape' && !event.defaultPrevented && !settingsOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
+        back();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
   function toggleMenu() {
@@ -76,6 +123,11 @@ export function Shell({ screen, onScreen }: Props) {
     const wait = setTimeout(() => setQuery(typed), SEARCH_PAUSE_MS);
     return () => clearTimeout(wait);
   }, [search]);
+
+  // Searching is for the list, so a page open over it gives way to the list's results.
+  useEffect(() => {
+    if (query !== '' && detail.length > 0) onDetail([]);
+  }, [query]);
 
   // Home has no titles to narrow, and its field says "Search All", so a search from Home opens All.
   useEffect(() => {
@@ -109,7 +161,7 @@ export function Shell({ screen, onScreen }: Props) {
         tabs={navigation?.tabs ?? []}
         enabled={usable}
         onToggle={toggleMenu}
-        onSelect={onScreen}
+        onSelect={select}
       />
       <div class="main">
         <TopBar
@@ -119,7 +171,20 @@ export function Shell({ screen, onScreen }: Props) {
           focusRequest={focusRequest}
           onChange={setSearch}
         />
-        <main class="screen">
+        <main class="screen" ref={scroller}>
+          {top && (
+            <DetailPage
+              key={top.kind === 'series' ? `s${top.anchor}` : `i${top.id}`}
+              detail={top}
+              server={server}
+              refresh={refresh}
+              onBack={back}
+              onOpen={open}
+              onReplace={(next) => onDetail([...detail.slice(0, -1), next])}
+              onChanged={() => setChanges((n) => n + 1)}
+            />
+          )}
+          <div hidden={covered}>
           <ScreenBody
             screen={screen}
             server={server}
@@ -129,7 +194,10 @@ export function Shell({ screen, onScreen }: Props) {
             onClearSearch={() => setSearch('')}
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
+            refresh={listRefresh}
+            onOpen={(card) => open(openingCard(card))}
           />
+          </div>
         </main>
       </div>
       {settingsOpen && settings && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
@@ -144,11 +212,13 @@ interface BodyProps {
   titlesPerPage: number;
   query: string;
   onClearSearch(): void;
+  refresh: number;
+  onOpen(card: { id: number; formatGroup: string; linkAsIssue?: boolean }): void;
   onRetry(): void;
   onSettings(): void;
 }
 
-function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, refresh, onOpen, onRetry, onSettings }: BodyProps) {
   if (!server) {
     return (
       <div class="note">
@@ -177,13 +247,31 @@ function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearS
   // Browse serves every list and the Libraries tabs that are not Folder View. A new key per screen starts its
   // filters afresh, as the web's do.
   if (screen.kind === 'browse' || (screen.kind === 'library' && screen.tab.viewMode !== 'folder')) {
-    return <Browse key={screenKey(screen)} screen={screen} server={server} titlesPerPage={titlesPerPage} query={query} onClearSearch={onClearSearch} />;
+    return <Browse key={screenKey(screen)} screen={screen} server={server} titlesPerPage={titlesPerPage} query={query} onClearSearch={onClearSearch} refresh={refresh} onOpen={onOpen} />;
   }
-  if (screen.kind === 'home') return <Home server={server} />;
+  if (screen.kind === 'home') return <Home server={server} refresh={refresh} onOpen={(card) => onOpen({ id: card.id, formatGroup: card.formatGroup })} />;
   return (
     <div class="note">
       <div class="eyebrow">{screenTitle(screen).toUpperCase()}</div>
       <p class="muted">This screen is built in a later step of the Desktop Reader.</p>
     </div>
   );
+}
+
+interface DetailProps {
+  detail: Detail;
+  server: string | null;
+  refresh: number;
+  onBack(): void;
+  onOpen(next: Detail): void;
+  onReplace(next: Detail): void;
+  onChanged(): void;
+}
+
+function DetailPage({ detail, server, refresh, onBack, onOpen, onReplace, onChanged }: DetailProps) {
+  if (!server) return null;
+  if (detail.kind === 'series') {
+    return <SeriesPage server={server} anchor={detail.anchor} refresh={refresh} onBack={onBack} onOpenIssue={(id) => onOpen({ kind: 'issue', id })} onChanged={onChanged} />;
+  }
+  return <IssuePage server={server} id={detail.id} refresh={refresh} onBack={onBack} onNavigate={(id) => onReplace({ kind: 'issue', id })} onChanged={onChanged} />;
 }

@@ -1,6 +1,7 @@
 // Browse: the library's titles as a grid or a list, under the organising bar, a page at a time. Serves All, Series,
 // Singles, Unread, Reading, Read and the Libraries tabs that are not Folder View.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { LibraryCard } from '../../../shared/types.ts';
 import { GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
@@ -32,13 +33,17 @@ interface Props {
   /** What the top bar's search says (already paused for), or an empty string. */
   query: string;
   onClearSearch(): void;
+  /** Bumped when read states may have changed elsewhere, so the cards are asked for again. */
+  refresh: number;
+  /** A card was chosen: open its series or issue. */
+  onOpen(card: LibraryCard): void;
 }
 
-export function Browse({ screen, server, titlesPerPage, query, onClearSearch }: Props) {
+export function Browse({ screen, server, titlesPerPage, query, onClearSearch, refresh, onOpen }: Props) {
   const tabId = screen.kind === 'library' ? screen.tab.id : null;
   // The lists the server can search ask it, so a series counts only its matching issues. A Libraries tab is searched here.
   const serverSearch = tabId === null ? query : '';
-  const { cards, loading, problem, reload } = useLibrary(server, tabId, serverSearch);
+  const { cards, loading, problem, reload } = useLibrary(server, tabId, serverSearch, refresh);
 
   const [state, setState] = useState(() => {
     return { bar: { ...DEFAULT_ORGANISE, ...sortThisRun } as Organise, view: recallView() };
@@ -140,9 +145,9 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch }: 
                 </h2>
               )}
               {state.view === 'grid' ? (
-                <div class="grid">{group.cards.map((card) => <GridCard key={card.id} card={card} />)}</div>
+                <div class="grid">{group.cards.map((card) => <GridCard key={card.id} card={card} onOpen={onOpen} />)}</div>
               ) : (
-                <div class="rows">{group.cards.map((card) => <ListRow key={card.id} card={card} />)}</div>
+                <div class="rows">{group.cards.map((card) => <ListRow key={card.id} card={card} onOpen={onOpen} />)}</div>
               )}
             </section>
           ))}

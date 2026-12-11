@@ -29,6 +29,11 @@ const api: ReaderApi = {
   getNavigation: () => ipcRenderer.invoke('getNavigation'),
   getLibrary: (scope) => ipcRenderer.invoke('getLibrary', scope),
   getHomeStrips: () => ipcRenderer.invoke('getHomeStrips'),
+  getSeries: (anchorId) => ipcRenderer.invoke('getSeries', anchorId),
+  getIssueDetail: (id) => ipcRenderer.invoke('getIssueDetail', id),
+  markRead: (ids, read) => ipcRenderer.invoke('markRead', ids, read),
+  setFavourite: (id, favourite) => ipcRenderer.invoke('setFavourite', id, favourite),
+  setRating: (id, rating) => ipcRenderer.invoke('setRating', id, rating),
   testConnection: (address) => ipcRenderer.invoke('testConnection', address),
   onShowSettings: (callback) => listen<undefined>('showSettings', () => callback()),
 };

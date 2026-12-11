@@ -47,6 +47,15 @@ export interface ReaderApi {
   getLibrary(scope: LibraryScope): Promise<LibraryCard[]>;
   /** Home's strips of covers, in the server's order. Rejects with a message fit to show. */
   getHomeStrips(): Promise<HomeStrip[]>;
+  /** A series (any one of its issues' ids names it) with its issues. Rejects with a message fit to show. */
+  getSeries(anchorId: number): Promise<SeriesDetail>;
+  /** One issue's details. Rejects with a message fit to show. */
+  getIssueDetail(id: number): Promise<IssueDetail>;
+  /** Marks issues read or unread on the server. Rejects with a message fit to show; nothing is kept to try again. */
+  markRead(ids: number[], read: boolean): Promise<void>;
+  setFavourite(id: number, favourite: boolean): Promise<void>;
+  /** 0 clears the rating. */
+  setRating(id: number, rating: number): Promise<void>;
   /** Called when the Options menu asks for the Settings screen. */
   onShowSettings(callback: () => void): () => void;
 }
@@ -116,6 +125,71 @@ export interface LibraryScope {
   tabId: number | null;
   /** Only titles matching this search (the server's `?q=`), so a series counts just its matching issues. Not with a tab. */
   query?: string;
+}
+
+export type ReadStatus = 'unread' | 'reading' | 'read';
+
+/** One issue in a series' list (`GET /api/series/{id}`). */
+export interface SeriesIssue {
+  id: number;
+  number: string | null;
+  title: string | null;
+  year: number | null;
+  month: number | null;
+  pageCount: number | null;
+  summary: string | null;
+  cover: string | null;
+  readStatus: ReadStatus;
+  currentPage: number;
+  /** The file is gone from the server's library, so it can't be opened. */
+  missing: boolean;
+  favourite: boolean;
+  flagged: boolean;
+  rating: number | null;
+  genres: string[];
+  format: string | null;
+  blackAndWhite: boolean;
+  ageRating: string | null;
+  writer: string | null;
+  publisher: string | null;
+  addedAt: number;
+}
+
+export interface SeriesDetail {
+  name: string;
+  publisher: string | null;
+  year: number | null;
+  formatGroup: string;
+  cover: string | null;
+  genres: string[];
+  issues: SeriesIssue[];
+}
+
+/** One issue's page (`GET /api/issue/{id}`). */
+export interface IssueDetail {
+  id: number;
+  series: string;
+  number: string | null;
+  title: string | null;
+  year: number | null;
+  publisher: string | null;
+  language: string | null;
+  format: string | null;
+  formatGroup: string;
+  summary: string | null;
+  writers: string[];
+  pencillers: string[];
+  genres: string[];
+  ageRating: string | null;
+  pageCount: number | null;
+  cover: string | null;
+  readStatus: ReadStatus;
+  currentPage: number;
+  favourite: boolean;
+  rating: number | null;
+  missing: boolean;
+  prevIssueId: number | null;
+  nextIssueId: number | null;
 }
 
 /** One cover on a Home strip: always a single issue (`GET /api/home/strips`). */

@@ -14,6 +14,8 @@ import { testConnection } from './server/connection.ts';
 import { fetchIssue } from './server/issues.ts';
 import { fetchLibrary, parseScope } from './server/library.ts';
 import { fetchHomeStrips } from './server/home.ts';
+import { fetchIssueDetail, fetchSeries } from './server/detail.ts';
+import * as actions from './server/actions.ts';
 import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
@@ -227,6 +229,43 @@ function run(): void {
     } catch (error) {
       throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
     }
+  });
+  // What the Series and Issue screens ask for and change. Errors cross as plain messages, as above.
+  const idOf = (value: unknown): number => {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) throw new Error("That isn't a comic in the library.");
+    return value;
+  };
+  async function onServer<T>(work: (server: string) => Promise<T>): Promise<T> {
+    const server = settings.get().server;
+    if (!server) throw new Error('Choose a server in the settings first.');
+    try {
+      return await work(server);
+    } catch (error) {
+      throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
+    }
+  }
+  ipcMain.handle('getSeries', (_event, anchor: unknown) => {
+    const id = idOf(anchor);
+    return onServer((server) => fetchSeries(server, id));
+  });
+  ipcMain.handle('getIssueDetail', (_event, issue: unknown) => {
+    const id = idOf(issue);
+    return onServer((server) => fetchIssueDetail(server, id));
+  });
+  ipcMain.handle('markRead', (_event, ids: unknown, read: unknown) => {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > actions.MAX_IDS || typeof read !== 'boolean') throw new Error("That isn't a list of comics.");
+    const wanted = ids.map(idOf);
+    return onServer((server) => actions.markRead(server, wanted, read));
+  });
+  ipcMain.handle('setFavourite', (_event, issue: unknown, favourite: unknown) => {
+    const id = idOf(issue);
+    if (typeof favourite !== 'boolean') throw new Error("That isn't a choice.");
+    return onServer((server) => actions.setFavourite(server, id, favourite));
+  });
+  ipcMain.handle('setRating', (_event, issue: unknown, rating: unknown) => {
+    const id = idOf(issue);
+    if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 0 || rating > 5) throw new Error("That isn't a rating.");
+    return onServer((server) => actions.setRating(server, id, rating));
   });
   ipcMain.handle('testConnection', (_event, address: unknown) => testConnection(address));
   ipcMain.handle('openFile', () => chooseComic());

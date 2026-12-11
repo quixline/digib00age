@@ -13,6 +13,14 @@ export type Screen =
 
 export const HOME: Screen = { kind: 'home' };
 
+/** A page opened from a list, shown over it until Back: a series with its issues, or one issue. */
+export type Detail = { kind: 'series'; anchor: number } | { kind: 'issue'; id: number };
+
+/** What a card opens: a single (or a lone issue) opens its issue page, a series opens its issues. [id] is the card's id. */
+export function openingCard(card: { id: number; formatGroup: string; linkAsIssue?: boolean }): Detail {
+  return card.formatGroup === 'Singles' || card.linkAsIssue ? { kind: 'issue', id: card.id } : { kind: 'series', anchor: card.id };
+}
+
 const LIST_NAMES: Record<BrowseList, string> = {
   all: 'All',
   singles: 'Singles',

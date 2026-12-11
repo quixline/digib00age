@@ -3,6 +3,7 @@ import { Icon } from '../reader/icons.tsx';
 import { Dropdown } from './Dropdown.tsx';
 import type { Choice } from './Dropdown.tsx';
 import { activeChips, clearAll, clearChip, GROUPS, SORTS } from './organise.ts';
+import type { SortKey } from './organise.ts';
 import type { ChipId, FilterOptions, Organise } from './organise.ts';
 
 export type View = 'grid' | 'list';
@@ -16,6 +17,8 @@ interface Props {
   /** What is typed in the top bar's search, shown as the first chip. */
   search: string;
   onClearSearch(): void;
+  /** The sort choices; Browse's own unless given (a series' issues sort by number). */
+  sorts?: { value: SortKey; label: string }[];
   onChange(next: Organise): void;
   onView(view: View): void;
 }
@@ -24,17 +27,17 @@ const ANY = '';
 const any = (label: string): Choice => ({ value: ANY, label });
 const list = (values: string[], format: (v: string) => string = (v) => v): Choice[] => values.map((v) => ({ value: v, label: format(v) }));
 
-export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, onChange, onView }: Props) {
+export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, sorts = SORTS, onChange, onView }: Props) {
   const set = (change: Partial<Organise>) => onChange({ ...value, ...change });
   const chips = activeChips(value);
-  const sortLabel = SORTS.find((s) => s.value === value.sort)?.label ?? '';
+  const sortLabel = sorts.find((s) => s.value === value.sort)?.label ?? '';
 
   return (
     <div class="organise">
       <div class="bar" role="toolbar" aria-label="Organise the library">
         <Dropdown
           label={`Sort: ${sortLabel}`}
-          choices={SORTS}
+          choices={sorts}
           value={value.sort}
           disabled={disabled}
           onChoose={(v) => set({ sort: v as Organise['sort'] })}

@@ -1,10 +1,10 @@
 // What Browse does with the library's cards: which belong on the screen, how the organising bar filters, sorts and
 // groups them, and the words round them. These are the web library's rules (frontend/js/app.js getFilteredLibrary and
 // MENU_BAR_SPEC.md), kept in one place with no window in it so they can be tested.
-import type { LibraryCard } from '../../../shared/types.ts';
+import type { LibraryCard, SeriesIssue } from '../../../shared/types.ts';
 import type { Screen } from '../shell/screens.ts';
 
-export type SortKey = 'alpha' | 'newest' | 'recent' | 'issues' | 'pages';
+export type SortKey = 'alpha' | 'newest' | 'recent' | 'issues' | 'pages' | 'number';
 export type GroupBy = '' | 'year' | 'genre' | 'publisher' | 'writer' | 'format';
 export type BlackAndWhite = '' | 'yes' | 'no';
 
@@ -41,6 +41,8 @@ export const NO_FILTERS: Omit<Organise, 'sort' | 'desc'> = {
   bw: '',
 };
 
+export const SERIES_DEFAULT: Organise = { sort: 'number', desc: false, ...NO_FILTERS };
+
 export const DEFAULT_ORGANISE: Organise = { sort: 'alpha', desc: false, ...NO_FILTERS };
 
 export const SORTS: { value: SortKey; label: string }[] = [
@@ -48,6 +50,15 @@ export const SORTS: { value: SortKey; label: string }[] = [
   { value: 'newest', label: 'Newest' },
   { value: 'recent', label: 'Recent' },
   { value: 'issues', label: 'Issues' },
+  { value: 'pages', label: 'Pages' },
+];
+
+/** On a series' own page the issues sort by their number first, and there is no count of issues to sort by. */
+export const SERIES_SORTS: { value: SortKey; label: string }[] = [
+  { value: 'number', label: 'Issue #' },
+  { value: 'alpha', label: 'A–Z' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'recent', label: 'Recent' },
   { value: 'pages', label: 'Pages' },
 ];
 
@@ -95,7 +106,15 @@ export function titleSortKey(title: string): string {
   return title.replace(/^['"]/, '').replace(/^(the|a|an)\s+/i, '').toLowerCase();
 }
 
+/** An issue number as it sorts: the numbers in order, then odd ones ("Annual"), then none at all. */
+export function numberSortKey(number: string | null): number {
+  if (number === null) return 2e9;
+  const n = Number.parseFloat(number);
+  return Number.isNaN(n) ? 1e9 : n;
+}
+
 const SORT_KEYS: Record<SortKey, (c: LibraryCard) => string | number> = {
+  number: (c) => numberSortKey(c.number),
   alpha: (c) => titleSortKey(c.name),
   newest: (c) => (c.latestYear ?? 0) * 100 + (c.latestMonth ?? 0),
   recent: (c) => c.addedAt,
@@ -276,4 +295,44 @@ export function stripCount(card: { formatGroup: string; pageCount: number | null
 export function stripProgress(card: { pageCount: number | null; currentPage: number }): number {
   if (!card.pageCount || card.pageCount <= 0) return 0;
   return Math.min(100, Math.round((card.currentPage / card.pageCount) * 100));
+}
+
+// --- a series' own page ---
+
+/**
+ * An issue dressed as a card, so the series page can use the same bar, filters, grouping and cards as Browse: its name
+ * is its title (or the series if it has none), and it counts as one issue.
+ */
+export function issueAsCard(issue: SeriesIssue, series: string): LibraryCard {
+  return {
+    id: issue.id,
+    name: issue.title ?? series,
+    publisher: issue.publisher,
+    year: issue.year,
+    genres: issue.genres,
+    formats: issue.format ? [issue.format] : [],
+    ageRatings: issue.ageRating ? [issue.ageRating] : [],
+    writers: issue.writer ? [issue.writer] : [],
+    hasBw: issue.blackAndWhite,
+    issueCount: 1,
+    unreadCount: issue.readStatus === 'read' ? 0 : 1,
+    readCount: issue.readStatus === 'read' ? 1 : 0,
+    readingCount: issue.readStatus === 'reading' ? 1 : 0,
+    matchUnread: issue.readStatus === 'unread',
+    matchReading: issue.readStatus === 'reading',
+    matchRead: issue.readStatus === 'read',
+    favourite: issue.favourite,
+    flagged: issue.flagged,
+    rating: issue.rating,
+    cover: issue.cover,
+    formatGroup: 'Series',
+    summary: issue.summary,
+    pageCount: issue.pageCount,
+    currentPage: issue.currentPage,
+    linkAsIssue: true,
+    number: issue.number,
+    latestYear: issue.year,
+    latestMonth: issue.month,
+    addedAt: issue.addedAt,
+  };
 }

@@ -1,6 +1,5 @@
 // Home: the server's strips of covers (Continue Reading, Recently Added, and any the admin added). Each strip scrolls
-// sideways, with an arrow that shows when the pointer is over it. The covers only show for now; opening a comic comes
-// with the Series and Issue screens (v2.12 Item 4, step 4).
+// sideways, with an arrow that shows when the pointer is over it. A cover opens its issue (a single) or its series.
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { HomeCard, HomeStrip } from '../../../shared/types.ts';
 import { ChevronLeft, ChevronRight } from '../reader/icons.tsx';
@@ -12,7 +11,7 @@ import './home.css';
 // The strips last shown for each server, so Home appears at once and then catches up.
 const cache = new Map<string, HomeStrip[]>();
 
-function useHomeStrips(server: string) {
+function useHomeStrips(server: string, refresh: number) {
   const [strips, setStrips] = useState<HomeStrip[] | null>(() => cache.get(server) ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,12 +33,19 @@ function useHomeStrips(server: string) {
     return () => {
       live = false;
     };
-  }, [server, attempt]);
+  }, [server, attempt, refresh]);
   return { strips, problem, reload: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
-export function Home({ server }: { server: string }) {
-  const { strips, problem, reload } = useHomeStrips(server);
+interface HomeProps {
+  server: string;
+  /** Bumped when read states may have changed elsewhere, so the strips are asked for again. */
+  refresh: number;
+  onOpen(card: HomeCard): void;
+}
+
+export function Home({ server, refresh, onOpen }: HomeProps) {
+  const { strips, problem, reload } = useHomeStrips(server, refresh);
   if (!strips) {
     if (problem) return <Trouble server={server} problem={problem} onRetry={reload} />;
     return <Loading what="Loading Home…" />;
@@ -57,13 +63,13 @@ export function Home({ server }: { server: string }) {
           <p>Add comics to your digib00age server, and Home will fill with covers.</p>
         </div>
       ) : (
-        strips.map((strip) => <Strip key={strip.id} strip={strip} />)
+        strips.map((strip) => <Strip key={strip.id} strip={strip} onOpen={onOpen} />)
       )}
     </div>
   );
 }
 
-function Strip({ strip }: { strip: HomeStrip }) {
+function Strip({ strip, onOpen }: { strip: HomeStrip; onOpen(card: HomeCard): void }) {
   const row = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
 
@@ -91,7 +97,7 @@ function Strip({ strip }: { strip: HomeStrip }) {
       <h2 class="strip-title">{strip.title}</h2>
       <div class="strip-frame">
         <div class="strip-row" ref={row} onScroll={measure}>
-          {strip.items.map((card) => <StripCard key={card.id} card={card} />)}
+          {strip.items.map((card) => <StripCard key={card.id} card={card} onOpen={onOpen} />)}
         </div>
         {more.left && (
           <button type="button" class="strip-arrow left" aria-label={`Scroll ${strip.title} back`} onClick={() => slide(-1)}>
@@ -108,11 +114,22 @@ function Strip({ strip }: { strip: HomeStrip }) {
   );
 }
 
-function StripCard({ card }: { card: HomeCard }) {
+function StripCard({ card, onOpen }: { card: HomeCard; onOpen(card: HomeCard): void }) {
   const progress = stripProgress(card);
   const line = [stripCount(card), card.year].filter(Boolean).join(' · ');
   return (
-    <article class="strip-card">
+    <div
+      class="strip-card openable"
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(card)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpen(card);
+        }
+      }}
+    >
       <div class="cover">
         {card.cover ? <img src={card.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="no-cover">{card.name}</span>}
         {card.favourite && <span class="fav-mark" title="Favourite" aria-label="Favourite">★</span>}
@@ -124,6 +141,6 @@ function StripCard({ card }: { card: HomeCard }) {
       </div>
       <div class="card-title" title={card.name}>{card.name}</div>
       {line && <div class="card-meta">{line}</div>}
-    </article>
+    </div>
   );
 }
