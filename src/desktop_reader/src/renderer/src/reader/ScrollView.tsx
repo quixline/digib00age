@@ -16,6 +16,8 @@ export interface ScrollApi {
   by(dy: number): void;
   toTop(): void;
   toBottom(): void;
+  /** Whether the column is scrolled to its very end. */
+  atBottom(): boolean;
 }
 
 interface Props {
@@ -30,6 +32,8 @@ interface Props {
   onPage(page: number): void;
   /** Zooms by this factor, around the focal point; the reader keeps the zoom level and its limits. */
   onZoomBy(factor: number): void;
+  /** The wheel has been turned further down at the very end of the column, after a rest. */
+  onPastEnd(): void;
 }
 
 /** Pictures are loaded this far (a share of the window's height) above and below what can be seen. */
@@ -40,10 +44,12 @@ const READING_LINE = 0.3;
 const GAP = 4;
 /** A press that moves less than this is not a drag. */
 const DRAG_FROM = 4;
+/** After one wheel turn, the wheel must rest this long before a turn at the end counts as stepping past it. */
+const WHEEL_REST_MS = 250;
 /** What a double-click zooms to. */
 export const DOUBLE_CLICK_ZOOM = 2;
 
-export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy }: Props) {
+export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy, onPastEnd }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const wraps = useRef<(HTMLDivElement | null)[]>([]);
   const [, redraw] = useState(0);
@@ -58,8 +64,9 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const lastZoom = useRef(zoom);
   const last = comic.pageCount - 1;
-  const props = useRef({ onPage, onZoomBy });
-  props.current = { onPage, onZoomBy };
+  const lastWheel = useRef(0);
+  const props = useRef({ onPage, onZoomBy, onPastEnd });
+  props.current = { onPage, onZoomBy, onPastEnd };
 
   // How big a page not seen yet is drawn: the average of those seen, or a portrait page at 60% of the window.
   const known = [...sizes.values()];
@@ -121,6 +128,10 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
       if (!el) return;
       jumpedTo.current = null;
       el.scrollTop = el.scrollHeight;
+    },
+    atBottom() {
+      const el = box.current;
+      return !!el && el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
     },
   };
 
@@ -222,7 +233,13 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
 
   function onWheel(event: WheelEvent): void {
     jumpedTo.current = null;
-    if (!event.ctrlKey) return; // the wheel scrolls the column itself
+    const rested = performance.now() - lastWheel.current > WHEEL_REST_MS;
+    lastWheel.current = performance.now();
+    if (!event.ctrlKey) {
+      // The wheel scrolls the column itself; a turn after a rest, with nowhere left to go, steps past the end.
+      if (rested && event.deltaY > 0 && apiRef.current?.atBottom()) props.current.onPastEnd();
+      return;
+    }
     event.preventDefault();
     const box_ = (event.currentTarget as HTMLElement).getBoundingClientRect();
     focal.current = { x: event.clientX - box_.left, y: event.clientY - box_.top };

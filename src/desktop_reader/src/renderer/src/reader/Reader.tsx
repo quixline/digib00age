@@ -1,5 +1,6 @@
 // The reader: one page at a time (page mode) or every page in one column (scroll mode), with the bars
-// of the approved mock-up (v2.12 Item 0). Progress, resume and "Next issue" come in the next step of v2.12 Item 3.
+// of the approved mock-up (v2.12 Item 0). A server comic opens at its saved page, tells the app each page turn (which keeps
+// the server's place) and offers the next issue when the last page is deliberately passed.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { OpenComic, ReaderAction, ReadingMode } from '../../../shared/types.ts';
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, FullScreen, Minus, PageMode, Plus, ScrollMode } from './icons.tsx';
@@ -8,6 +9,7 @@ import type { Command } from './keys.ts';
 import { clampZoom, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAround, ZOOM_STEP } from './layout.ts';
 import type { Fit, Point, Size } from './layout.ts';
 import { pageUrl } from './pageUrl.ts';
+import { NextPrompt } from './NextPrompt.tsx';
 import { ScrollView } from './ScrollView.tsx';
 import type { ScrollApi } from './ScrollView.tsx';
 import './reader.css';
@@ -49,6 +51,10 @@ interface State {
   /** Counts retries, so a page that failed is asked for again. */
   attempt: number;
   panning: boolean;
+  /** The "Issue complete" prompt is up. */
+  asking: boolean;
+  /** The next issue is being opened. */
+  opening: boolean;
 }
 
 export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void }) {
@@ -57,7 +63,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   // The state lives in one object so a key or a wheel turn always sees the latest of it.
   const state = useRef<State>({
     mode: null,
-    page: 0,
+    page: comic.startPage,
     shown: null,
     fit: 'page',
     zoom: 1,
@@ -69,6 +75,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     failed: false,
     attempt: 0,
     panning: false,
+    asking: false,
+    opening: false,
   }).current;
   const update = (patch: Partial<State>) => {
     Object.assign(state, patch);
@@ -82,6 +90,9 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const ahead = useRef<HTMLImageElement | null>(null);
   const scroll = useRef<ScrollApi | null>(null);
   const scrollFocal = useRef<Point | null>(null);
+  // A held key repeats; that never counts as stepping past the end.
+  const repeating = useRef(false);
+  const lastSent = useRef(comic.startPage);
 
   const pageSize = (): Size => (state.shown ? { w: state.shown.w, h: state.shown.h } : { w: 0, h: 0 });
   const sizeNow = (): Size => drawnSize(state.fit, state.zoom, state.view, pageSize());
@@ -91,6 +102,25 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     const target = Math.min(last, Math.max(0, page));
     if (state.mode === 'scroll') scroll.current?.toPage(target);
     else if (target !== state.page) update({ page: target, failed: false });
+  }
+
+  // Stepping past the last page offers the next issue, if the server has one.
+  function askNext(): void {
+    if (comic.nextIssue === null || state.asking || repeating.current) return;
+    update({ asking: true });
+  }
+
+  function advance(): void {
+    if (state.page < last) goTo(state.page + 1);
+    else askNext();
+  }
+
+  async function openNext(): Promise<void> {
+    if (comic.nextIssue === null || state.opening) return;
+    update({ opening: true });
+    await window.reader.openIssue(comic.nextIssue);
+    // If it opened, this reader is gone; if it couldn't, the app has said why and the prompt stays.
+    update({ opening: false });
   }
 
   function setMode(mode: ReadingMode, save = true): void {
@@ -129,7 +159,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     const scrolling = state.mode === 'scroll';
     switch (command.type) {
       case 'next':
-        return goTo(state.page + 1);
+        return advance();
       case 'previous':
         return goTo(state.page - 1);
       case 'first':
@@ -138,14 +168,14 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
         return scrolling ? scroll.current?.toBottom() : goTo(last);
       // A page bigger than the window scrolls before it turns.
       case 'down':
-        if (scrolling) return scroll.current?.by(ARROW_STEP);
-        return room.down ? pan(0, -ARROW_STEP) : goTo(state.page + 1);
+        if (scrolling) return scroll.current?.atBottom() ? askNext() : scroll.current?.by(ARROW_STEP);
+        return room.down ? pan(0, -ARROW_STEP) : advance();
       case 'up':
         if (scrolling) return scroll.current?.by(-ARROW_STEP);
         return room.up ? pan(0, ARROW_STEP) : goTo(state.page - 1);
       case 'screenDown':
-        if (scrolling) return scroll.current?.by(innerHeight * 0.9);
-        return room.down ? pan(0, -state.view.h * 0.9) : goTo(state.page + 1);
+        if (scrolling) return scroll.current?.atBottom() ? askNext() : scroll.current?.by(innerHeight * 0.9);
+        return room.down ? pan(0, -state.view.h * 0.9) : advance();
       case 'screenUp':
         if (scrolling) return scroll.current?.by(-innerHeight * 0.9);
         return room.up ? pan(0, state.view.h * 0.9) : goTo(state.page - 1);
@@ -175,17 +205,28 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   }
 
   // The latest of these, for the listeners set up once below.
-  const live = useRef({ run, showBars, setFit, setMode });
-  live.current = { run, showBars, setFit, setMode };
+  const live = useRef({ run, showBars, setFit, setMode, openNext });
+  live.current = { run, showBars, setFit, setMode, openNext };
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       // A focused button or slider keeps the keys that work it.
       const on = event.target instanceof HTMLElement ? event.target.tagName : '';
       if (event.key === ' ' && (on === 'BUTTON' || on === 'INPUT')) return;
+      // While the prompt is up the keys are its own: Enter takes the next issue, Esc stays.
+      if (state.asking) {
+        if (event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault();
+          if (event.repeat) return;
+          if (event.key === 'Enter') void live.current.openNext();
+          else if (!state.opening) update({ asking: false });
+        }
+        return;
+      }
       const command = commandFor(event);
       if (!command) return;
       event.preventDefault();
+      repeating.current = event.repeat;
       if (event.repeat && (command.type === 'fullScreen' || command.type === 'escape')) return;
       live.current.showBars();
       live.current.run(command);
@@ -196,7 +237,9 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
         document.activeElement.blur();
       }
     };
+    const keyUp = () => (repeating.current = false);
     window.addEventListener('keydown', keys);
+    window.addEventListener('keyup', keyUp);
     window.addEventListener('pointerup', release);
     const stopMenu = window.reader.onMenuAction((action: ReaderAction) => {
       const { run, setFit, setMode } = live.current;
@@ -215,6 +258,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     live.current.showBars();
     return () => {
       window.removeEventListener('keydown', keys);
+      window.removeEventListener('keyup', keyUp);
       window.removeEventListener('pointerup', release);
       stopMenu();
       stopFull();
@@ -237,6 +281,13 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     if (view.current) watch.observe(view.current);
     return () => watch.disconnect();
   }, [state.mode]);
+
+  // The app keeps the server's place: each page turn is told to it (a one-page comic counts as read on opening).
+  useEffect(() => {
+    if (state.page === lastSent.current && comic.pageCount > 1) return;
+    lastSent.current = state.page;
+    void window.reader.pageChanged(state.page);
+  }, [state.page]);
 
   // The next page is asked for before it is turned to.
   useEffect(() => {
@@ -283,7 +334,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const zone = zoneOf(event.clientX - box.left, box.width);
     if (zone === 'previous') goTo(state.page - 1);
-    else if (zone === 'next') goTo(state.page + 1);
+    else if (zone === 'next') advance();
   }
 
   // A double-click in the middle zooms in on that spot, or back out.
@@ -308,7 +359,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     const room = roomToMove(state.view, sizeNow(), state.at);
     // A page bigger than the window scrolls; once the wheel has rested at its end, the next turn changes page.
     if ((dy > 0 && room.down) || (dy < 0 && room.up) || (dx > 0 && room.right) || (dx < 0 && room.left)) pan(-dx, -dy);
-    else if (rested && dy > 0) goTo(state.page + 1);
+    else if (rested && dy > 0) advance();
     else if (rested && dy < 0) goTo(state.page - 1);
   }
 
@@ -330,6 +381,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           focal={scrollFocal}
           start={state.page}
           apiRef={scroll}
+          onPastEnd={askNext}
           onPage={(page) => update({ page })}
           onZoomBy={(factor) => zoomTo(state.zoom * factor, scrollFocal.current ?? undefined)}
         />
@@ -357,7 +409,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           <div class={`rd-zone previous${state.page === 0 ? ' is-end' : ''}`}>
             <span><ChevronLeft size={22} /></span>
           </div>
-          <div class={`rd-zone next${state.page === last ? ' is-end' : ''}`}>
+          <div class={`rd-zone next${state.page === last && comic.nextIssue === null ? ' is-end' : ''}`}>
             <span><ChevronRight size={22} /></span>
           </div>
         </div>
@@ -387,7 +439,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           <button class="rd-icon" style={{ width: '36px' }} aria-label="Previous page" disabled={state.page === 0} onClick={() => goTo(state.page - 1)}>
             <ChevronLeft />
           </button>
-          <button class="rd-icon" style={{ width: '36px' }} aria-label="Next page" disabled={state.page === last} onClick={() => goTo(state.page + 1)}>
+          <button class="rd-icon" style={{ width: '36px' }} aria-label="Next page" disabled={state.page === last && comic.nextIssue === null} onClick={advance}>
             <ChevronRight />
           </button>
           <input
@@ -453,6 +505,10 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           </button>
         </div>
       </div>
+
+      {state.asking && comic.nextIssue !== null && (
+        <NextPrompt issue={comic.nextIssue} busy={state.opening} onStay={() => update({ asking: false })} onNext={() => void openNext()} />
+      )}
 
       <div class="rd-progress" style={{ width: `${((state.page + 1) / comic.pageCount) * 100}%` }} />
     </div>

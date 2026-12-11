@@ -23,6 +23,12 @@ export interface ReaderApi {
   openFile(): Promise<void>;
   /** Tells the app the reader has been left, so it can let go of the comic. */
   closeComic(): Promise<void>;
+  /** Opens an issue of the server's library to read (the next issue, or a Read button). A failure is shown by the app. */
+  openIssue(id: number): Promise<void>;
+  /** Tells the app which page of the open comic is being read, so it can keep the server's place. Local comics keep none yet. */
+  pageChanged(page: number): Promise<void>;
+  /** An issue's name for the "Up next" line, or null if the server can't say. */
+  getIssueLabel(id: number): Promise<string | null>;
   /** Called when a comic has been opened, by the File menu or [openFile]. */
   onComicOpened(callback: (comic: OpenComic) => void): () => void;
   /** Called when the View menu asks the reader to do something. */
@@ -44,6 +50,10 @@ export interface OpenComic {
   /** Where it is from, for the line under the title. */
   where: string;
   pageCount: number;
+  /** The page to open at, counting from 0: where the server has the reader up to. */
+  startPage: number;
+  /** The issue that follows, if the server has one; offered when the last page is passed. */
+  nextIssue: number | null;
 }
 
 /** What the View menu can ask the reader to do. */

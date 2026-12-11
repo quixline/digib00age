@@ -49,3 +49,41 @@ test('ping is true only for a digib00age answer', async (t) => {
   });
   assert.equal(await pingServer('http://a'), false);
 });
+
+test('a plain request is a GET with no body', async (t) => {
+  t.after(() => useFetch(fetch));
+  let seen: RequestInit | undefined;
+  useFetch(async (_input, init) => {
+    seen = init;
+    return new Response('{}');
+  });
+  await serverRequest('http://a', '/x', signal());
+  assert.equal(seen?.method, 'GET');
+  assert.equal(seen?.body, undefined);
+});
+
+test('a POST sends its JSON, and still refuses redirects', async (t) => {
+  t.after(() => useFetch(fetch));
+  let seen: RequestInit | undefined;
+  useFetch(async (_input, init) => {
+    seen = init;
+    return new Response('{}');
+  });
+  await serverRequest('http://a', '/x', signal(), undefined, { method: 'POST', json: { current_page: 3 } });
+  assert.equal(seen?.method, 'POST');
+  assert.equal(seen?.body, '{"current_page":3}');
+  assert.deepEqual(seen?.headers, { 'Content-Type': 'application/json' });
+  assert.equal(seen?.redirect, 'error');
+});
+
+test('an error carries the server\'s status, so a caller can tell a refusal from a server that is down', async (t) => {
+  t.after(() => useFetch(fetch));
+  useFetch(async () => new Response('', { status: 404 }));
+  await assert.rejects(serverRequest('http://a', '/x', signal()), (e) => e instanceof ShownError && e.status === 404);
+  useFetch(async () => new Response('', { status: 503 }));
+  await assert.rejects(serverRequest('http://a', '/x', signal()), (e) => e instanceof ShownError && e.status === 503);
+  useFetch(async () => {
+    throw new TypeError('fetch failed');
+  });
+  await assert.rejects(serverRequest('http://a', '/x', signal()), (e) => e instanceof ShownError && e.status === undefined);
+});

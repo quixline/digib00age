@@ -9,6 +9,8 @@ import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
 import { LocalComics } from './pages/local-pages.ts';
 import { handlePageSchemes, registerPageSchemes } from './pages/protocols.ts';
 import { ServerPages } from './pages/server-pages.ts';
+import { ProgressReporter } from './progress/progress-reporter.ts';
+import { fetchIssue } from './server/issues.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
 const TITLE = 'digib00age Reader';
@@ -34,8 +36,12 @@ function run(): void {
   let window: BrowserWindow;
   let aboutWindow: BrowserWindow | null = null;
   let recent: string[] = [];
-  // The comic being read, if any: its token, for letting go of it.
-  let openToken: string | null = null;
+  const progress = new ProgressReporter({
+    getServer: () => settings.get().server,
+    file: join(app.getPath('userData'), 'progress-queue.json'),
+  });
+  // The comic being read, if any: a local one by its token, a server one by its issue.
+  let current: { kind: 'local'; token: string } | { kind: 'server'; issue: number; pageCount: number } | null = null;
   let readerMode: ReadingMode = 'page';
 
   function createWindow(): void {
@@ -56,9 +62,15 @@ function run(): void {
     window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
   }
 
-  function closeComic(): void {
-    if (openToken) localComics.close(openToken);
-    openToken = null;
+  // Lets go of the comic being read. A server comic's place is sent first, so Back never loses a page.
+  async function closeComic(): Promise<void> {
+    const was = current;
+    current = null;
+    if (was?.kind === 'local') localComics.close(was.token);
+    if (was?.kind === 'server') {
+      serverPages.forget(was.issue);
+      await progress.flush(2000);
+    }
     applyMenu();
   }
 
@@ -66,14 +78,16 @@ function run(): void {
   async function openComic(path: string): Promise<void> {
     try {
       const opened = await localComics.open(path);
-      closeComic();
-      openToken = opened.token;
+      await closeComic();
+      current = { kind: 'local', token: opened.token };
       const comic: OpenComic = {
         kind: 'local',
         key: opened.token,
         title: titleOfFile(path),
         where: whereIsFile(path),
         pageCount: opened.pageCount,
+        startPage: 0,
+        nextIssue: null,
       };
       window.webContents.send('comicOpened', comic);
       applyMenu();
@@ -83,6 +97,36 @@ function run(): void {
         title: TITLE,
         message: `Can't open ${titleOfFile(path)}`,
         detail: error instanceof ShownError ? error.message : "That file couldn't be opened.",
+        buttons: ['OK'],
+      });
+    }
+  }
+
+  // Opens issue [id] of the saved server's library, at the page the server has the reader up to.
+  async function openIssue(id: number): Promise<void> {
+    try {
+      const server = settings.get().server;
+      if (!server) throw new ShownError('Choose a server in the settings first.');
+      const [info, pageCount] = await Promise.all([fetchIssue(server, id), serverPages.pageCount(id)]);
+      await closeComic();
+      current = { kind: 'server', issue: id, pageCount };
+      const comic: OpenComic = {
+        kind: 'server',
+        key: String(id),
+        title: info.label,
+        where: 'Streaming from your server',
+        pageCount,
+        startPage: Math.min(info.currentPage, Math.max(pageCount - 1, 0)),
+        nextIssue: info.nextIssueId,
+      };
+      window.webContents.send('comicOpened', comic);
+      applyMenu();
+    } catch (error) {
+      await dialog.showMessageBox(window, {
+        type: 'error',
+        title: TITLE,
+        message: "Can't open that comic",
+        detail: error instanceof ShownError ? error.message : "The server couldn't be reached.",
         buttons: ['OK'],
       });
     }
@@ -135,7 +179,7 @@ function run(): void {
         buildMenu({
           platform: process.platform,
           recent,
-          enabled: enabledActions(openToken !== null, readerMode),
+          enabled: enabledActions(current !== null, readerMode),
           run: perform,
           openRecent: () => {},
         }),
@@ -154,6 +198,18 @@ function run(): void {
   });
   ipcMain.handle('openFile', () => chooseComic());
   ipcMain.handle('closeComic', () => closeComic());
+  ipcMain.handle('openIssue', async (_event, id: unknown) => {
+    if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) await openIssue(id);
+  });
+  ipcMain.handle('pageChanged', (_event, page: unknown) => {
+    if (current?.kind !== 'server' || typeof page !== 'number' || !Number.isSafeInteger(page)) return;
+    if (page >= 0 && page < current.pageCount) progress.report(current.issue, page, current.pageCount);
+  });
+  ipcMain.handle('getIssueLabel', async (_event, id: unknown) => {
+    const server = settings.get().server;
+    if (!server || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
+    return fetchIssue(server, id).then((info) => info.label, () => null);
+  });
   ipcMain.handle('setReaderMode', (_event, mode: unknown) => {
     readerMode = mode === 'scroll' ? 'scroll' : 'page';
     applyMenu();
@@ -186,6 +242,14 @@ function run(): void {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => localComics.closeAll());
+  // Whatever the server hasn't heard yet is sent, or saved for next time, before the app goes.
+  let quitting = false;
+  app.on('before-quit', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    quitting = true;
+    void progress.stop(2000).finally(() => app.quit());
+  });
 
   void app.whenReady().then(() => {
     // Electron's own fetch trusts the certificates the system does.
@@ -193,6 +257,7 @@ function run(): void {
     // The window, its menu and the native dialogs all take the saved theme from the start.
     nativeTheme.themeSource = nativeThemeSource(settings.get().theme);
     handlePageSchemes(protocol, serverPages, localComics);
+    progress.start();
     createWindow();
     applyMenu();
   });

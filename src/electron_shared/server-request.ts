@@ -1,7 +1,20 @@
 // Talking to a digib00age server. Every error thrown here has a message that can be shown as it is.
 
-/** An error whose message is fit to show the person as it is. */
-export class ShownError extends Error {}
+/** An error whose message is fit to show the person as it is. `status` is the server's HTTP status, when it answered with one. */
+export class ShownError extends Error {
+  status?: number;
+
+  constructor(message: string, options?: ErrorOptions & { status?: number }) {
+    super(message, options);
+    this.status = options?.status;
+  }
+}
+
+/** What to send besides asking: a method and a body of JSON. Without it, a plain GET. */
+export interface RequestOptions {
+  method?: 'GET' | 'POST';
+  json?: unknown;
+}
 
 // The app passes in Electron's own, which trusts the certificates the system does.
 let send: typeof fetch = fetch;
@@ -18,10 +31,16 @@ export async function serverRequest(
   path: string,
   signal: AbortSignal,
   notFound = "The server couldn't find that.",
+  options: RequestOptions = {},
 ): Promise<Response> {
   let response: Response;
   try {
-    response = await send(server + path, { redirect: 'error', signal });
+    response = await send(server + path, {
+      redirect: 'error',
+      signal,
+      method: options.method ?? 'GET',
+      ...(options.json !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.json) }),
+    });
   } catch (error) {
     const cause = String((error as Error).cause ?? error);
     throw new ShownError(
@@ -30,8 +49,8 @@ export async function serverRequest(
         : `The server at ${server} didn't answer.`,
     );
   }
-  if (response.status === 404) throw new ShownError(notFound);
-  if (!response.ok) throw new ShownError(`The server answered with an error (${response.status}).`);
+  if (response.status === 404) throw new ShownError(notFound, { status: 404 });
+  if (!response.ok) throw new ShownError(`The server answered with an error (${response.status}).`, { status: response.status });
   return response;
 }
 

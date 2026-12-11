@@ -194,3 +194,18 @@
 .rd-col { width: max-content; min-width: 100%; }
 .rd-sp { position: relative; margin: 0 auto; background: #14161a; }
 .rd-sp img { display: block; width: 100%; height: 100%; -webkit-user-drag: none; }
+
+/* "Issue complete" (approved at the v2.12 Item 0 mock-up). */
+.rd-prompt-shade { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.58); }
+.rd-prompt { width: 420px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 28px 28px 24px; text-align: center; background: #16181c; border: 1px solid #2c3038; border-radius: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
+.rd-prompt-tick { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #3fb877; background: rgba(63, 184, 119, 0.16); }
+.rd-prompt h2 { margin: 0 0 6px; font-size: 22px; font-weight: 800; }
+.rd-prompt p { margin: 0 0 22px; font-size: 14px; color: #9ba1ac; }
+.rd-prompt-buttons { display: flex; gap: 10px; }
+.rd-prompt-buttons button { flex: 1; height: 42px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--rd-text); }
+.rd-prompt-buttons button:disabled { opacity: 0.6; cursor: default; }
+.rd-prompt-stay { background: transparent; border: 1px solid #3a3f49; }
+.rd-prompt-stay:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.rd-prompt-next { background: #0a5fff; border: 1px solid #0a5fff; }
+.rd-prompt-next:hover:not(:disabled) { background: #2a73ff; }
+.rd-prompt-next kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
