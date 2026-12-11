@@ -1,17 +1,27 @@
 // The only things the window can ask for. Nothing else of Electron reaches it.
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ReaderApi, Settings } from '../shared/types.ts';
+import type { OpenComic, ReaderAction, ReaderApi, Settings } from '../shared/types.ts';
+
+// Listens for something the app sends, and returns the way to stop.
+function listen<T>(channel: string, callback: (value: T) => void): () => void {
+  const listener = (_event: unknown, value: T) => callback(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 const api: ReaderApi = {
   getAppInfo: () => ipcRenderer.invoke('getAppInfo'),
   openRuntimeLicences: () => ipcRenderer.invoke('openRuntimeLicences'),
   getSettings: () => ipcRenderer.invoke('getSettings'),
   updateSettings: (patch) => ipcRenderer.invoke('updateSettings', patch),
-  onSettings(callback) {
-    const listener = (_event: unknown, settings: Settings) => callback(settings);
-    ipcRenderer.on('settings', listener);
-    return () => ipcRenderer.removeListener('settings', listener);
-  },
+  onSettings: (callback) => listen<Settings>('settings', callback),
+  openFile: () => ipcRenderer.invoke('openFile'),
+  closeComic: () => ipcRenderer.invoke('closeComic'),
+  onComicOpened: (callback) => listen<OpenComic>('comicOpened', callback),
+  onMenuAction: (callback) => listen<ReaderAction>('menuAction', callback),
+  setFullScreen: (on) => ipcRenderer.invoke('setFullScreen', on),
+  isFullScreen: () => ipcRenderer.invoke('isFullScreen'),
+  onFullScreen: (callback) => listen<boolean>('fullScreen', callback),
 };
 
 contextBridge.exposeInMainWorld('reader', api);

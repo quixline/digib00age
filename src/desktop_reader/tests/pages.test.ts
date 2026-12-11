@@ -357,7 +357,7 @@ test('a file that is not a readable comic says why, in words fit to show', async
     await assert.rejects(open('text.cbz', 'just words'), { message: 'Not an archive this app can read' });
     await assert.rejects(open('cut.cbz', comicFile([{ name: '1.jpg', data: 'x' }]).subarray(0, 40)), { message: /damaged|incomplete|Not an archive/ });
     await assert.rejects(open('rar.cbr', Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00, 1, 2, 3])), {
-      message: 'Not an archive this app can read',
+      message: "This comic is a RAR file (.cbr), which this app can't open yet.",
     });
     await assert.rejects(open('empty.cbz', comicFile([{ name: 'readme.txt', data: 'no pictures' }])), { message: 'This comic has no pages.' });
     await assert.rejects(comics.open(join(folder, 'missing.cbz')), { message: "That file couldn't be found." });

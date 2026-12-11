@@ -1,0 +1,402 @@
+// The reader, in page mode: one page at a time, with the bars of the approved mock-up (v2.12 Item 0).
+// Scroll mode, progress, resume and "Next issue" come in the next steps of v2.12 Item 3.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { OpenComic, ReaderAction } from '../../../shared/types.ts';
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, FullScreen, Minus, PageMode, Plus, ScrollMode } from './icons.tsx';
+import { commandFor } from './keys.ts';
+import type { Command } from './keys.ts';
+import { clampZoom, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAround, ZOOM_STEP } from './layout.ts';
+import type { Fit, Point, Size } from './layout.ts';
+import './reader.css';
+
+/** How long the bars stay once the mouse is still. */
+const BARS_STAY_MS = 2500;
+/** How far the arrow keys move a page that is bigger than the window. */
+const ARROW_STEP = 100;
+/** A press that moves less than this is a click, not a drag. */
+const DRAG_FROM = 4;
+/** After one wheel turn of the page, the wheel must rest this long before it turns another. */
+const WHEEL_REST_MS = 250;
+/** What a double-click zooms to. */
+const DOUBLE_CLICK_ZOOM = 2;
+
+const FITS: { fit: Fit; name: string; key: string }[] = [
+  { fit: 'page', name: 'Fit page', key: '1' },
+  { fit: 'width', name: 'Fit width', key: '2' },
+  { fit: 'height', name: 'Fit height', key: '3' },
+  { fit: 'actual', name: 'Actual size', key: '4' },
+];
+
+export const pageUrl = (comic: OpenComic, page: number): string =>
+  comic.kind === 'local' ? `dgb-local://${comic.key}/${page}` : `dgb-server://page/${comic.key}/${page}`;
+
+interface State {
+  /** The page asked for, counting from 0. */
+  page: number;
+  /** The page on show and its own size: a page asked for is shown once it has loaded. */
+  shown: { page: number; w: number; h: number } | null;
+  fit: Fit;
+  zoom: number;
+  /** Where the page was put in the window; see `place`. */
+  at: Point;
+  view: Size;
+  idle: boolean;
+  fitOpen: boolean;
+  fullScreen: boolean;
+  failed: boolean;
+  /** Counts retries, so a page that failed is asked for again. */
+  attempt: number;
+  panning: boolean;
+}
+
+export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void }) {
+  const last = comic.pageCount - 1;
+  const [, redraw] = useState(0);
+  // The state lives in one object so a key or a wheel turn always sees the latest of it.
+  const state = useRef<State>({
+    page: 0,
+    shown: null,
+    fit: 'page',
+    zoom: 1,
+    at: { x: 0, y: 0 },
+    view: { w: 0, h: 0 },
+    idle: false,
+    fitOpen: false,
+    fullScreen: false,
+    failed: false,
+    attempt: 0,
+    panning: false,
+  }).current;
+  const update = (patch: Partial<State>) => {
+    Object.assign(state, patch);
+    redraw((n) => n + 1);
+  };
+  const view = useRef<HTMLDivElement>(null);
+  const overBars = useRef(false);
+  const hideTimer = useRef<number>(0);
+  const lastWheel = useRef(0);
+  const drag = useRef<{ x: number; y: number; at: Point; moved: boolean } | null>(null);
+  const ahead = useRef<HTMLImageElement | null>(null);
+
+  const pageSize = (): Size => (state.shown ? { w: state.shown.w, h: state.shown.h } : { w: 0, h: 0 });
+  const sizeNow = (): Size => drawnSize(state.fit, state.zoom, state.view, pageSize());
+  const centre = (): Point => ({ x: state.view.w / 2, y: state.view.h / 2 });
+
+  function goTo(page: number): void {
+    const target = Math.min(last, Math.max(0, page));
+    if (target !== state.page) update({ page: target, failed: false });
+  }
+
+  function zoomTo(zoom: number, focal: Point = centre()): void {
+    const next = zoomAround(state.fit, state.view, pageSize(), { zoom: state.zoom, at: state.at }, zoom, focal);
+    update({ zoom: next.zoom, at: next.at });
+  }
+
+  function setFit(fit: Fit): void {
+    update({ fit, zoom: 1, fitOpen: false, at: startAt(state.view, drawnSize(fit, 1, state.view, pageSize())) });
+  }
+
+  function pan(dx: number, dy: number): void {
+    update({ at: panBy(state.view, sizeNow(), state.at, dx, dy) });
+  }
+
+  function setFullScreen(on: boolean): void {
+    void window.reader.setFullScreen(on);
+  }
+
+  function run(command: Command): void {
+    const room = roomToMove(state.view, sizeNow(), state.at);
+    switch (command.type) {
+      case 'next':
+        return goTo(state.page + 1);
+      case 'previous':
+        return goTo(state.page - 1);
+      case 'first':
+        return goTo(0);
+      case 'last':
+        return goTo(last);
+      // A page bigger than the window scrolls before it turns.
+      case 'down':
+        return room.down ? pan(0, -ARROW_STEP) : goTo(state.page + 1);
+      case 'up':
+        return room.up ? pan(0, ARROW_STEP) : goTo(state.page - 1);
+      case 'screenDown':
+        return room.down ? pan(0, -state.view.h * 0.9) : goTo(state.page + 1);
+      case 'screenUp':
+        return room.up ? pan(0, state.view.h * 0.9) : goTo(state.page - 1);
+      case 'zoomIn':
+        return zoomTo(state.zoom * ZOOM_STEP);
+      case 'zoomOut':
+        return zoomTo(state.zoom / ZOOM_STEP);
+      case 'zoomReset':
+        return zoomTo(1);
+      case 'fit':
+        return setFit(command.fit);
+      case 'fullScreen':
+        return setFullScreen(!state.fullScreen);
+      case 'escape':
+        if (state.fitOpen) update({ fitOpen: false });
+        else if (state.fullScreen) setFullScreen(false);
+        else onBack();
+    }
+  }
+
+  function showBars(): void {
+    clearTimeout(hideTimer.current);
+    if (state.idle) update({ idle: false });
+    hideTimer.current = window.setTimeout(() => {
+      if (!overBars.current && !state.fitOpen) update({ idle: true });
+    }, BARS_STAY_MS);
+  }
+
+  // The latest of these, for the listeners set up once below.
+  const live = useRef({ run, showBars, setFit });
+  live.current = { run, showBars, setFit };
+
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      // A focused button or slider keeps the keys that work it.
+      const on = event.target instanceof HTMLElement ? event.target.tagName : '';
+      if (event.key === ' ' && (on === 'BUTTON' || on === 'INPUT')) return;
+      const command = commandFor(event);
+      if (!command) return;
+      event.preventDefault();
+      if (event.repeat && (command.type === 'fullScreen' || command.type === 'escape')) return;
+      live.current.showBars();
+      live.current.run(command);
+    };
+    // After a click, nothing in the bars keeps the keyboard.
+    const release = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+        document.activeElement.blur();
+      }
+    };
+    window.addEventListener('keydown', keys);
+    window.addEventListener('pointerup', release);
+    const stopMenu = window.reader.onMenuAction((action: ReaderAction) => {
+      const { run, setFit } = live.current;
+      if (action === 'zoomIn') run({ type: 'zoomIn' });
+      else if (action === 'zoomOut') run({ type: 'zoomOut' });
+      else if (action === 'actualSize') run({ type: 'zoomReset' });
+      else setFit(action === 'fitPage' ? 'page' : action === 'fitWidth' ? 'width' : action === 'fitHeight' ? 'height' : 'actual');
+    });
+    const stopFull = window.reader.onFullScreen((on) => update({ fullScreen: on }));
+    void window.reader.isFullScreen().then((on) => update({ fullScreen: on }));
+    const watch = new ResizeObserver(() => {
+      const box = view.current?.getBoundingClientRect();
+      if (!box) return;
+      const next = { w: box.width, h: box.height };
+      // The page stays where it is relative to the window's centre.
+      const size = drawnSize(state.fit, state.zoom, next, state.shown ? { w: state.shown.w, h: state.shown.h } : { w: 0, h: 0 });
+      update({ view: next, at: place(next, size, state.at) });
+    });
+    if (view.current) watch.observe(view.current);
+    live.current.showBars();
+    return () => {
+      window.removeEventListener('keydown', keys);
+      window.removeEventListener('pointerup', release);
+      stopMenu();
+      stopFull();
+      watch.disconnect();
+      clearTimeout(hideTimer.current);
+    };
+  }, []);
+
+  // The next page is asked for before it is turned to.
+  useEffect(() => {
+    if (state.page < last) {
+      ahead.current = new Image();
+      ahead.current.src = pageUrl(comic, state.page + 1);
+    }
+  }, [state.page, comic.key]);
+
+  function onLoad(event: Event): void {
+    const img = event.currentTarget as HTMLImageElement;
+    const shownPage = Number(img.currentSrc.slice(img.currentSrc.lastIndexOf('/') + 1));
+    const natural = { w: img.naturalWidth, h: img.naturalHeight };
+    // A new page starts at its top, at the zoom the last one had.
+    update({
+      shown: { page: shownPage, ...natural },
+      failed: false,
+      at: startAt(state.view, drawnSize(state.fit, state.zoom, state.view, natural)),
+    });
+  }
+
+  function onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    if (state.fitOpen) update({ fitOpen: false });
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, y: event.clientY, at: place(state.view, sizeNow(), state.at), moved: false };
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    const from = drag.current;
+    if (!from) return;
+    const dx = event.clientX - from.x;
+    const dy = event.clientY - from.y;
+    if (!from.moved && Math.hypot(dx, dy) < DRAG_FROM) return;
+    from.moved = true;
+    update({ panning: true, at: place(state.view, sizeNow(), { x: from.at.x + dx, y: from.at.y + dy }) });
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    const from = drag.current;
+    drag.current = null;
+    if (state.panning) update({ panning: false });
+    if (!from || from.moved || event.button !== 0) return;
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const zone = zoneOf(event.clientX - box.left, box.width);
+    if (zone === 'previous') goTo(state.page - 1);
+    else if (zone === 'next') goTo(state.page + 1);
+  }
+
+  // A double-click in the middle zooms in on that spot, or back out.
+  function onDoubleClick(event: MouseEvent): void {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (zoneOf(event.clientX - box.left, box.width) !== 'middle') return;
+    zoomTo(state.zoom > 1.001 ? 1 : DOUBLE_CLICK_ZOOM, { x: event.clientX - box.left, y: event.clientY - box.top });
+  }
+
+  function onWheel(event: WheelEvent): void {
+    event.preventDefault();
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (event.ctrlKey) {
+      zoomTo(clampZoom(state.zoom * Math.exp(-event.deltaY * 0.002)), { x: event.clientX - box.left, y: event.clientY - box.top });
+      return;
+    }
+    const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? state.view.h : 1;
+    const dx = event.deltaX * unit;
+    const dy = event.deltaY * unit;
+    const rested = performance.now() - lastWheel.current > WHEEL_REST_MS;
+    lastWheel.current = performance.now();
+    const room = roomToMove(state.view, sizeNow(), state.at);
+    // A page bigger than the window scrolls; once the wheel has rested at its end, the next turn changes page.
+    if ((dy > 0 && room.down) || (dy < 0 && room.up) || (dx > 0 && room.right) || (dx < 0 && room.left)) pan(-dx, -dy);
+    else if (rested && dy > 0) goTo(state.page + 1);
+    else if (rested && dy < 0) goTo(state.page - 1);
+  }
+
+  const shown = state.shown;
+  const size = sizeNow();
+  const at = place(state.view, size, state.at);
+  const room = roomToMove(state.view, size, state.at);
+  const canPan = room.up || room.down || room.left || room.right;
+  const share = last > 0 ? (state.page / last) * 100 : 100;
+  const fitName = FITS.find((f) => f.fit === state.fit)!.name;
+
+  return (
+    <div class={`rd${state.idle ? ' is-idle' : ''}`} onMouseMove={showBars}>
+      <div
+        ref={view}
+        class={`rd-view${canPan ? ' can-pan' : ''}${state.panning ? ' is-panning' : ''}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onDblClick={onDoubleClick}
+        onWheel={onWheel}
+      >
+        <img
+          key={state.attempt}
+          class={`rd-page${shown && !state.failed ? '' : ' is-unplaced'}`}
+          src={pageUrl(comic, state.page)}
+          alt={`Page ${state.page + 1}`}
+          draggable={false}
+          style={{ left: `${at.x}px`, top: `${at.y}px`, width: `${size.w}px`, height: `${size.h}px` }}
+          onLoad={onLoad}
+          onError={() => update({ failed: true })}
+        />
+        <div class={`rd-zone previous${state.page === 0 ? ' is-end' : ''}`}>
+          <span><ChevronLeft size={22} /></span>
+        </div>
+        <div class={`rd-zone next${state.page === last ? ' is-end' : ''}`}>
+          <span><ChevronRight size={22} /></span>
+        </div>
+      </div>
+
+      {state.failed && (
+        <div class="rd-problem" role="alert">
+          <div>Page {state.page + 1} couldn't be loaded.</div>
+          <button class="rd-back" onClick={() => update({ failed: false, attempt: state.attempt + 1 })}>Try again</button>
+        </div>
+      )}
+
+      <div class="rd-top" onPointerEnter={() => (overBars.current = true)} onPointerLeave={() => (overBars.current = false)}>
+        <button class="rd-back" onClick={onBack}>
+          <ArrowLeft />
+          Back
+          <kbd>Esc</kbd>
+        </button>
+        <div class="rd-title">
+          <h1>{comic.title}</h1>
+          <p>{comic.where}</p>
+        </div>
+      </div>
+
+      <div class="rd-bottom">
+        <div class="rd-bar" onPointerEnter={() => (overBars.current = true)} onPointerLeave={() => (overBars.current = false)}>
+          <button class="rd-icon" style={{ width: '36px' }} aria-label="Previous page" disabled={state.page === 0} onClick={() => goTo(state.page - 1)}>
+            <ChevronLeft />
+          </button>
+          <button class="rd-icon" style={{ width: '36px' }} aria-label="Next page" disabled={state.page === last} onClick={() => goTo(state.page + 1)}>
+            <ChevronRight />
+          </button>
+          <input
+            class="rd-slider"
+            type="range"
+            min={1}
+            max={Math.max(1, comic.pageCount)}
+            value={state.page + 1}
+            disabled={comic.pageCount < 2}
+            aria-label="Page"
+            style={{ '--share': `${share}%` } as Record<string, string>}
+            onInput={(event) => goTo(Number(event.currentTarget.value) - 1)}
+          />
+          <div class="rd-count">{state.page + 1} / {comic.pageCount}</div>
+          <div class="rd-sep" />
+          <div class="rd-modes">
+            <button disabled title="Scroll mode isn't available yet">
+              <ScrollMode />
+              Scroll
+            </button>
+            <button class="is-on" aria-pressed="true">
+              <PageMode />
+              Page
+            </button>
+          </div>
+          <div class="rd-sep" />
+          <div class="rd-fit">
+            <button class={state.fitOpen ? 'is-open' : ''} aria-label="Fit" aria-haspopup="menu" aria-expanded={state.fitOpen} onClick={() => update({ fitOpen: !state.fitOpen })}>
+              <span>{fitName}</span>
+              <ChevronDown />
+            </button>
+            {state.fitOpen && (
+              <div class="rd-menu" role="menu">
+                {FITS.map(({ fit, name, key }) => (
+                  <button key={fit} role="menuitemradio" aria-checked={fit === state.fit} class={fit === state.fit ? 'is-on' : ''} onClick={() => setFit(fit)}>
+                    <span class="tick">{fit === state.fit && <Check />}</span>
+                    <span class="name">{name}</span>
+                    <span class="rd-key">{key}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div class="rd-sep" />
+          <button class="rd-icon" style={{ width: '32px' }} aria-label="Zoom out" disabled={state.zoom <= 1} onClick={() => run({ type: 'zoomOut' })}>
+            <Minus />
+          </button>
+          <div class="rd-zoom">{Math.round(state.zoom * 100)}%</div>
+          <button class="rd-icon" style={{ width: '32px' }} aria-label="Zoom in" disabled={state.zoom >= 5} onClick={() => run({ type: 'zoomIn' })}>
+            <Plus />
+          </button>
+          <div class="rd-sep" />
+          <button class="rd-icon" style={{ width: '36px' }} aria-label="Full screen" title="Full screen (F11)" onClick={() => setFullScreen(!state.fullScreen)}>
+            <FullScreen />
+          </button>
+        </div>
+      </div>
+
+      <div class="rd-progress" style={{ width: `${((state.page + 1) / comic.pageCount) * 100}%` }} />
+    </div>
+  );
+}

@@ -19,7 +19,33 @@ export interface ReaderApi {
   updateSettings(patch: SettingsPatch): Promise<SettingsResult>;
   /** Called with the new settings whenever they change, from any window. Returns a way to stop listening. */
   onSettings(callback: (settings: Settings) => void): () => void;
+  /** Asks for the file dialog. The comic, if one is chosen, arrives through [onComicOpened]; a failure is shown by the app. */
+  openFile(): Promise<void>;
+  /** Tells the app the reader has been left, so it can let go of the comic. */
+  closeComic(): Promise<void>;
+  /** Called when a comic has been opened, by the File menu or [openFile]. */
+  onComicOpened(callback: (comic: OpenComic) => void): () => void;
+  /** Called when the View menu asks the reader to do something. */
+  onMenuAction(callback: (action: ReaderAction) => void): () => void;
+  setFullScreen(on: boolean): Promise<void>;
+  isFullScreen(): Promise<boolean>;
+  /** Called when the window enters or leaves full screen, by any means. */
+  onFullScreen(callback: (on: boolean) => void): () => void;
 }
+
+/** A comic the reader has been given. Its pages are read through the page address for its [kind] and [key]. */
+export interface OpenComic {
+  /** `local`: a file opened here (`dgb-local://<key>/<page>`). `server`: an issue on the server (`dgb-server://page/<key>/<page>`). */
+  kind: 'local' | 'server';
+  key: string;
+  title: string;
+  /** Where it is from, for the line under the title. */
+  where: string;
+  pageCount: number;
+}
+
+/** What the View menu can ask the reader to do. */
+export type ReaderAction = 'fitPage' | 'fitWidth' | 'fitHeight' | 'fitActual' | 'zoomIn' | 'zoomOut' | 'actualSize';
 
 export type Theme = 'auto' | 'light' | 'dark';
 export type ReadingMode = 'scroll' | 'page';

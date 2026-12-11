@@ -3,6 +3,7 @@
 // pages are asked for by token and number. A token is all the window can read.
 import { randomBytes } from 'node:crypto';
 import { ShownError } from '../../../../electron_shared/server-request.ts';
+import { ArchiveUnreadable, sniffArchive } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
 import { pageOrder, readPages } from '../archive/fingerprint.ts';
 import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
@@ -50,8 +51,8 @@ export class LocalComics {
   }
 
   /**
-   * Opens the comic at [path]. Throws a [ShownError] (an `ArchiveUnreadable` for a file that
-   * isn't a readable zip, which includes a `.cbr` until local CBR is built).
+   * Opens the comic at [path]. Throws a [ShownError] saying why a file can't be opened (a `.cbr`
+   * has its own message, since local CBR is built later).
    */
   async open(path: string): Promise<OpenedComic> {
     const source = new FileZipSource(path);
@@ -59,6 +60,11 @@ export class LocalComics {
     try {
       pages = await readPages(source);
     } catch (error) {
+      if (error instanceof ArchiveUnreadable && error.reason === 'notSupported') {
+        // A RAR is a real comic, only one this app can't open yet (local CBR is built later).
+        const kind = await sniffArchive(source).catch(() => 'unknown');
+        if (kind === 'rar4' || kind === 'rar5') throw new ShownError("This comic is a RAR file (.cbr), which this app can't open yet.");
+      }
       if (error instanceof FormatError) throw new ShownError(error.message);
       const code = (error as NodeJS.ErrnoException).code;
       throw new ShownError(code === 'ENOENT' ? "That file couldn't be found." : "That file couldn't be opened.");

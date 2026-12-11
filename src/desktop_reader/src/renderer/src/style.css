@@ -10,6 +10,7 @@
   letter-spacing: 0.02em;
 }
 .placeholder p { color: var(--text-2); }
+.placeholder button { margin-top: 12px; }
 
 .muted { color: var(--text-muted); font-size: 13px; }
 
