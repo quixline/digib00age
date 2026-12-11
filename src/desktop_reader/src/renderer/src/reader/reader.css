@@ -209,3 +209,21 @@
 .rd-prompt-next { background: #0a5fff; border: 1px solid #0a5fff; }
 .rd-prompt-next:hover:not(:disabled) { background: #2a73ff; }
 .rd-prompt-next kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
+
+/* A short note over the page, such as "Couldn't load your saved place for this file." */
+.rd-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  max-width: min(520px, 90%);
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--rd-bar);
+  border: 1px solid var(--rd-line);
+  color: var(--rd-text);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}

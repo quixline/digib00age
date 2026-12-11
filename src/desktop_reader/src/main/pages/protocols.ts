@@ -1,9 +1,12 @@
 // The three ways the window reads a picture: <img src="dgb-server://page/12/3"> (page 3 of
 // issue 12 on the saved server), <img src="dgb-server://cover/12/20261201"> (its cover, with the
 // server's version stamp if it has one) and <img src="dgb-local://<token>/3"> (page 3 of a comic
-// the main process opened). Nothing else is served, and the window never supplies an
+// the main process opened) and <img src="dgb-local://covers/<fingerprint>"> (the small picture the
+// device library keeps for a comic). Nothing else is served, and the window never supplies an
 // address or a file path.
 import type { Protocol } from 'electron';
+import { COVER_NAME } from '../library/covers.ts';
+import type { CoverStore } from '../library/covers.ts';
 import type { LocalComics } from './local-pages.ts';
 import { PageError } from './page-cache.ts';
 import type { PageData } from './page-cache.ts';
@@ -25,9 +28,10 @@ export function handlePageSchemes(
   protocol: Pick<Protocol, 'handle'>,
   pages: ServerPages,
   comics: LocalComics,
+  covers?: CoverStore,
 ): void {
   protocol.handle(SERVER_SCHEME, (request) => serverPageResponse(request, pages));
-  protocol.handle(LOCAL_SCHEME, (request) => localPageResponse(request, comics));
+  protocol.handle(LOCAL_SCHEME, (request) => localPageResponse(request, comics, covers));
 }
 
 type Asked = Pick<Request, 'url' | 'method'>;
@@ -59,6 +63,13 @@ export function parseLocalUrl(url: string): { token: string; page: number } | nu
   return { token: parts[0], page: Number(parts[1]) };
 }
 
+/** `dgb-local://covers/<fingerprint>`: the fingerprint, or null for anything else. Only 64 hex digits are ever taken, so no path can be named. */
+export function parseLocalCoverUrl(url: string): string | null {
+  const parts = partsOf(url, LOCAL_SCHEME);
+  if (!parts || parts.length !== 2 || parts[0] !== 'covers' || !COVER_NAME.test(parts[1])) return null;
+  return parts[1];
+}
+
 // The host and the path's pieces, in order. A query or fragment makes it not one of ours.
 function partsOf(url: string, scheme: string): string[] | null {
   let parsed: URL;
@@ -84,7 +95,13 @@ export async function serverPageResponse(request: Asked, pages: ServerPages): Pr
   return answer(() => pages.page(wanted.issue, wanted.page));
 }
 
-export async function localPageResponse(request: Asked, comics: LocalComics): Promise<Response> {
+export async function localPageResponse(request: Asked, comics: LocalComics, covers?: CoverStore): Promise<Response> {
+  const cover = parseLocalCoverUrl(request.url);
+  if (cover) {
+    if (request.method !== 'GET') return refusal(405, 'Not a cover.');
+    const found = covers ? await covers.read(cover) : null;
+    return found ? answer(async () => found) : refusal(404, 'No such cover.');
+  }
   const wanted = parseLocalUrl(request.url);
   if (request.method !== 'GET' || !wanted) return refusal(request.method !== 'GET' ? 405 : 404, 'Not a page.');
   return answer(() => comics.page(wanted.token, wanted.page));

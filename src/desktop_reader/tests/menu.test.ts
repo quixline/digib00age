@@ -118,9 +118,10 @@ test('no more than ten recent files are shown', () => {
   assert.equal(items.filter((i) => i.type !== 'separator').length, RECENT_SHOWN + 1); // the files and "Clear recent files"
 });
 
-test('with no comic open only opening a file, Settings, Exit, Full screen and About work', () => {
-  assert.deepEqual([...enabledActions(false, 'page')].sort(), ['about', 'exit', 'fullScreen', 'openFile', 'settings']);
-  assert.deepEqual([...enabledActions(false, 'scroll')].sort(), ['about', 'exit', 'fullScreen', 'openFile', 'settings']);
+// Local files and Manage folders wait for their screens (v2.12 Item 6 steps 3 and 4).
+test('with no comic open only opening a file, Recent, Settings, Exit, Full screen and About work', () => {
+  assert.deepEqual([...enabledActions(false, 'page')].sort(), ['about', 'clearRecent', 'exit', 'fullScreen', 'openFile', 'settings']);
+  assert.deepEqual([...enabledActions(false, 'scroll')].sort(), ['about', 'clearRecent', 'exit', 'fullScreen', 'openFile', 'settings']);
 });
 
 test('with a comic open the reader\'s items work, and Fit only in page mode', () => {

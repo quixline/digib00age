@@ -64,6 +64,132 @@ export interface ReaderApi {
   setRating(id: number, rating: number): Promise<void>;
   /** Called when the Options menu asks for the Settings screen. */
   onShowSettings(callback: () => void): () => void;
+
+  /** Tells the app the window is listening, so a comic named on the command line can be handed over. Call once, after subscribing. */
+  rendererReady(): Promise<void>;
+  /** Every comic on this PC the app lists (watched folders and files opened on their own), the folders, and the state of the scan. Never rejects. */
+  getLocalFiles(): Promise<LocalSnapshot>;
+  /** Called when the list changes: cards that were read, folders being scanned, or a call to ask for everything again. */
+  onLocalChanged(callback: (change: LocalChange) => void): () => void;
+  /** Shows the system's folder picker and watches the folder chosen. Rejects with a message fit to show. */
+  addFolder(): Promise<AddFolderResult>;
+  /** Stops watching a folder. The folder's files and everyone's saved places are untouched. */
+  removeFolder(tree: string): Promise<void>;
+  /** Lists the watched folders again now. Resolves when that is done. */
+  scanNow(): Promise<void>;
+  /** Shows the system's file picker and lists the comics chosen, without opening them. */
+  addFiles(): Promise<AddFilesResult>;
+  /** Opens a listed comic to read. A failure is shown by the app. */
+  readLocalFile(location: string): Promise<void>;
+  /** Marks a listed comic read or unread (its place goes back to the first page). Resolves with the card as it is now, or null if it can't be marked. */
+  markLocalRead(location: string, read: boolean): Promise<LocalFile | null>;
+  /** Shows the file in the system's file manager. */
+  showInFolder(location: string): Promise<void>;
+  /** Takes a comic opened on its own off the list. The file and its saved place are kept. */
+  removeOpened(location: string): Promise<void>;
+  /** The path of a file the window was given by a drop. Empty if the system can't say. Only the app can ask, so only the app can make it a path. */
+  pathForFile(file: File): string;
+  /** Opens the first of the dropped comics and lists them all. Resolves with how many were taken. */
+  openDropped(paths: string[]): Promise<DropResult>;
+  /** Called when the File menu asks for the Local files page. */
+  onShowLocalFiles(callback: () => void): () => void;
+  /** Called when the File menu asks for Manage folders. */
+  onShowManageFolders(callback: () => void): () => void;
+}
+
+/** Whether a listed comic is also on the server. Matching is v2.12 Item 7; until then everything is `notChecked`. */
+export type LocalStatus = 'serverAndDevice' | 'deviceOnly' | 'notChecked';
+
+/** Why a comic can't be read, in the words a card and the details panel say. */
+export interface UnreadableNotice {
+  short: string;
+  sentence: string;
+  hint: string | null;
+}
+
+/** One comic on this PC, as the Local files page shows it. */
+export interface LocalFile {
+  /** The file's path. Only a name for the app to look the file up by: the window never opens it. */
+  location: string;
+  /** The file's name without its ending, or the issue's name once matched. */
+  title: string;
+  fileName: string;
+  /** "On this PC · D:\Comics". */
+  where: string;
+  /** Null for a comic that can't be read, or one that hasn't been read yet. */
+  status: LocalStatus | null;
+  /** The watched folder it is in (its path), or null for a comic opened on its own. */
+  folder: string | null;
+  /** The folders between the watched folder and the file, joined by "/". */
+  path: string;
+  /** Opened on its own (and so can be taken off the list one by one). */
+  opened: boolean;
+  size: number | null;
+  pageCount: number | null;
+  /** A `dgb-local://covers/<fingerprint>` address, or null while there is none. */
+  cover: string | null;
+  fingerprint: string | null;
+  currentPage: number;
+  readState: ReadStatus;
+  /** When a page was last turned (ISO), or null. */
+  lastReadAt: string | null;
+  /** Can be opened to read: a zip, whatever it is called. False for a RAR, a broken file and a file gone from disk. */
+  supported: boolean;
+  /** Not read yet, so nothing is known about it. */
+  checking: boolean;
+  /** The file wasn't there when it was last tried. */
+  missing: boolean;
+  unreadable: UnreadableNotice | null;
+}
+
+/** A watched folder, for Manage folders and the Local files page. */
+export interface LocalFolder {
+  tree: string;
+  name: string;
+  fileCount: number;
+  reachable: boolean;
+  scanning: boolean;
+  /** Comics found so far in a scan under way. */
+  found: number;
+  /** When it was last listed in this run (ms since 1970), or null. */
+  checkedAt: number | null;
+}
+
+export interface LocalSnapshot {
+  /** In the order shown: most recently read first, then by title. */
+  files: LocalFile[];
+  folders: LocalFolder[];
+  /** The watched folders are being listed. */
+  scanning: boolean;
+  /** How many comics are still waiting to be read for their covers and page counts. */
+  pending: number;
+  /** False if the library's database couldn't be opened: nothing is kept, and the page says so. */
+  working: boolean;
+}
+
+/** Something on the Local files page changed. */
+export interface LocalChange {
+  /** Cards to swap in, each by its location. */
+  cards: LocalFile[];
+  folders: LocalFolder[];
+  scanning: boolean;
+  pending: number;
+  /** Ask for everything again (a scan ended, a folder was added or removed, a file was listed). */
+  reload: boolean;
+}
+
+export type AddFolderResult = { result: 'added' | 'alreadyIncluded' | 'cancelled' };
+export interface AddFilesResult {
+  /** Comics newly on the list. */
+  added: number;
+  /** Chosen files that were already listed. */
+  already: number;
+  /** Chosen files that aren't .cbz or .cbr. */
+  refused: number;
+}
+export interface DropResult {
+  taken: number;
+  refused: number;
 }
 
 /** A Libraries tab: one of the custom tabs the server shows in its own side menu. */
@@ -108,6 +234,8 @@ export interface OpenComic {
   startPage: number;
   /** The issue that follows, if the server has one; offered when the last page is passed. */
   nextIssue: number | null;
+  /** Something to say once the comic is open (its place couldn't be loaded, so nothing will be saved), or null. */
+  notice?: string | null;
 }
 
 /** What the View menu can ask the reader to do. */

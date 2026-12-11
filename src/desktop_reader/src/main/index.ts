@@ -1,9 +1,19 @@
 // The Electron part: the windows, the menu and the wiring. Behaviour lives in modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, shell } from 'electron';
 import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
-import type { AppInfo, FieldScope, OpenComic, ReadingMode } from '../shared/types.ts';
+import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalSnapshot, OpenComic, ReadingMode } from '../shared/types.ts';
+import { comicInArgv } from './library/argv.ts';
+import { COVER_WIDTH, CoverStore } from './library/covers.ts';
+import { DeviceStore } from './library/device-store.ts';
+import type { DeviceComic } from './library/device-store.ts';
+import { FileDetailsReader } from './library/file-details.ts';
+import { FolderService } from './library/folder-service.ts';
+import { LocalLibrary } from './library/local-library.ts';
+import { canonicalPath, comicEnding } from './library/location.ts';
+import { openPlace, savePage } from './library/places.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
 import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
 import { LocalComics } from './pages/local-pages.ts';
@@ -22,6 +32,8 @@ import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
 const TITLE = 'digib00age Reader';
+// Folders are listed again when the window gains focus, unless they were listed this recently.
+const FOCUS_SCAN_EVERY_MS = 15_000;
 const webPreferences = {
   preload: join(import.meta.dirname, '../preload/index.cjs'),
   contextIsolation: true,
@@ -48,13 +60,49 @@ function run(): void {
   });
   let window: BrowserWindow;
   let aboutWindow: BrowserWindow | null = null;
-  let recent: string[] = [];
+  const recentFiles = (): string[] => {
+    try {
+      return store?.opened().map((file) => file.location) ?? [];
+    } catch {
+      return [];
+    }
+  };
   const progress = new ProgressReporter({
     getServer: () => settings.get().server,
     file: join(app.getPath('userData'), 'progress-queue.json'),
   });
-  // The comic being read, if any: a local one by its token, a server one by its issue.
-  let current: { kind: 'local'; token: string } | { kind: 'server'; issue: number; pageCount: number } | null = null;
+  // The comic being read, if any: a local one by its token (and its saved place, if the library can keep one), a server one by its issue.
+  let current: { kind: 'local'; token: string; place: DeviceComic | null } | { kind: 'server'; issue: number; pageCount: number } | null = null;
+
+  // The device library: this PC's comics and where the reader was in each. If its database can't be opened the app still
+  // reads comics, only without a place saved for them.
+  let store: DeviceStore | null = null;
+  try {
+    store = new DeviceStore(join(app.getPath('userData'), 'device-library.db'));
+  } catch {
+    store = null;
+  }
+  // Electron's own image code reads JPEG and PNG only; a cover in another kind of picture is kept as the page.
+  const covers = new CoverStore(join(app.getPath('userData'), 'covers'), (page) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(page));
+    if (image.isEmpty()) return null;
+    const small = image.getSize().width > COVER_WIDTH ? image.resize({ width: COVER_WIDTH, quality: 'good' }) : image;
+    return new Uint8Array(small.toPNG());
+  });
+  let folderService: FolderService | null = null;
+  let library: LocalLibrary | null = null;
+  if (store) {
+    const opened = store;
+    folderService = new FolderService(opened, { onChange: () => library?.foldersChanged(!folderService?.busy) });
+    library = new LocalLibrary(opened, folderService, new FileDetailsReader(opened, { makeCover: (fingerprint, page) => covers.make(fingerprint, page) }), {
+      onChange: (change) => {
+        if (window && !window.isDestroyed()) window.webContents.send('localChanged', change);
+      },
+    });
+  }
+  // The window says when it is listening; a comic named on the command line waits until then.
+  let rendererReady = false;
+  let pendingOpen: string | null = comicInArgv(process.argv, process.cwd());
   let readerMode: ReadingMode = 'page';
 
   function createWindow(): void {
@@ -87,23 +135,42 @@ function run(): void {
     applyMenu();
   }
 
-  // Opens the comic at [path] and hands it to the reader, or says plainly why it can't be.
+  // Opens the comic at [path] and hands it to the reader, or says plainly why it can't be. The comic is listed with the
+  // others opened on their own, and opens at the page it was left on.
   async function openComic(path: string): Promise<void> {
     try {
+      if (library && comicEnding(path) && (await stat(path).then((info) => info.isFile(), () => false))) {
+        await library.listOpened([path]);
+        applyMenu();
+      }
       const opened = await localComics.open(path);
       await closeComic();
-      current = { kind: 'local', token: opened.token };
+      let place: DeviceComic | null = null;
+      let startPage = 0;
+      let notice: string | null = null;
+      try {
+        if (!store) throw new Error('No library.');
+        const kept = openPlace(store, { fingerprint: opened.fingerprint, name: opened.fileName, location: await canonicalPath(path), pageCount: opened.pageCount }, new Date());
+        place = kept.comic;
+        startPage = kept.startPage;
+      } catch {
+        // Read from the first page, and nothing is saved.
+        notice = "Couldn't load your saved place for this file.";
+      }
+      current = { kind: 'local', token: opened.token, place };
       const comic: OpenComic = {
         kind: 'local',
         key: opened.token,
         title: titleOfFile(path),
         where: whereIsFile(path),
         pageCount: opened.pageCount,
-        startPage: 0,
+        startPage,
         nextIssue: null,
+        notice,
       };
       window.webContents.send('comicOpened', comic);
       applyMenu();
+      library?.startPass();
     } catch (error) {
       await dialog.showMessageBox(window, {
         type: 'error',
@@ -183,6 +250,11 @@ function run(): void {
     else if (action === 'about') showAbout();
     else if (action === 'fullScreen') window.setFullScreen(!window.isFullScreen());
     else if (action === 'openFile') void chooseComic();
+    else if (action === 'clearRecent') {
+      library?.clearOpened();
+      applyMenu();
+    } else if (action === 'localFiles') void closeComic().then(() => window.webContents.send('showLocalFiles'));
+    else if (action === 'manageFolders') void closeComic().then(() => window.webContents.send('showManageFolders'));
     else if (action === 'settings') window.webContents.send('showSettings');
     else if (isReaderAction(action)) window.webContents.send('menuAction', action);
   }
@@ -192,10 +264,10 @@ function run(): void {
       Menu.buildFromTemplate(
         buildMenu({
           platform: process.platform,
-          recent,
+          recent: recentFiles(),
           enabled: enabledActions(current !== null, readerMode),
           run: perform,
-          openRecent: () => {},
+          openRecent: (file) => void openComic(file),
         }),
       ),
     );
@@ -298,7 +370,19 @@ function run(): void {
     if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) await openIssue(id);
   });
   ipcMain.handle('pageChanged', (_event, page: unknown) => {
-    if (current?.kind !== 'server' || typeof page !== 'number' || !Number.isSafeInteger(page)) return;
+    if (!current || typeof page !== 'number' || !Number.isSafeInteger(page)) return;
+    if (current.kind === 'local') {
+      // The place is kept on this PC; a database that won't take it must not interrupt reading.
+      const { place } = current;
+      if (store && place && page >= 0 && page < place.pageCount) {
+        try {
+          current.place = savePage(store, place, page, new Date());
+        } catch {
+          // Reading goes on; the next page turn tries again.
+        }
+      }
+      return;
+    }
     if (page >= 0 && page < current.pageCount) progress.report(current.issue, page, current.pageCount);
   });
   ipcMain.handle('getIssueLabel', async (_event, id: unknown) => {
@@ -312,6 +396,69 @@ function run(): void {
   });
   ipcMain.handle('setFullScreen', (_event, on: unknown) => window.setFullScreen(on === true));
   ipcMain.handle('isFullScreen', () => window.isFullScreen());
+  // --- the device library: this PC's comics ---
+  const noLibrary: LocalSnapshot = { files: [], folders: [], scanning: false, pending: 0, working: false };
+  const knownLocation = (value: unknown): string | null => (typeof value === 'string' && library?.knows(value) ? value : null);
+  const isFile = (path: string) => stat(path).then((info) => info.isFile(), () => false);
+  ipcMain.handle('rendererReady', () => {
+    rendererReady = true;
+    const wanted = pendingOpen;
+    pendingOpen = null;
+    if (wanted) void openComic(wanted);
+  });
+  ipcMain.handle('getLocalFiles', (): LocalSnapshot => (library ? library.snapshot() : noLibrary));
+  ipcMain.handle('addFolder', async (): Promise<AddFolderResult> => {
+    if (!folderService) throw new Error("The library can't be kept on this PC right now.");
+    const chosen = await dialog.showOpenDialog(window, { title: 'Add a folder of comics', properties: ['openDirectory'] });
+    if (chosen.canceled || !chosen.filePaths[0]) return { result: 'cancelled' };
+    return { result: await folderService.add(chosen.filePaths[0]) };
+  });
+  ipcMain.handle('removeFolder', (_event, tree: unknown) => {
+    if (typeof tree === 'string' && store?.folders().some((folder) => folder.tree === tree)) folderService?.remove(tree);
+  });
+  ipcMain.handle('scanNow', () => folderService?.scan());
+  ipcMain.handle('addFiles', async (): Promise<AddFilesResult> => {
+    const none = { added: 0, already: 0, refused: 0 };
+    if (!library) return none;
+    const chosen = await dialog.showOpenDialog(window, {
+      title: 'Add comics',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Comics', extensions: ['cbz', 'cbr'] }, { name: 'All files', extensions: ['*'] }],
+    });
+    if (chosen.canceled) return none;
+    const result = await library.listOpened(chosen.filePaths);
+    applyMenu();
+    return { added: result.added, already: result.already, refused: result.refused };
+  });
+  ipcMain.handle('readLocalFile', async (_event, location: unknown) => {
+    const known = knownLocation(location);
+    if (known) await openComic(known);
+  });
+  ipcMain.handle('markLocalRead', (_event, location: unknown, read: unknown) => {
+    const known = knownLocation(location);
+    return known && typeof read === 'boolean' ? library?.mark(known, read) ?? null : null;
+  });
+  ipcMain.handle('showInFolder', (_event, location: unknown) => {
+    const known = knownLocation(location);
+    if (known) shell.showItemInFolder(known);
+  });
+  ipcMain.handle('removeOpened', (_event, location: unknown) => {
+    const known = knownLocation(location);
+    if (known) library?.removeOpened(known);
+    applyMenu();
+  });
+  // A drop gives paths; each is checked here, since the window could say anything.
+  ipcMain.handle('openDropped', async (_event, paths: unknown): Promise<DropResult> => {
+    if (!Array.isArray(paths) || paths.length === 0 || paths.length > 200) return { taken: 0, refused: 0 };
+    const wanted = paths.filter((p): p is string => typeof p === 'string' && p !== '');
+    const comics: string[] = [];
+    for (const path of wanted) if (comicEnding(path) && (await isFile(path))) comics.push(path);
+    if (comics.length === 0) return { taken: 0, refused: paths.length };
+    if (library) await library.listOpened([...comics].reverse());
+    applyMenu();
+    await openComic(comics[0]);
+    return { taken: comics.length, refused: paths.length - comics.length };
+  });
   ipcMain.handle(
     'getAppInfo',
     (): AppInfo => ({
@@ -330,14 +477,20 @@ function run(): void {
   });
 
   // A second copy hands over to the first: bring its window forward.
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
     if (!window || window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
+    // `digib00age-reader a.cbz` (or a double-click on a comic once the app is its opener) opens it in the copy that is running.
+    const comic = comicInArgv(argv, workingDirectory);
+    if (comic) void openComic(comic);
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => localComics.closeAll());
+  app.on('will-quit', () => {
+    localComics.closeAll();
+    store?.close();
+  });
   // Whatever the server hasn't heard yet is sent, or saved for next time, before the app goes.
   let quitting = false;
   app.on('before-quit', (event) => {
@@ -352,10 +505,14 @@ function run(): void {
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     // The window, its menu and the native dialogs all take the saved theme from the start.
     nativeTheme.themeSource = nativeThemeSource(settings.get().theme);
-    handlePageSchemes(protocol, serverPages, localComics);
+    handlePageSchemes(protocol, serverPages, localComics, covers);
     progress.start();
     createWindow();
     applyMenu();
+    // Coming back to the window finds what changed in the watched folders while it was away.
+    window.on('focus', () => void folderService?.scanIfStale(FOCUS_SCAN_EVERY_MS));
+    void folderService?.scan();
+    library?.startPass();
   });
 }
 

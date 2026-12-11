@@ -174,3 +174,20 @@ test('every reason has its words, and conversion is only suggested where it help
   assert.equal(wordingFor('notSupported').hint, undefined);
   assert.match(fullWording('noChecksums'), /CRC-32\) the app needs to tell comics apart\. Convert it to CBZ/);
 });
+
+test('a file that has gone is noticed, and noticed again when it is put back', async (t) => {
+  const dir = scratch(t);
+  const file = join(dir, 'a.cbz');
+  writeFileSync(file, comic());
+  const store = new DeviceStore(':memory:');
+  t.after(() => store.close());
+  const r = reader(store, { made: [] });
+  assert.equal(await r.checkExists(file), false, 'there, and was never said to be missing: nothing changed');
+  renameSync(file, file + '.away');
+  assert.equal(await r.checkExists(file), true, 'it has just gone');
+  assert.equal(r.isMissing(file), true);
+  assert.equal(await r.checkExists(file), false, 'still gone: nothing new to report');
+  renameSync(file + '.away', file);
+  assert.equal(await r.checkExists(file), true, 'back');
+  assert.equal(r.isMissing(file), false);
+});

@@ -48,6 +48,11 @@ export class FolderService {
     this.#now = options.now ?? Date.now;
   }
 
+  /** Whether a folder is being listed, by a scan or by being added. */
+  get busy(): boolean {
+    return this.#scanning !== null || this.#listing !== null;
+  }
+
   isReachable(tree: string): boolean {
     return !this.#unreachable.has(tree);
   }

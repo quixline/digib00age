@@ -20,7 +20,12 @@ function Main() {
   // The series or issue pages open over the screen, and a count that says a comic has been read since.
   const [detail, setDetail] = useState<Detail[]>([]);
   const [refresh, setRefresh] = useState(0);
-  useEffect(() => window.reader.onComicOpened(setComic), []);
+  useEffect(() => {
+    const stop = window.reader.onComicOpened(setComic);
+    // Listening now: a comic named on the command line can be handed over.
+    void window.reader.rendererReady();
+    return stop;
+  }, []);
   if (!comic) return <Shell screen={screen} onScreen={setScreen} detail={detail} onDetail={setDetail} refresh={refresh} />;
   return (
     <Reader

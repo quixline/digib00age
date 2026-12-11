@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { ShownError } from '../../../../electron_shared/server-request.ts';
 import { ArchiveUnreadable, sniffArchive } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
-import { pageOrder, readPages } from '../archive/fingerprint.ts';
+import { fingerprintOf, pageOrder, readPages } from '../archive/fingerprint.ts';
 import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
 import type { ZipEntry } from '../archive/zip-reader.ts';
 import { PageCache, PageError } from './page-cache.ts';
@@ -34,6 +34,8 @@ export interface OpenedComic {
   pageCount: number;
   /** The file's name, without its folder, for the title bar. */
   fileName: string;
+  /** Of its pages, which is what a saved place is kept by. */
+  fingerprint: string;
 }
 
 interface Open {
@@ -73,7 +75,7 @@ export class LocalComics {
     if (names.length === 0) throw new ShownError('This comic has no pages.');
     const token = `c${randomBytes(16).toString('hex')}`;
     this.#open.set(token, { source, entries: names.map((name) => pages.get(name)!), names });
-    return { token, pageCount: names.length, fileName: path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1) };
+    return { token, pageCount: names.length, fingerprint: fingerprintOf(pages), fileName: path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1) };
   }
 
   /** Lets go of an opened comic and the pages kept for it. */

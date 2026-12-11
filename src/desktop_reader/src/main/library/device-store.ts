@@ -253,6 +253,14 @@ export class DeviceStore {
     });
   }
 
+  /** Whether the library lists the file at [location]: opened on its own, or found in a watched folder. */
+  knowsLocation(location: string): boolean {
+    return (
+      this.#all('SELECT 1 AS x FROM opened_files WHERE location = ?', location)[0] !== undefined ||
+      this.#all('SELECT 1 AS x FROM folder_files WHERE location = ?', location)[0] !== undefined
+    );
+  }
+
   // --- what was read from files ---
 
   #details(row: Row): FileDetails {

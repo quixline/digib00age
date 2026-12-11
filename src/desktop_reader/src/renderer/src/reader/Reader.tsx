@@ -60,6 +60,13 @@ interface State {
 export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void }) {
   const last = comic.pageCount - 1;
   const [, redraw] = useState(0);
+  // Something to say about this comic, shown for a few seconds (its saved place couldn't be loaded, say).
+  const [notice, setNotice] = useState<string | null>(comic.notice ?? null);
+  useEffect(() => {
+    if (!notice) return;
+    const hide = setTimeout(() => setNotice(null), 7000);
+    return () => clearTimeout(hide);
+  }, [notice]);
   // The state lives in one object so a key or a wheel turn always sees the latest of it.
   const state = useRef<State>({
     mode: null,
@@ -505,6 +512,12 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           </button>
         </div>
       </div>
+
+      {notice && (
+        <div class="rd-notice" role="status">
+          {notice}
+        </div>
+      )}
 
       {state.asking && comic.nextIssue !== null && (
         <NextPrompt issue={comic.nextIssue} busy={state.opening} onStay={() => update({ asking: false })} onNext={() => void openNext()} />

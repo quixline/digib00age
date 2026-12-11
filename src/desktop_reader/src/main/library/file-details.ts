@@ -91,6 +91,15 @@ export class FileDetailsReader {
     return this.#missing.has(location);
   }
 
+  /** Looks for the file itself, for a comic whose folder can't say whether it is still there. True if it has changed (gone, or back). */
+  async checkExists(location: string): Promise<boolean> {
+    const there = await fileExists(location);
+    const was = this.#missing.has(location);
+    if (there) this.#missing.delete(location);
+    else this.#missing.add(location);
+    return was === there;
+  }
+
   /**
    * The saved details, read afresh if [stamp] or [size] differs from what was saved or the cover has gone. [stamp] and
    * [size] are what is known about the file without opening it. Null if it can't be read. Never throws.
