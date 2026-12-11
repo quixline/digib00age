@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { AppInfo, OpenComic } from '../../shared/types.ts';
+import type { OpenComic } from '../../shared/types.ts';
 import { About } from './About.tsx';
 import { Reader } from './reader/Reader.tsx';
+import { HOME } from './shell/screens.ts';
+import type { Screen } from './shell/screens.ts';
+import { Shell } from './shell/Shell.tsx';
 
 declare global {
   interface Window {
@@ -9,27 +12,13 @@ declare global {
   }
 }
 
-// The foundation window: it only shows that the app, the bridge and the theme are wired together.
-function Foundation() {
-  const [info, setInfo] = useState<AppInfo | null>(null);
-  useEffect(() => {
-    void window.reader.getAppInfo().then(setInfo);
-  }, []);
-
-  return (
-    <main class="placeholder">
-      <h1 class="wordmark">digib00age</h1>
-      <p>{info ? `${info.name} · version ${info.version}` : ''}</p>
-      <button class="primary" onClick={() => void window.reader.openFile()}>Open a comic…</button>
-    </main>
-  );
-}
-
-// The main window: the reader while a comic is open, and until the library screens exist, the start page.
+// The main window: the reader while a comic is open, and otherwise the library screens. The screen is kept here
+// so that leaving the reader returns to where you were.
 function Main() {
   const [comic, setComic] = useState<OpenComic | null>(null);
+  const [screen, setScreen] = useState<Screen>(HOME);
   useEffect(() => window.reader.onComicOpened(setComic), []);
-  if (!comic) return <Foundation />;
+  if (!comic) return <Shell screen={screen} onScreen={setScreen} />;
   return (
     <Reader
       key={comic.key}

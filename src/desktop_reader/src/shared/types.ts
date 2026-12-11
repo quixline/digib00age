@@ -39,7 +39,36 @@ export interface ReaderApi {
   isFullScreen(): Promise<boolean>;
   /** Called when the window enters or leaves full screen, by any means. */
   onFullScreen(callback: (on: boolean) => void): () => void;
+  /** The Libraries tabs for the side menu, and whether the saved server could be reached for them. Never rejects. */
+  getNavigation(): Promise<Navigation>;
+  /** Tries an address as typed in Settings, without saving it: is there a digib00age library there? */
+  testConnection(address: string): Promise<ConnectionResult>;
+  /** Called when the Options menu asks for the Settings screen. */
+  onShowSettings(callback: () => void): () => void;
 }
+
+/** A Libraries tab: one of the custom tabs the server shows in its own side menu. */
+export interface LibraryTab {
+  id: number;
+  name: string;
+  /** `folder` opens Folder View; anything else opens Browse scoped to the tab. */
+  viewMode: 'flat' | 'folder';
+  basisType: string;
+}
+
+/** What the side menu is built from. */
+export interface Navigation {
+  tabs: LibraryTab[];
+  /** False when no server is set or it couldn't be reached: the menu's entries are then dimmed. */
+  online: boolean;
+  /** True when [tabs] are the copy saved from the last time the server answered. */
+  cached: boolean;
+  /** Why the server couldn't be used, in words fit to show, or null. */
+  problem: string | null;
+}
+
+/** The answer to Test connection. [address] is the address as the app will keep it. */
+export type ConnectionResult = { ok: true; address: string; tabs: number } | { ok: false; message: string };
 
 /** A comic the reader has been given. Its pages are read through the page address for its [kind] and [key]. */
 export interface OpenComic {

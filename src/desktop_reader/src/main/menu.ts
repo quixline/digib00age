@@ -141,8 +141,11 @@ const FIT_ACTIONS: readonly MenuAction[] = ['fitPage', 'fitWidth', 'fitHeight', 
 export const isReaderAction = (action: MenuAction): action is MenuAction & ReaderAction =>
   (READER_ACTIONS as readonly string[]).includes(action);
 
-/** The menu items that work now: always a few, and while a comic is open the reader's, less Fit in scroll mode. */
+/**
+ * The menu items that work now: always a few; Settings while the library screens show (it is one of them); and
+ * while a comic is open the reader's, less Fit in scroll mode.
+ */
 export function enabledActions(comicOpen: boolean, mode: ReadingMode): ReadonlySet<MenuAction> {
-  if (!comicOpen) return new Set(ALWAYS);
+  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings']);
   return new Set([...ALWAYS, ...READER_ACTIONS.filter((action) => mode === 'page' || !FIT_ACTIONS.includes(action))]);
 }

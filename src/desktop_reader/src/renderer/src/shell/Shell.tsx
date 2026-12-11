@@ -1,0 +1,149 @@
+// The library side of the app: the side menu, the top bar and the screen. While no comic is being read this is
+// the whole window. The screens themselves arrive step by step (v2.12 Item 4); until then each shows a short note.
+import { useEffect, useState } from 'preact/hooks';
+import type { Navigation } from '../../../shared/types.ts';
+import { SettingsDialog } from './SettingsDialog.tsx';
+import { SideMenu } from './SideMenu.tsx';
+import { TopBar } from './TopBar.tsx';
+import { resolveScreen, screenKey, screenTitle, searchPlaceholder } from './screens.ts';
+import type { Screen } from './screens.ts';
+import { useSettings } from './useSettings.ts';
+import './shell.css';
+
+const COLLAPSED_KEY = 'sideMenuCollapsed';
+
+interface Props {
+  screen: Screen;
+  onScreen(screen: Screen): void;
+}
+
+export function Shell({ screen, onScreen }: Props) {
+  const settings = useSettings();
+  const server = settings?.server ?? null;
+
+  // The side menu's tabs. Null while the server is being asked.
+  const [navigation, setNavigation] = useState<Navigation | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!settings) return;
+    let live = true;
+    setNavigation(null);
+    void window.reader.getNavigation().then((result) => {
+      if (!live) return;
+      setNavigation(result);
+      // A tab the server no longer has can't stay open.
+      if (result.online) {
+        const now = resolveScreen(screen, result.tabs);
+        if (now !== screen) onScreen(now);
+      }
+    });
+    return () => {
+      live = false;
+    };
+    // The screen is read when the answer arrives; asking again for every click would be wasteful.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server, attempt, settings === null]);
+
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  function toggleMenu() {
+    setCollapsed(!collapsed);
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? '0' : '1');
+  }
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => window.reader.onShowSettings(() => setSettingsOpen(true)), []);
+
+  // The search field is for the screen you are on, so it starts empty on each one, as the web's filters do.
+  const [search, setSearch] = useState('');
+  useEffect(() => setSearch(''), [screenKey(screen)]);
+
+  // Ctrl+F goes to the search field, as on the web.
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f' && !settingsOpen) {
+        event.preventDefault();
+        setFocusRequest((n) => n + 1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsOpen]);
+
+  // Without a server nothing can be chosen; while the server is being asked, the menu is left as it is.
+  const usable = server !== null && (navigation === null || navigation.online);
+
+  return (
+    <div class="shell">
+      <SideMenu
+        collapsed={collapsed}
+        active={screen}
+        tabs={navigation?.tabs ?? []}
+        enabled={usable}
+        onToggle={toggleMenu}
+        onSelect={onScreen}
+      />
+      <div class="main">
+        <TopBar
+          placeholder={searchPlaceholder(screen)}
+          value={search}
+          enabled={usable}
+          focusRequest={focusRequest}
+          onChange={setSearch}
+        />
+        <main class="screen">
+          <ScreenBody
+            screen={screen}
+            server={server}
+            navigation={navigation}
+            onRetry={() => setAttempt((n) => n + 1)}
+            onSettings={() => setSettingsOpen(true)}
+          />
+        </main>
+      </div>
+      {settingsOpen && settings && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
+    </div>
+  );
+}
+
+interface BodyProps {
+  screen: Screen;
+  server: string | null;
+  navigation: Navigation | null;
+  onRetry(): void;
+  onSettings(): void;
+}
+
+function ScreenBody({ screen, server, navigation, onRetry, onSettings }: BodyProps) {
+  if (!server) {
+    return (
+      <div class="note">
+        <h1>Choose your server</h1>
+        <p>Say where your digib00age library is, and it will show here.</p>
+        <div class="note-actions">
+          <button type="button" class="primary" onClick={onSettings}>Open Settings</button>
+          <button type="button" onClick={() => void window.reader.openFile()}>Open a comic…</button>
+        </div>
+      </div>
+    );
+  }
+  if (!navigation) return <p class="muted note">Connecting to {server}…</p>;
+  if (!navigation.online) {
+    return (
+      <div class="note">
+        <h1>Can't reach {server}</h1>
+        <p>{navigation.problem}</p>
+        <div class="note-actions">
+          <button type="button" class="primary" onClick={onRetry}>Retry</button>
+          <button type="button" onClick={onSettings}>Open Settings</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div class="note">
+      <div class="eyebrow">{screenTitle(screen).toUpperCase()}</div>
+      <p class="muted">This screen is built in a later step of the Desktop Reader.</p>
+    </div>
+  );
+}

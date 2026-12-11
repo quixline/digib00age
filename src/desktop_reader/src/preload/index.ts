@@ -26,6 +26,9 @@ const api: ReaderApi = {
   setFullScreen: (on) => ipcRenderer.invoke('setFullScreen', on),
   isFullScreen: () => ipcRenderer.invoke('isFullScreen'),
   onFullScreen: (callback) => listen<boolean>('fullScreen', callback),
+  getNavigation: () => ipcRenderer.invoke('getNavigation'),
+  testConnection: (address) => ipcRenderer.invoke('testConnection', address),
+  onShowSettings: (callback) => listen<undefined>('showSettings', () => callback()),
 };
 
 contextBridge.exposeInMainWorld('reader', api);

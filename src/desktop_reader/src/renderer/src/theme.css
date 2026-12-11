@@ -16,6 +16,7 @@
   --surface-card: #16181c;
   --surface-raised: #1f2228;
   --surface-sunken: #2a2e36;
+  --field-bg: #0d0e10;
   --border: #2c3038;
   --border-strong: #3a3f49;
   --text: #f2f4f7;
@@ -24,9 +25,11 @@
   --accent: #0a5fff;
   --accent-hover: #2e72ff;
   --accent-press: #0048d6;
+  --accent-text: #6a9cff; /* accent as text on the dark surfaces */
   --on-accent: #ffffff;
   --accent-tint: rgba(10, 95, 255, 0.16);
   --read-green: #3fb877;
+  --danger: #ff8a8a;
   --favourite-gold: #f0c419;
   --card-top: #1b2028;
   --card-bottom: #12161d;
@@ -42,6 +45,7 @@
     --surface-card: #d8e3ef;
     --surface-raised: #edf0f4;
     --surface-sunken: #e1e6ec;
+    --field-bg: #ffffff;
     --border: #c8d1dc;
     --border-strong: #aeb9c4;
     --text: #14161a;
@@ -49,6 +53,8 @@
     --text-muted: #5a606a; /* darker than the mobile app's #888e98, for the same reason */
     --accent-hover: #0048d6;
     --accent-press: #0039ab;
+    --accent-text: #0048d6;
+    --danger: #b3261e;
     --read-green: #2e9e60;
     --card-top: #d8e3ef;
     --card-bottom: #d8e3ef;

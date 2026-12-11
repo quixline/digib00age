@@ -118,9 +118,9 @@ test('no more than ten recent files are shown', () => {
   assert.equal(items.filter((i) => i.type !== 'separator').length, RECENT_SHOWN + 1); // the files and "Clear recent files"
 });
 
-test('with no comic open only opening a file, Exit, Full screen and About work', () => {
-  assert.deepEqual([...enabledActions(false, 'page')].sort(), ['about', 'exit', 'fullScreen', 'openFile']);
-  assert.deepEqual([...enabledActions(false, 'scroll')].sort(), ['about', 'exit', 'fullScreen', 'openFile']);
+test('with no comic open only opening a file, Settings, Exit, Full screen and About work', () => {
+  assert.deepEqual([...enabledActions(false, 'page')].sort(), ['about', 'exit', 'fullScreen', 'openFile', 'settings']);
+  assert.deepEqual([...enabledActions(false, 'scroll')].sort(), ['about', 'exit', 'fullScreen', 'openFile', 'settings']);
 });
 
 test('with a comic open the reader\'s items work, and Fit only in page mode', () => {
@@ -133,7 +133,7 @@ test('with a comic open the reader\'s items work, and Fit only in page mode', ()
   for (const action of ['readingScroll', 'readingPage', 'zoomIn', 'zoomOut', 'actualSize', 'openFile'] as const) {
     assert.ok(scroll.has(action), `${action} in scroll mode`);
   }
-  // Items for screens that don't exist yet stay greyed out.
+  // Settings is a library screen, so it waits until the reader is left; Local files has no screen yet.
   assert.ok(!page.has('settings') && !page.has('localFiles'));
 });
 

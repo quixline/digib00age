@@ -10,7 +10,9 @@ import { LocalComics } from './pages/local-pages.ts';
 import { handlePageSchemes, registerPageSchemes } from './pages/protocols.ts';
 import { ServerPages } from './pages/server-pages.ts';
 import { ProgressReporter } from './progress/progress-reporter.ts';
+import { testConnection } from './server/connection.ts';
 import { fetchIssue } from './server/issues.ts';
+import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
 const TITLE = 'digib00age Reader';
@@ -33,6 +35,11 @@ function run(): void {
   // The server is read from the saved settings at every request, so a change of address applies at once.
   const serverPages = new ServerPages({ getServer: () => settings.get().server });
   const localComics = new LocalComics();
+  // The side menu's Libraries tabs, kept between runs so their names still show when the server can't be reached.
+  const navigation = new NavigationService({
+    getServer: () => settings.get().server,
+    cache: createTabCache(join(app.getPath('userData'), 'libraries-cache.json')),
+  });
   let window: BrowserWindow;
   let aboutWindow: BrowserWindow | null = null;
   let recent: string[] = [];
@@ -170,6 +177,7 @@ function run(): void {
     else if (action === 'about') showAbout();
     else if (action === 'fullScreen') window.setFullScreen(!window.isFullScreen());
     else if (action === 'openFile') void chooseComic();
+    else if (action === 'settings') window.webContents.send('showSettings');
     else if (isReaderAction(action)) window.webContents.send('menuAction', action);
   }
 
@@ -196,6 +204,8 @@ function run(): void {
     }
     return result;
   });
+  ipcMain.handle('getNavigation', () => navigation.get());
+  ipcMain.handle('testConnection', (_event, address: unknown) => testConnection(address));
   ipcMain.handle('openFile', () => chooseComic());
   ipcMain.handle('closeComic', () => closeComic());
   ipcMain.handle('openIssue', async (_event, id: unknown) => {
