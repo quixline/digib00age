@@ -1,0 +1,152 @@
+// Reading what a comic's card shows, once, and keeping it: its page count, the fingerprint of its pages and its cover.
+// Only the zip's list of files is read, and the cover page; nothing else is unpacked.
+import { access } from 'node:fs/promises';
+import { ArchiveUnreadable, sniffArchive } from '../archive/archive-kind.ts';
+import { FormatError } from '../archive/format-error.ts';
+import { fingerprintOf, pageOrder, readPages } from '../archive/fingerprint.ts';
+import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
+import { MAX_PAGE_BYTES } from '../pages/server-pages.ts';
+import type { DeviceStore, FileDetails } from './device-store.ts';
+import type { Unreadable } from './unreadable.ts';
+
+/** What the first read of a comic finds. */
+export interface ComicFacts {
+  pageCount: number;
+  /** Of the pages, as every other copy of the comic has it; null for a comic with no pages. */
+  fingerprint: string | null;
+  /** The first page's picture, if it could be unpacked. */
+  cover: Uint8Array | null;
+}
+
+/** A RAR: a comic, but one this app can't read yet (local CBR is built later). */
+export class RarNotOpenable extends Error {
+  constructor() {
+    super("This comic is a RAR file (.cbr), which this app can't open yet.");
+    this.name = 'RarNotOpenable';
+  }
+}
+
+/** Reads [location]. Throws [RarNotOpenable], [ArchiveUnreadable] or the error from the disk. */
+export async function inspectComic(location: string): Promise<ComicFacts> {
+  const source = new FileZipSource(location);
+  let pages;
+  try {
+    pages = await readPages(source);
+  } catch (error) {
+    if (error instanceof ArchiveUnreadable && error.reason === 'notSupported') {
+      const kind = await sniffArchive(source).catch(() => 'unknown');
+      if (kind === 'rar4' || kind === 'rar5') throw new RarNotOpenable();
+    }
+    throw error;
+  }
+  const names = pageOrder(pages);
+  if (names.length === 0) return { pageCount: 0, fingerprint: null, cover: null };
+  const first = pages.get(names[0])!;
+  let cover: Uint8Array | null = null;
+  // A page the list says is huge is not worth unpacking for a thumbnail.
+  if (first.size <= MAX_PAGE_BYTES) {
+    try {
+      cover = await readZipEntry(source, first);
+    } catch (error) {
+      if (!(error instanceof FormatError)) throw error;
+    }
+  }
+  return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover };
+}
+
+export interface DetailsOptions {
+  /** Makes the small picture a card shows from a page and returns where it was kept, or null if it can't be made. */
+  makeCover(fingerprint: string, page: Uint8Array): Promise<string | null>;
+}
+
+const fileExists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
+export class FileDetailsReader {
+  readonly #store: DeviceStore;
+  readonly #options: DetailsOptions;
+  // Files whose cover couldn't be made, so they aren't read again every time.
+  readonly #noCover = new Set<string>();
+  // Reads under way, so that a file asked for twice is read once.
+  readonly #reading = new Map<string, Promise<FileDetails | null>>();
+  // Why the files last tried can't be read, and which have gone. Kept while the app runs only: a file can be mended or put back.
+  readonly #unreadable = new Map<string, Unreadable>();
+  readonly #missing = new Set<string>();
+
+  constructor(store: DeviceStore, options: DetailsOptions) {
+    this.#store = store;
+    this.#options = options;
+  }
+
+  /** Why the last read of [location] failed, or undefined if it didn't. */
+  unreadable(location: string): Unreadable | undefined {
+    return this.#unreadable.get(location);
+  }
+
+  /** Whether the last read of [location] found no such file. */
+  isMissing(location: string): boolean {
+    return this.#missing.has(location);
+  }
+
+  /**
+   * The saved details, read afresh if [stamp] or [size] differs from what was saved or the cover has gone. [stamp] and
+   * [size] are what is known about the file without opening it. Null if it can't be read. Never throws.
+   */
+  read(location: string, stamp: number | null, size: number | null): Promise<FileDetails | null> {
+    const key = `${stamp}|${size}|${location}`;
+    const under = this.#reading.get(key);
+    if (under) return under;
+    const started = this.#read(location, stamp, size).finally(() => this.#reading.delete(key));
+    this.#reading.set(key, started);
+    return started;
+  }
+
+  async #read(location: string, stamp: number | null, size: number | null): Promise<FileDetails | null> {
+    try {
+      const saved = this.#store.details(location);
+      if (saved && saved.stamp === stamp && (size === null || saved.size === size) && (await this.#complete(saved))) {
+        this.#forget(location);
+        return saved;
+      }
+      const facts = await inspectComic(location);
+      this.#forget(location);
+      if (facts.fingerprint === null) {
+        // A comic with no pages is nothing to read or to tell apart.
+        this.#unreadable.set(location, 'notSupported');
+        return null;
+      }
+      let coverPath: string | null = null;
+      if (facts.cover) coverPath = await this.#options.makeCover(facts.fingerprint, facts.cover).catch(() => null);
+      if (coverPath === null) this.#noCover.add(location);
+      const details: FileDetails = { location, size, stamp, pageCount: facts.pageCount, fingerprint: facts.fingerprint, coverPath };
+      try {
+        this.#store.saveDetails(details);
+      } catch {
+        // Read again next time.
+      }
+      return details;
+    } catch (error) {
+      this.#forget(location);
+      if (error instanceof RarNotOpenable) this.#unreadable.set(location, 'rarYet');
+      else if (error instanceof ArchiveUnreadable) this.#unreadable.set(location, error.reason);
+      else if (error instanceof FormatError) this.#unreadable.set(location, 'damaged');
+      else if ((error as NodeJS.ErrnoException).code === 'ENOENT') this.#missing.add(location);
+      else this.#unreadable.set(location, 'notSupported');
+      return null;
+    }
+  }
+
+  #forget(location: string): void {
+    this.#unreadable.delete(location);
+    this.#missing.delete(location);
+  }
+
+  async #complete(saved: FileDetails): Promise<boolean> {
+    if (saved.fingerprint === null) return false;
+    if (saved.coverPath === null) return this.#noCover.has(saved.location);
+    return fileExists(saved.coverPath);
+  }
+}
