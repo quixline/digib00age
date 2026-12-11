@@ -1,5 +1,6 @@
-// The two ways the window reads a page: <img src="dgb-server://page/12/3"> (page 3 of
-// issue 12 on the saved server) and <img src="dgb-local://<token>/3"> (page 3 of a comic
+// The three ways the window reads a picture: <img src="dgb-server://page/12/3"> (page 3 of
+// issue 12 on the saved server), <img src="dgb-server://cover/12/20261201"> (its cover, with the
+// server's version stamp if it has one) and <img src="dgb-local://<token>/3"> (page 3 of a comic
 // the main process opened). Nothing else is served, and the window never supplies an
 // address or a file path.
 import type { Protocol } from 'electron';
@@ -33,6 +34,7 @@ type Asked = Pick<Request, 'url' | 'method'>;
 
 const NUMBER = /^(?:0|[1-9]\d{0,12})$/;
 const TOKEN = /^c[0-9a-f]{32}$/;
+const VERSION = /^[A-Za-z0-9._-]{1,40}$/;
 
 /** `dgb-server://page/<issue>/<page>`: the issue and page, or null for anything else. */
 export function parseServerUrl(url: string): { issue: number; page: number } | null {
@@ -40,6 +42,14 @@ export function parseServerUrl(url: string): { issue: number; page: number } | n
   if (!parts || parts.length !== 3 || parts[0] !== 'page') return null;
   if (!NUMBER.test(parts[1]) || !NUMBER.test(parts[2])) return null;
   return { issue: Number(parts[1]), page: Number(parts[2]) };
+}
+
+/** `dgb-server://cover/<issue>[/<version>]`: the issue and the version stamp, or null for anything else. */
+export function parseCoverUrl(url: string): { issue: number; version: string | null } | null {
+  const parts = partsOf(url, SERVER_SCHEME);
+  if (!parts || parts[0] !== 'cover' || parts.length < 2 || parts.length > 3) return null;
+  if (!NUMBER.test(parts[1]) || (parts[2] !== undefined && !VERSION.test(parts[2]))) return null;
+  return { issue: Number(parts[1]), version: parts[2] ?? null };
 }
 
 /** `dgb-local://<token>/<page>`: the token and page, or null for anything else. */
@@ -64,6 +74,11 @@ function partsOf(url: string, scheme: string): string[] | null {
 }
 
 export async function serverPageResponse(request: Asked, pages: ServerPages): Promise<Response> {
+  const cover = parseCoverUrl(request.url);
+  if (cover) {
+    if (request.method !== 'GET') return refusal(405, 'Not a cover.');
+    return answer(() => pages.cover(cover.issue, cover.version));
+  }
   const wanted = parseServerUrl(request.url);
   if (request.method !== 'GET' || !wanted) return refusal(request.method !== 'GET' ? 405 : 404, 'Not a page.');
   return answer(() => pages.page(wanted.issue, wanted.page));

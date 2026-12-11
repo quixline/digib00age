@@ -43,6 +43,8 @@ export interface ReaderApi {
   getNavigation(): Promise<Navigation>;
   /** Tries an address as typed in Settings, without saving it: is there a digib00age library there? */
   testConnection(address: string): Promise<ConnectionResult>;
+  /** The server's library as cards (one per series or single), all of it or one Libraries tab's. Rejects with a message fit to show. */
+  getLibrary(scope: LibraryScope): Promise<LibraryCard[]>;
   /** Called when the Options menu asks for the Settings screen. */
   onShowSettings(callback: () => void): () => void;
 }
@@ -106,3 +108,52 @@ export interface Settings {
 export type SettingsPatch = Partial<Omit<Settings, 'server'>> & { server?: string | null };
 
 export type SettingsResult = { ok: true; settings: Settings } | { ok: false; message: string };
+
+/** Which part of the library to fetch: a Libraries tab by its id, or all of it. */
+export interface LibraryScope {
+  tabId: number | null;
+}
+
+/**
+ * One card of `GET /api/library`: a series, or a single issue. Same fields the web and mobile libraries use, under
+ * this app's own names. [cover] is a `dgb-server://cover/...` address the window can show, or null.
+ */
+export interface LibraryCard {
+  /** `series_anchor_id`: the issue the card stands for (a Single's own issue, a series' first). */
+  id: number;
+  name: string;
+  publisher: string | null;
+  year: number | null;
+  genres: string[];
+  formats: string[];
+  ageRatings: string[];
+  writers: string[];
+  hasBw: boolean;
+  issueCount: number;
+  unreadCount: number;
+  readCount: number;
+  readingCount: number;
+  /** Which of the Unread / Reading / Read lists the card belongs to, decided by the server. */
+  matchUnread: boolean;
+  matchReading: boolean;
+  matchRead: boolean;
+  favourite: boolean;
+  flagged: boolean;
+  /** The reader's own star rating, 1 to 5. */
+  rating: number | null;
+  cover: string | null;
+  /** `Series` or `Singles`. */
+  formatGroup: string;
+  summary: string | null;
+  /** A Single's page count, and where the reader is in it. */
+  pageCount: number | null;
+  currentPage: number;
+  /** A card for one issue standing in a queue rather than a series: its number. */
+  linkAsIssue: boolean;
+  number: string | null;
+  /** The newest publication date of any issue, for sorting by Newest. */
+  latestYear: number | null;
+  latestMonth: number | null;
+  /** When the newest issue was added, in milliseconds, or 0, for sorting by Recent. */
+  addedAt: number;
+}

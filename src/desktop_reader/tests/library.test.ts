@@ -1,0 +1,191 @@
+// The library as cards, and its covers (v2.12 Item 4, step 2).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { parseCoverUrl, parseServerUrl, serverPageResponse } from '../src/main/pages/protocols.ts';
+import { ServerPages } from '../src/main/pages/server-pages.ts';
+import { coverAddress, fetchLibrary, parseLibrary, parseScope, toCard } from '../src/main/server/library.ts';
+
+const SERIES = {
+  series: 'Neon Harbour',
+  title: 'ignored',
+  issue_count: 12,
+  unread_count: 9,
+  read_count: 2,
+  reading_count: 1,
+  cover_path: '/api/cover/42?v=20261201101500',
+  publisher: 'Tidewater Press',
+  year: 2019,
+  format_group: 'Series',
+  page_count: 24,
+  current_page: 3,
+  summary: 'A salvage diver finds a signal.',
+  genres: ['Sci-Fi', 'Noir'],
+  writers: ['Maya Okafor'],
+  formats: ['Trade Paperback'],
+  age_ratings: ['Teen'],
+  has_bw: false,
+  series_anchor_id: 42,
+  favorites: true,
+  flagged_for_review: false,
+  personal_rating: 4,
+  match_unread: false,
+  match_reading: true,
+  match_read: false,
+  date_added: '2026-11-02T10:00:00',
+  latest_year: 2023,
+  latest_month: 5,
+};
+
+test('a card is read from the server\'s words, field by field', () => {
+  assert.deepEqual(toCard(SERIES), {
+    id: 42,
+    name: 'Neon Harbour',
+    publisher: 'Tidewater Press',
+    year: 2019,
+    genres: ['Sci-Fi', 'Noir'],
+    formats: ['Trade Paperback'],
+    ageRatings: ['Teen'],
+    writers: ['Maya Okafor'],
+    hasBw: false,
+    issueCount: 12,
+    unreadCount: 9,
+    readCount: 2,
+    readingCount: 1,
+    matchUnread: false,
+    matchReading: true,
+    matchRead: false,
+    favourite: true,
+    flagged: false,
+    rating: 4,
+    cover: 'dgb-server://cover/42/20261201101500',
+    formatGroup: 'Series',
+    summary: 'A salvage diver finds a signal.',
+    pageCount: 24,
+    currentPage: 3,
+    linkAsIssue: false,
+    number: null,
+    latestYear: 2023,
+    latestMonth: 5,
+    addedAt: Date.parse('2026-11-02T10:00:00'),
+  });
+});
+
+test('a card without an id or a name is dropped, and a missing field takes its quiet default', () => {
+  assert.equal(toCard(null), null);
+  assert.equal(toCard('card'), null);
+  assert.equal(toCard({ series: 'No id' }), null);
+  assert.equal(toCard({ series_anchor_id: 1, series: '  ' }), null);
+  assert.equal(toCard({ series_anchor_id: 0, series: 'Zero' }), null);
+  const bare = toCard({ series_anchor_id: 7, series: 'Bare', issue_count: 3, unread_count: 3 })!;
+  assert.equal(bare.cover, null);
+  assert.deepEqual(bare.genres, []);
+  assert.equal(bare.formatGroup, 'Series');
+  assert.equal(bare.favourite, false);
+  assert.equal(bare.rating, null);
+  assert.equal(bare.addedAt, 0);
+  assert.equal(bare.latestYear, null);
+});
+
+test('a server that predates the status flags is read as the mobile app reads it', () => {
+  const old = toCard({ series_anchor_id: 1, series: 'Old', issue_count: 4, unread_count: 4, read_count: 0, reading_count: 0 })!;
+  assert.deepEqual([old.matchUnread, old.matchReading, old.matchRead], [true, false, false]);
+  const part = toCard({ series_anchor_id: 1, series: 'Part', issue_count: 4, unread_count: 2, read_count: 1, reading_count: 1 })!;
+  assert.deepEqual([part.matchUnread, part.matchReading, part.matchRead], [false, true, true]);
+});
+
+test('a rating outside one to five, and a latest date missing from the card, are handled', () => {
+  assert.equal(toCard({ ...SERIES, personal_rating: 0 })!.rating, null);
+  assert.equal(toCard({ ...SERIES, personal_rating: 6 })!.rating, null);
+  const issueLike = toCard({ ...SERIES, latest_year: undefined, latest_month: undefined, year: 2001, month: 6 })!;
+  assert.deepEqual([issueLike.latestYear, issueLike.latestMonth], [2001, 6]);
+  assert.equal(toCard({ ...SERIES, date_added: 'not a date' })!.addedAt, 0);
+});
+
+test('only a cover path the server really uses becomes a cover address', () => {
+  assert.equal(coverAddress('/api/cover/42'), 'dgb-server://cover/42');
+  assert.equal(coverAddress('/api/cover/42?v=2026'), 'dgb-server://cover/42/2026');
+  for (const bad of ['/api/cover/x', '/api/cover/42?v=a/b', '/api/cover/42?w=1', 'http://elsewhere/api/cover/42', '/api/page/1/2', '', null, 5]) {
+    assert.equal(coverAddress(bad), null, String(bad));
+  }
+});
+
+test('a library answer is a list of cards, and anything else is not an answer', () => {
+  assert.deepEqual(parseLibrary([]), []);
+  assert.equal(parseLibrary([SERIES, { nonsense: true }, null])!.length, 1);
+  for (const bad of [null, {}, 'x', 5]) assert.equal(parseLibrary(bad), null);
+});
+
+test('the window can only ask for all of the library or one tab by its number', () => {
+  assert.deepEqual(parseScope({ tabId: null }), { tabId: null });
+  assert.deepEqual(parseScope({ tabId: 3 }), { tabId: 3 });
+  for (const bad of [null, undefined, 3, {}, { tabId: 0 }, { tabId: -1 }, { tabId: 1.5 }, { tabId: '3' }, []]) {
+    assert.equal(parseScope(bad), null, JSON.stringify(bad));
+  }
+});
+
+async function libraryServer() {
+  const asked: string[] = [];
+  let covers = 0;
+  const server: Server = createServer((request, response) => {
+    asked.push(request.url!);
+    if (request.url === '/api/library') response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([SERIES]));
+    else if (request.url === '/api/library?tab_id=3') response.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+    else if (request.url === '/api/library?tab_id=9') response.writeHead(404).end();
+    else if (request.url?.startsWith('/api/cover/42')) {
+      covers++;
+      response.writeHead(200, { 'Content-Type': 'image/jpeg' }).end('cover-bytes');
+    } else if (request.url === '/api/cover/43') response.writeHead(200, { 'Content-Type': 'text/html' }).end('<html>');
+    else response.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    asked,
+    covers: () => covers,
+    close: () => new Promise<void>((resolve) => (server.closeAllConnections(), server.close(() => resolve()))),
+  };
+}
+
+test('the whole library, or one tab\'s, is asked for; a tab that is gone says so', async (t) => {
+  const fake = await libraryServer();
+  t.after(() => fake.close());
+  assert.equal((await fetchLibrary(fake.origin, { tabId: null }))[0].name, 'Neon Harbour');
+  assert.deepEqual(await fetchLibrary(fake.origin, { tabId: 3 }), []);
+  await assert.rejects(() => fetchLibrary(fake.origin, { tabId: 9 }), /no longer on the server/);
+  assert.deepEqual(fake.asked, ['/api/library', '/api/library?tab_id=3', '/api/library?tab_id=9']);
+});
+
+test('a cover address is told apart from a page address', () => {
+  assert.deepEqual(parseCoverUrl('dgb-server://cover/42/2026'), { issue: 42, version: '2026' });
+  assert.deepEqual(parseCoverUrl('dgb-server://cover/42'), { issue: 42, version: null });
+  for (const bad of ['dgb-server://cover', 'dgb-server://cover/x', 'dgb-server://cover/42/a/b', 'dgb-server://cover/42/a b', 'dgb-server://cover/42?v=1', 'dgb-server://page/1/2', 'dgb-local://cover/42']) {
+    assert.equal(parseCoverUrl(bad), null, bad);
+  }
+  assert.equal(parseServerUrl('dgb-server://cover/42/2026'), null);
+});
+
+test('a cover is fetched once and kept, a changed version is a new cover, and trouble is a status', async (t) => {
+  const fake = await libraryServer();
+  t.after(() => fake.close());
+  const pages = new ServerPages({ getServer: () => fake.origin });
+  const get = (url: string) => serverPageResponse({ url, method: 'GET' }, pages);
+  const first = await get('dgb-server://cover/42/20261201101500');
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await first.text(), 'cover-bytes');
+  await get('dgb-server://cover/42/20261201101500');
+  assert.equal(fake.covers(), 1);
+  await get('dgb-server://cover/42/20261202000000');
+  assert.equal(fake.covers(), 2);
+  assert.ok(fake.asked.includes('/api/cover/42?v=20261201101500'));
+  assert.equal((await get('dgb-server://cover/99')).status, 404);
+  assert.equal((await get('dgb-server://cover/43')).status, 502); // not a picture
+  assert.equal((await serverPageResponse({ url: 'dgb-server://cover/42', method: 'POST' }, pages)).status, 405);
+  const none = new ServerPages({ getServer: () => null });
+  assert.equal((await serverPageResponse({ url: 'dgb-server://cover/42', method: 'GET' }, none)).status, 404);
+  const down = new ServerPages({ getServer: () => 'http://127.0.0.1:1' });
+  assert.equal((await serverPageResponse({ url: 'dgb-server://cover/42', method: 'GET' }, down)).status, 502);
+});

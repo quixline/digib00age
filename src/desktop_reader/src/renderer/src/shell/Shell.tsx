@@ -1,7 +1,8 @@
 // The library side of the app: the side menu, the top bar and the screen. While no comic is being read this is
-// the whole window. The screens themselves arrive step by step (v2.12 Item 4); until then each shows a short note.
+// the whole window. The screens themselves arrive step by step (v2.12 Item 4); until then Home and Folder View show a short note.
 import { useEffect, useState } from 'preact/hooks';
 import type { Navigation } from '../../../shared/types.ts';
+import { Browse } from '../browse/Browse.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -96,6 +97,7 @@ export function Shell({ screen, onScreen }: Props) {
             screen={screen}
             server={server}
             navigation={navigation}
+            titlesPerPage={settings?.titlesPerPage ?? 25}
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
           />
@@ -110,11 +112,12 @@ interface BodyProps {
   screen: Screen;
   server: string | null;
   navigation: Navigation | null;
+  titlesPerPage: number;
   onRetry(): void;
   onSettings(): void;
 }
 
-function ScreenBody({ screen, server, navigation, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, server, navigation, titlesPerPage, onRetry, onSettings }: BodyProps) {
   if (!server) {
     return (
       <div class="note">
@@ -139,6 +142,11 @@ function ScreenBody({ screen, server, navigation, onRetry, onSettings }: BodyPro
         </div>
       </div>
     );
+  }
+  // Browse serves every list and the Libraries tabs that are not Folder View. A new key per screen starts its
+  // filters afresh, as the web's do.
+  if (screen.kind === 'browse' || (screen.kind === 'library' && screen.tab.viewMode !== 'folder')) {
+    return <Browse key={screenKey(screen)} screen={screen} server={server} titlesPerPage={titlesPerPage} />;
   }
   return (
     <div class="note">

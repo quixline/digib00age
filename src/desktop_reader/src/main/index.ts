@@ -12,6 +12,7 @@ import { ServerPages } from './pages/server-pages.ts';
 import { ProgressReporter } from './progress/progress-reporter.ts';
 import { testConnection } from './server/connection.ts';
 import { fetchIssue } from './server/issues.ts';
+import { fetchLibrary, parseScope } from './server/library.ts';
 import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
@@ -205,6 +206,18 @@ function run(): void {
     return result;
   });
   ipcMain.handle('getNavigation', () => navigation.get());
+  ipcMain.handle('getLibrary', async (_event, scope: unknown) => {
+    const wanted = parseScope(scope);
+    const server = settings.get().server;
+    // Errors cross to the window as plain messages, so what is shown is exactly what was meant to be.
+    if (!wanted) throw new Error("That isn't part of the library.");
+    if (!server) throw new Error('Choose a server in the settings first.');
+    try {
+      return await fetchLibrary(server, wanted);
+    } catch (error) {
+      throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
+    }
+  });
   ipcMain.handle('testConnection', (_event, address: unknown) => testConnection(address));
   ipcMain.handle('openFile', () => chooseComic());
   ipcMain.handle('closeComic', () => closeComic());

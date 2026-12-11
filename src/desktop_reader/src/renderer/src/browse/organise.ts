@@ -1,0 +1,253 @@
+// What Browse does with the library's cards: which belong on the screen, how the organising bar filters, sorts and
+// groups them, and the words round them. These are the web library's rules (frontend/js/app.js getFilteredLibrary and
+// MENU_BAR_SPEC.md), kept in one place with no window in it so they can be tested.
+import type { LibraryCard } from '../../../shared/types.ts';
+import type { Screen } from '../shell/screens.ts';
+
+export type SortKey = 'alpha' | 'newest' | 'recent' | 'issues' | 'pages';
+export type GroupBy = '' | 'year' | 'genre' | 'publisher' | 'writer' | 'format';
+export type BlackAndWhite = '' | 'yes' | 'no';
+
+/** Everything the organising bar can be set to. A filter that is not in use is empty, null or false. */
+export interface Organise {
+  sort: SortKey;
+  /** Ascending or descending. */
+  desc: boolean;
+  /** Only cards the reader has rated this many stars (1 to 5), or null. */
+  stars: number | null;
+  favourites: boolean;
+  flagged: boolean;
+  groupBy: GroupBy;
+  genre: string;
+  format: string;
+  /** A decade as its first year, "1990". */
+  decade: string;
+  year: string;
+  /** An age rating such as "Teen". */
+  rating: string;
+  bw: BlackAndWhite;
+}
+
+export const NO_FILTERS: Omit<Organise, 'sort' | 'desc'> = {
+  stars: null,
+  favourites: false,
+  flagged: false,
+  groupBy: '',
+  genre: '',
+  format: '',
+  decade: '',
+  year: '',
+  rating: '',
+  bw: '',
+};
+
+export const DEFAULT_ORGANISE: Organise = { sort: 'alpha', desc: false, ...NO_FILTERS };
+
+export const SORTS: { value: SortKey; label: string }[] = [
+  { value: 'alpha', label: 'A–Z' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'recent', label: 'Recent' },
+  { value: 'issues', label: 'Issues' },
+  { value: 'pages', label: 'Pages' },
+];
+
+export const GROUPS: { value: GroupBy; label: string }[] = [
+  { value: '', label: 'No grouping' },
+  { value: 'year', label: 'Year' },
+  { value: 'genre', label: 'Genre' },
+  { value: 'publisher', label: 'Publisher' },
+  { value: 'writer', label: 'Writer' },
+  { value: 'format', label: 'Format' },
+];
+
+// --- which cards belong on the screen ---
+
+/** The cards the screen is about, before the organising bar: the whole library, one kind of card, or one status. */
+export function screenPool(screen: Screen, cards: readonly LibraryCard[]): LibraryCard[] {
+  if (screen.kind === 'browse') {
+    switch (screen.list) {
+      case 'singles':
+        return cards.filter((c) => c.formatGroup === 'Singles');
+      case 'series':
+        return cards.filter((c) => c.formatGroup === 'Series');
+      case 'unread':
+        return cards.filter((c) => c.matchUnread);
+      case 'reading':
+        return cards.filter((c) => c.matchReading);
+      case 'read':
+        return cards.filter((c) => c.matchRead);
+      case 'all':
+        break;
+    }
+  }
+  return [...cards];
+}
+
+/** All, a Libraries tab and the status lists count every comic in the cards; Series and Singles count the cards. */
+export function isFlat(screen: Screen): boolean {
+  return screen.kind === 'library' || (screen.kind === 'browse' && screen.list !== 'series' && screen.list !== 'singles');
+}
+
+// --- the organising bar ---
+
+/** A title as it sorts: no leading quote, no leading The, A or An. */
+export function titleSortKey(title: string): string {
+  return title.replace(/^['"]/, '').replace(/^(the|a|an)\s+/i, '').toLowerCase();
+}
+
+const SORT_KEYS: Record<SortKey, (c: LibraryCard) => string | number> = {
+  alpha: (c) => titleSortKey(c.name),
+  newest: (c) => (c.latestYear ?? 0) * 100 + (c.latestMonth ?? 0),
+  recent: (c) => c.addedAt,
+  issues: (c) => c.issueCount,
+  pages: (c) => c.pageCount ?? 0,
+};
+
+function compare(sort: SortKey, desc: boolean) {
+  const key = SORT_KEYS[sort];
+  return (a: LibraryCard, b: LibraryCard): number => {
+    const ka = key(a);
+    const kb = key(b);
+    const order = typeof ka === 'string' ? ka.localeCompare(kb as string) : ka - (kb as number);
+    if (order !== 0) return desc ? -order : order;
+    // A tie (a bulk scan stamps many series in one instant) falls back to A–Z, whichever way it runs.
+    return titleSortKey(a.name).localeCompare(titleSortKey(b.name));
+  };
+}
+
+/** The cards that pass every filter in [o], in its order. */
+export function organise(pool: readonly LibraryCard[], o: Organise): LibraryCard[] {
+  let cards = [...pool];
+  if (o.genre) cards = cards.filter((c) => c.genres.includes(o.genre));
+  if (o.format) cards = cards.filter((c) => c.formats.includes(o.format));
+  if (o.rating) cards = cards.filter((c) => c.ageRatings.includes(o.rating));
+  if (o.decade) cards = cards.filter((c) => c.year !== null && Math.floor(c.year / 10) * 10 === Number(o.decade));
+  if (o.year) cards = cards.filter((c) => String(c.year) === o.year);
+  if (o.bw === 'yes') cards = cards.filter((c) => c.hasBw);
+  if (o.bw === 'no') cards = cards.filter((c) => !c.hasBw);
+  if (o.stars !== null) cards = cards.filter((c) => c.rating === o.stars);
+  if (o.favourites) cards = cards.filter((c) => c.favourite);
+  if (o.flagged) cards = cards.filter((c) => c.flagged);
+  return cards.sort(compare(o.sort, o.desc));
+}
+
+export interface FilterOptions {
+  genres: string[];
+  formats: string[];
+  decades: string[];
+  years: string[];
+  ratings: string[];
+}
+
+/** What the filter dropdowns offer: the values found in [pool]. */
+export function filterOptions(pool: readonly LibraryCard[]): FilterOptions {
+  const years = [...new Set(pool.map((c) => c.year).filter((y): y is number => !!y))].sort((a, b) => b - a);
+  return {
+    genres: [...new Set(pool.flatMap((c) => c.genres))].sort(),
+    formats: [...new Set(pool.flatMap((c) => c.formats))].sort(),
+    decades: [...new Set(years.map((y) => Math.floor(y / 10) * 10))].map(String),
+    years: years.map(String),
+    ratings: [...new Set(pool.flatMap((c) => c.ageRatings))].sort(),
+  };
+}
+
+export interface Group {
+  name: string;
+  cards: LibraryCard[];
+}
+
+/** The cards under headings, in the order each heading first turns up. A card goes under its first genre, writer or format. */
+export function groupCards(cards: readonly LibraryCard[], by: GroupBy): Group[] {
+  if (!by) return [{ name: '', cards: [...cards] }];
+  const groups = new Map<string, LibraryCard[]>();
+  for (const card of cards) {
+    let key: string | undefined;
+    if (by === 'year') key = card.year ? String(card.year) : undefined;
+    if (by === 'publisher') key = card.publisher ?? undefined;
+    if (by === 'genre') key = card.genres[0];
+    if (by === 'writer') key = card.writers[0];
+    if (by === 'format') key = card.formats[0];
+    const name = key || 'Unknown';
+    groups.set(name, [...(groups.get(name) ?? []), card]);
+  }
+  return [...groups].map(([name, list]) => ({ name, cards: list }));
+}
+
+// --- chips ---
+
+export type ChipId = 'stars' | 'favourites' | 'flagged' | 'groupBy' | 'genre' | 'format' | 'decade' | 'year' | 'rating' | 'bw';
+export interface Chip {
+  id: ChipId;
+  label: string;
+}
+
+/** One chip for each thing the bar is set to, in the bar's order. */
+export function activeChips(o: Organise): Chip[] {
+  const chips: Chip[] = [];
+  if (o.stars !== null) chips.push({ id: 'stars', label: `Rated: ★ ${o.stars}` });
+  if (o.favourites) chips.push({ id: 'favourites', label: 'Favourites' });
+  if (o.flagged) chips.push({ id: 'flagged', label: 'Flagged' });
+  if (o.groupBy) chips.push({ id: 'groupBy', label: `Group: ${GROUPS.find((g) => g.value === o.groupBy)?.label ?? o.groupBy}` });
+  if (o.genre) chips.push({ id: 'genre', label: `Genre: ${o.genre}` });
+  if (o.format) chips.push({ id: 'format', label: `Format: ${o.format}` });
+  if (o.decade) chips.push({ id: 'decade', label: `Decade: ${o.decade}s` });
+  if (o.year) chips.push({ id: 'year', label: `Year: ${o.year}` });
+  if (o.rating) chips.push({ id: 'rating', label: `Rating: ${o.rating}` });
+  if (o.bw) chips.push({ id: 'bw', label: `B&W: ${o.bw === 'yes' ? 'Yes' : 'No'}` });
+  return chips;
+}
+
+/** [o] with one chip's setting cleared and nothing else touched. */
+export function clearChip(o: Organise, id: ChipId): Organise {
+  return { ...o, [id]: NO_FILTERS[id] };
+}
+
+/** Clear All Filters: every filter and the grouping go; how it is sorted stays. */
+export function clearAll(o: Organise): Organise {
+  return { sort: o.sort, desc: o.desc, ...NO_FILTERS };
+}
+
+// --- paging ---
+
+export function pageCount(total: number, perPage: number): number {
+  return Math.max(1, Math.ceil(total / perPage));
+}
+
+/** The page numbers to show: all of them up to seven, else the first, the last and two either side of this one. */
+export function pageWindow(current: number, total: number): number[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = new Set([1, total]);
+  for (let i = Math.max(1, current - 2); i <= Math.min(total, current + 2); i++) pages.add(i);
+  return [...pages].sort((a, b) => a - b);
+}
+
+// --- the words on a card ---
+
+export type ReadState = 'unread' | 'progress' | 'read';
+
+export function readState(c: LibraryCard): ReadState {
+  if (c.issueCount > 0 && c.readCount === c.issueCount) return 'read';
+  if (c.readCount > 0 || c.readingCount > 0) return 'progress';
+  return 'unread';
+}
+
+/** How far through, 0 to 100: a Single or a queued issue by its pages, a series by its issues. */
+export function progressPercent(c: LibraryCard): number {
+  if ((c.formatGroup === 'Singles' || c.linkAsIssue) && c.pageCount && c.pageCount > 0) {
+    return Math.min(100, Math.round((c.currentPage / c.pageCount) * 100));
+  }
+  return c.issueCount === 0 ? 0 : Math.round((c.readCount / c.issueCount) * 100);
+}
+
+/** The count under a card, as the web and mobile libraries word it: "12 issues", "24 pages" or "#4". */
+export function countWords(c: LibraryCard): string | null {
+  if (c.formatGroup === 'Singles') return c.pageCount === null ? null : `${c.pageCount} pages`;
+  if (c.linkAsIssue) return c.number ? `#${c.number}` : null;
+  return `${c.issueCount} issue${c.issueCount === 1 ? '' : 's'}`;
+}
+
+/** "5,296 Titles" (and "1 Title"): comics for the flat screens, cards for Series and Singles. */
+export function titleCount(cards: readonly LibraryCard[], flat: boolean): string {
+  const n = flat ? cards.reduce((sum, c) => sum + (c.issueCount > 0 ? c.issueCount : 1), 0) : cards.length;
+  return `${n.toLocaleString('en-GB')} Title${n === 1 ? '' : 's'}`;
+}

@@ -11,6 +11,10 @@ export const MAX_PAGE_BYTES = 128 * 1024 * 1024;
 /** How many pages after the one being read are fetched ahead. The server sends no cache headers for pages. */
 const READ_AHEAD = 2;
 const NO_SUCH_PAGE = 'The server has no such page.';
+/** Covers are small and many are on screen at once; a page's budget is not shared with them. */
+const COVER_BUDGET = 64 * 1024 * 1024;
+const COVER_TIMEOUT_MS = 20_000;
+const MAX_COVER_BYTES = 16 * 1024 * 1024;
 
 export interface ServerPagesDeps {
   /** The saved server as its origin, or null if none is set. */
@@ -21,6 +25,7 @@ export class ServerPages {
   readonly #deps: ServerPagesDeps;
   readonly #cache: PageCache;
   readonly #counts = new Map<string, number>();
+  readonly #covers = new PageCache(COVER_BUDGET);
 
   constructor(deps: ServerPagesDeps, cache = new PageCache()) {
     this.#deps = deps;
@@ -56,6 +61,29 @@ export class ServerPages {
       this.#cache.prefetch(pageKey(server, issue, next), () => this.#fetch(server, issue, next));
     }
     return data;
+  }
+
+  /**
+   * The cover of an issue. [version] is the stamp the server puts on the address when the archive changes,
+   * so a changed cover is a different cover here too. Throws a [PageError].
+   */
+  async cover(issue: number, version: string | null): Promise<PageData> {
+    if (!Number.isSafeInteger(issue) || issue < 1) throw new PageError(404, 'No such comic.');
+    const server = this.#server();
+    return this.#covers.get(`${server}|${issue}|${version ?? ''}`, async () => {
+      try {
+        const query = version ? `?v=${encodeURIComponent(version)}` : '';
+        const response = await serverRequest(server, `/api/cover/${issue}${query}`, AbortSignal.timeout(COVER_TIMEOUT_MS), 'The server has no cover for that.');
+        const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        if (!type.startsWith('image/')) throw new ShownError('The server answered with something that is not a picture.');
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length > MAX_COVER_BYTES) throw new ShownError('The cover is too large to show.');
+        return { bytes, type };
+      } catch (error) {
+        if (!(error instanceof ShownError)) throw new PageError(502, `The server at ${server} didn't answer.`);
+        throw new PageError(error.status === 404 ? 404 : 502, error.message);
+      }
+    });
   }
 
   /** Lets go of the pages kept for an issue, for when the reader moves on. */
