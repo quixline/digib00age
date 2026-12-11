@@ -88,8 +88,8 @@ test('only one copy runs, and the app never claims the digib00age link', () => {
   assert.doesNotMatch(main, /setAsDefaultProtocolClient/);
 });
 
-test('the page allows nothing from outside itself', () => {
-  assert.match(page, /Content-Security-Policy" content="default-src 'self'"/);
+test('the page allows nothing from outside itself, except pictures from the two page schemes', () => {
+  assert.match(page, /Content-Security-Policy" content="default-src 'self'; img-src 'self' dgb-server: dgb-local:"/);
 });
 
 // The build workflow runs by hand and only leaves downloadable files: nothing is published.

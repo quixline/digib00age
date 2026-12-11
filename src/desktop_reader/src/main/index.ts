@@ -1,10 +1,13 @@
 // The Electron part: the windows, the menu and the wiring. Behaviour lives in modules beside this one.
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, protocol, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { useFetch } from '../../../electron_shared/server-request.ts';
 import type { AppInfo } from '../shared/types.ts';
 import { buildMenu, type MenuAction } from './menu.ts';
+import { LocalComics } from './pages/local-pages.ts';
+import { handlePageSchemes, registerPageSchemes } from './pages/protocols.ts';
+import { ServerPages } from './pages/server-pages.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
 const TITLE = 'digib00age Reader';
@@ -24,7 +27,12 @@ function lockDown(window: BrowserWindow): void {
 }
 
 function run(): void {
+  // The window reads pages through these two schemes only; they have to be named before the app is ready.
+  registerPageSchemes(protocol);
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
+  // The server is read from the saved settings at every request, so a change of address applies at once.
+  const serverPages = new ServerPages({ getServer: () => settings.get().server });
+  const localComics = new LocalComics();
   let window: BrowserWindow;
   let aboutWindow: BrowserWindow | null = null;
   let recent: string[] = [];
@@ -122,12 +130,14 @@ function run(): void {
     window.focus();
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => localComics.closeAll());
 
   void app.whenReady().then(() => {
     // Electron's own fetch trusts the certificates the system does.
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     // The window, its menu and the native dialogs all take the saved theme from the start.
     nativeTheme.themeSource = nativeThemeSource(settings.get().theme);
+    handlePageSchemes(protocol, serverPages, localComics);
     createWindow();
     applyMenu();
   });
