@@ -8,3 +8,6 @@ export const LayersIcon = () => <Icon size={18}><path d="M12 3l9 5-9 5-9-5z" /><
 export const SidebarIcon = () => <Icon size={18}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></Icon>;
 export const SearchIcon = () => <Icon size={16}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></Icon>;
 export const CloseIcon = () => <Icon size={14}><path d="M6 6l12 12M18 6L6 18" /></Icon>;
+export const FileIcon = ({ size = 20 }: { size?: number }) => <Icon size={size}><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5" /></Icon>;
+export const FolderIcon = ({ size = 20 }: { size?: number }) => <Icon size={size}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Icon>;
+export const ServerIcon = ({ size = 20 }: { size?: number }) => <Icon size={size}><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /><path d="M7 7.5h.01M7 16.5h.01" /></Icon>;

@@ -10,6 +10,7 @@ import { SeriesPage } from '../browse/SeriesPage.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
+import { Welcome } from './Welcome.tsx';
 import { folderParent, HOME, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 import { useSettings } from './useSettings.ts';
@@ -161,6 +162,16 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   // Without a server nothing can be chosen; while the server is being asked, the menu is left as it is.
   const usable = server !== null && (navigation === null || navigation.online);
 
+  // No server chosen: the welcome screen takes the whole window, with Settings still reachable for typing an address.
+  if (settings && server === null) {
+    return (
+      <div class="shell">
+        <Welcome onConnect={() => setSettingsOpen(true)} />
+        {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
+      </div>
+    );
+  }
+
   return (
     <div class="shell">
       <SideMenu
@@ -235,18 +246,7 @@ interface BodyProps {
 }
 
 function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
-  if (!server) {
-    return (
-      <div class="note">
-        <h1>Choose your server</h1>
-        <p>Say where your digib00age library is, and it will show here.</p>
-        <div class="note-actions">
-          <button type="button" class="primary" onClick={onSettings}>Open Settings</button>
-          <button type="button" onClick={() => void window.reader.openFile()}>Open a comic…</button>
-        </div>
-      </div>
-    );
-  }
+  if (!server) return null;
   if (!navigation) return <p class="muted note">Connecting to {server}…</p>;
   if (!navigation.online) {
     return (

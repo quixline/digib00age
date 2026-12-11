@@ -43,6 +43,8 @@ export interface ReaderApi {
   getNavigation(): Promise<Navigation>;
   /** Tries an address as typed in Settings, without saving it: is there a digib00age library there? */
   testConnection(address: string): Promise<ConnectionResult>;
+  /** First run only: a digib00age library answering at localhost:9800, asked about once per run and never when a server is set. Null if none. Never rejects. */
+  findLocalServer(): Promise<LocalServer | null>;
   /** The server's library as cards (one per series or single), all of it or one Libraries tab's. Rejects with a message fit to show. */
   getLibrary(scope: LibraryScope): Promise<LibraryCard[]>;
   /** Home's strips of covers, in the server's order. Rejects with a message fit to show. */
@@ -86,6 +88,12 @@ export interface Navigation {
 
 /** The answer to Test connection. [address] is the address as the app will keep it. */
 export type ConnectionResult = { ok: true; address: string; tabs: number } | { ok: false; message: string };
+
+/** A library found on this PC: its address as the app would keep it, and how many Libraries tabs it has. */
+export interface LocalServer {
+  address: string;
+  tabs: number;
+}
 
 /** A comic the reader has been given. Its pages are read through the page address for its [kind] and [key]. */
 export interface OpenComic {

@@ -168,3 +168,26 @@ button.pill.quiet:hover { background: var(--surface-sunken); color: var(--text);
 button.pill.primary { padding: 0 28px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 14px; }
 button.pill.primary:hover { background: var(--accent-hover); }
 button:disabled { opacity: 0.5; cursor: default; }
+
+/* Welcome: no server yet (boards 03 and 25) */
+.welcome { flex: 1; height: 100vh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 24px 60px; overflow: auto; }
+.welcome-inner { width: 820px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.welcome-logo { height: 30px; width: auto; display: block; }
+.welcome-title { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.welcome-title h1 { margin: 0; font: 800 38px/1.1 var(--font-body); letter-spacing: -0.02em; }
+.welcome-title p { max-width: 560px; margin: 0; font-size: 16px; line-height: 1.6; color: var(--text-2); }
+.found { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-tint); }
+.found-icon { width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-tint); color: var(--accent-text); }
+.found-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.found-text strong { font-size: 15px; }
+.found-text span { font-size: 13px; color: var(--text-2); }
+.found-problem { margin: -10px 0 0; width: 100%; font-size: 13px; color: var(--danger, #e5484d); }
+.welcome-cards { width: 100%; display: flex; gap: 16px; margin-top: 4px; }
+.welcome-card { flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 22px 20px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-card); }
+.welcome-card-icon { width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-tint); color: var(--accent-text); }
+.welcome-card h2 { margin: 0; font: 700 17px var(--font-body); }
+.welcome-card p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); }
+.welcome-card button.pill { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.welcome-card button.pill:disabled { opacity: 0.45; cursor: default; }
+.welcome kbd { font: 600 11px var(--font-body); opacity: 0.75; }
+.welcome-foot { margin: 0; font-size: 12.5px; line-height: 1.6; text-align: center; color: var(--text-muted); }

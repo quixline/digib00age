@@ -11,6 +11,7 @@ import { handlePageSchemes, registerPageSchemes } from './pages/protocols.ts';
 import { ServerPages } from './pages/server-pages.ts';
 import { ProgressReporter } from './progress/progress-reporter.ts';
 import { testConnection } from './server/connection.ts';
+import { createLocalServerFinder } from './server/local-server.ts';
 import { fetchIssue } from './server/issues.ts';
 import { fetchLibrary, parseFieldScope, parseScope } from './server/library.ts';
 import { fetchHomeStrips } from './server/home.ts';
@@ -289,6 +290,8 @@ function run(): void {
     return onServer((server) => actions.setRating(server, id, rating));
   });
   ipcMain.handle('testConnection', (_event, address: unknown) => testConnection(address));
+  const findLocalServer = createLocalServerFinder(() => settings.get().server);
+  ipcMain.handle('findLocalServer', () => findLocalServer());
   ipcMain.handle('openFile', () => chooseComic());
   ipcMain.handle('closeComic', () => closeComic());
   ipcMain.handle('openIssue', async (_event, id: unknown) => {

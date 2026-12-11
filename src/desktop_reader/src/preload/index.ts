@@ -37,6 +37,7 @@ const api: ReaderApi = {
   setFavourite: (id, favourite) => ipcRenderer.invoke('setFavourite', id, favourite),
   setRating: (id, rating) => ipcRenderer.invoke('setRating', id, rating),
   testConnection: (address) => ipcRenderer.invoke('testConnection', address),
+  findLocalServer: () => ipcRenderer.invoke('findLocalServer'),
   onShowSettings: (callback) => listen<undefined>('showSettings', () => callback()),
 };
 
