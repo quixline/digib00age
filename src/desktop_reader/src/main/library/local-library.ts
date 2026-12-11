@@ -123,10 +123,13 @@ export class LocalLibrary {
         continue;
       }
       const location = await canonicalPath(path);
-      const known = this.#store.opened().some((f) => f.location === location) || this.#store.allFolderFiles().some((f) => f.file.location === location);
+      const inFolder = this.#store.allFolderFiles().some((f) => f.file.location === location);
+      const known = inFolder || this.#store.opened().some((f) => f.location === location);
       if (known) already++;
       else added++;
-      this.#store.addOpened({ location, name: basename(location), addedAt: this.#now().getTime() });
+      // A comic in a watched folder is the folder's to list: if it is moved or deleted it drops off with the next check, and
+      // a separate "opened" entry would keep it on the list greyed out.
+      if (!inFolder) this.#store.addOpened({ location, name: basename(location), addedAt: this.#now().getTime() });
       locations.push(location);
     }
     this.#changed(true);

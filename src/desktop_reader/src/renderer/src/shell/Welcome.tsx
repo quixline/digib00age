@@ -12,11 +12,9 @@ import lockupForDark from '../images/lockup-light.png';
 interface Props {
   /** Opens Settings, where the server's address is typed. */
   onConnect(): void;
-  /** Shows Manage folders, where a folder just added is seen being listed. */
-  onManageFolders(): void;
 }
 
-export function Welcome({ onConnect, onManageFolders }: Props) {
+export function Welcome({ onConnect }: Props) {
   const [found, setFound] = useState<LocalServer | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -36,9 +34,8 @@ export function Welcome({ onConnect, onManageFolders }: Props) {
   async function addFolder() {
     setProblem(null);
     try {
-      const { result } = await window.reader.addFolder();
-      // Its comics are found as it is listed; Manage folders shows that, and says if the folder was already there.
-      if (result !== 'cancelled') onManageFolders();
+      // Once a folder is added there is something on this PC, so the shell shows Local files, with its comics as they are found.
+      await window.reader.addFolder();
     } catch (error) {
       setProblem(plainError(error));
     }

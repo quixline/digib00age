@@ -7,12 +7,15 @@ import { Home } from '../browse/Home.tsx';
 import { IssuePage } from '../browse/IssuePage.tsx';
 import { FolderView } from '../browse/FolderView.tsx';
 import { SeriesPage } from '../browse/SeriesPage.tsx';
+import { LocalFiles } from '../local/LocalFiles.tsx';
 import { ManageFolders } from '../local/ManageFolders.tsx';
+import { useLocal } from '../local/useLocal.ts';
+import type { Local } from '../local/useLocal.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
 import { Welcome } from './Welcome.tsx';
-import { folderParent, HOME, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
+import { folderParent, HOME, LOCAL, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 import { useSettings } from './useSettings.ts';
 import './shell.css';
@@ -56,6 +59,16 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
     // The screen is read when the answer arrives; asking again for every click would be wasteful.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, attempt, settings === null]);
+
+  // The comics on this PC: needed where there is no server (to know whether there is anything to show) and wherever the
+  // Local files page is, which includes a server that doesn't answer.
+  const noServer = settings !== null && server === null;
+  const offline = server !== null && navigation !== null && !navigation.online;
+  const local = useLocal(noServer || screen.kind === 'local' || offline);
+  const hasLocal = local.snapshot !== null && (local.snapshot.files.length > 0 || local.snapshot.folders.length > 0);
+  // No server: Local files, once there is anything on this PC. A server that doesn't answer lands there too, if there is
+  // anything to show; otherwise the page says it can't reach the server.
+  const shown: Screen = noServer || screen.kind === 'local' || (offline && (hasLocal || local.snapshot === null)) ? LOCAL : screen;
 
   // Read states changed here (marked read, say): the lists behind the page ask again. The pages themselves already show it.
   const [changes, setChanges] = useState(0);
@@ -112,6 +125,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => window.reader.onShowSettings(() => setSettingsOpen(true)), []);
+  useEffect(() => window.reader.onShowLocalFiles(() => select(LOCAL)), []);
   const [foldersOpen, setFoldersOpen] = useState(false);
   useEffect(() => window.reader.onShowManageFolders(() => setFoldersOpen(true)), []);
   const dialogOpen = settingsOpen || foldersOpen;
@@ -123,7 +137,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   useEffect(() => {
     if (keepSearch.current) keepSearch.current = false;
     else setSearch('');
-  }, [screenKey(screen)]);
+  }, [screenKey(shown)]);
 
   // What the screen searches for: the field, once typing has paused. The web waits about a quarter of a second.
   const [query, setQuery] = useState('');
@@ -144,11 +158,11 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
 
   // Home has no titles to narrow, and its field says "Search All", so a search from Home opens All.
   useEffect(() => {
-    if (query !== '' && screen.kind === 'home') {
+    if (query !== '' && shown.kind === 'home') {
       keepSearch.current = true;
       onScreen({ kind: 'browse', list: 'all' });
     }
-  }, [query, screen.kind]);
+  }, [query, shown.kind]);
 
   // Ctrl+F goes to the search field, as on the web.
   const [focusRequest, setFocusRequest] = useState(0);
@@ -166,11 +180,12 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   // Without a server nothing can be chosen; while the server is being asked, the menu is left as it is.
   const usable = server !== null && (navigation === null || navigation.online);
 
-  // No server chosen: the welcome screen takes the whole window, with Settings still reachable for typing an address.
-  if (settings && server === null) {
+  // No server chosen and nothing on this PC yet: the welcome screen takes the whole window, with Settings still reachable
+  // for typing an address. Until the answer about this PC is in, nothing is drawn (a flash of Welcome would be wrong).
+  if (settings && noServer && !hasLocal) {
     return (
       <div class="shell">
-        <Welcome onConnect={() => setSettingsOpen(true)} onManageFolders={() => setFoldersOpen(true)} />
+        {local.snapshot !== null && <Welcome onConnect={() => setSettingsOpen(true)} />}
         {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
         {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
       </div>
@@ -181,17 +196,19 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
     <div class="shell">
       <SideMenu
         collapsed={collapsed}
-        active={screen}
+        active={shown}
         tabs={navigation?.tabs ?? []}
         enabled={usable}
+        noServer={noServer}
+        onConnect={() => setSettingsOpen(true)}
         onToggle={toggleMenu}
         onSelect={select}
       />
       <div class="main">
         <TopBar
-          placeholder={searchPlaceholder(screen)}
+          placeholder={searchPlaceholder(shown)}
           value={search}
-          enabled={usable}
+          enabled={usable || shown.kind === 'local'}
           focusRequest={focusRequest}
           onChange={setSearch}
         />
@@ -210,7 +227,8 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
           )}
           <div hidden={covered}>
           <ScreenBody
-            screen={screen}
+            screen={shown}
+            local={local}
             server={server}
             navigation={navigation}
             titlesPerPage={settings?.titlesPerPage ?? 25}
@@ -222,6 +240,8 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
             onViewAll={select}
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
+            offline={offline}
+            onManageFolders={() => setFoldersOpen(true)}
             refresh={listRefresh}
             onOpen={(card) => open(openingCardOn(screen, card))}
           />
@@ -236,6 +256,9 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
 
 interface BodyProps {
   screen: Screen;
+  local: Local;
+  offline: boolean;
+  onManageFolders(): void;
   server: string | null;
   navigation: Navigation | null;
   titlesPerPage: number;
@@ -251,7 +274,20 @@ interface BodyProps {
   onSettings(): void;
 }
 
-function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, local, offline, onManageFolders, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+  if (screen.kind === 'local') {
+    return (
+      <LocalFiles
+        local={local}
+        server={server}
+        offline={offline ? { onRetry, onSettings } : null}
+        titlesPerPage={titlesPerPage}
+        query={query}
+        onClearSearch={onClearSearch}
+        onManageFolders={onManageFolders}
+      />
+    );
+  }
   if (!server) return null;
   if (!navigation) return <p class="muted note">Connecting to {server}…</p>;
   if (!navigation.online) {

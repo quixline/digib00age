@@ -118,9 +118,8 @@ test('no more than ten recent files are shown', () => {
   assert.equal(items.filter((i) => i.type !== 'separator').length, RECENT_SHOWN + 1); // the files and "Clear recent files"
 });
 
-// Local files waits for its screen (v2.12 Item 6 step 4).
-test('with no comic open only opening a file, Recent, Manage folders, Settings, Exit, Full screen and About work', () => {
-  const now = ['about', 'clearRecent', 'exit', 'fullScreen', 'manageFolders', 'openFile', 'settings'];
+test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Exit, Full screen and About work', () => {
+  const now = ['about', 'clearRecent', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'settings'];
   assert.deepEqual([...enabledActions(false, 'page')].sort(), now);
   assert.deepEqual([...enabledActions(false, 'scroll')].sort(), now);
 });
@@ -135,7 +134,7 @@ test('with a comic open the reader\'s items work, and Fit only in page mode', ()
   for (const action of ['readingScroll', 'readingPage', 'zoomIn', 'zoomOut', 'actualSize', 'openFile'] as const) {
     assert.ok(scroll.has(action), `${action} in scroll mode`);
   }
-  // Settings is a library screen, so it waits until the reader is left; Local files has no screen yet.
+  // Settings and Local files are library screens, so they wait until the reader is left.
   assert.ok(!page.has('settings') && !page.has('localFiles'));
 });
 

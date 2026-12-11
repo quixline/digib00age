@@ -192,3 +192,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .welcome kbd { font: 600 11px var(--font-body); opacity: 0.75; }
 .welcome-foot { margin: 0; font-size: 12.5px; line-height: 1.6; text-align: center; color: var(--text-muted); }
 .welcome-drop { width: 100%; box-sizing: border-box; height: 58px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1.5px dashed var(--border-strong); border-radius: 10px; color: var(--text-2); font-size: 14px; }
+.side-menu { display: flex; flex-direction: column; }
+.side-connect { margin-top: auto; padding: 14px 12px 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.side-connect-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.side-connect-title svg { color: var(--text-muted); }
+.side-connect p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.side-connect button.pill { justify-content: center; }
+.side-connect kbd { font: 600 11px var(--font-body); opacity: 0.7; }
+.side-connect .side-entry { margin: 0; }

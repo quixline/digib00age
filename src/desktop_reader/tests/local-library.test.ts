@@ -333,3 +333,21 @@ test('the command line names the first existing comic, from where it was typed',
   assert.equal(comicInArgv(['app.exe', join(dir, 'a.txt'), '--flag.cbz'], dir), null);
   assert.equal(comicInArgv(['app.exe'], dir), null);
 });
+
+test('a comic in a watched folder that is opened from the list stays the folder\'s: gone from disk, it leaves the list', async (t) => {
+  const dir = scratch(t);
+  const comics = join(dir, 'comics');
+  mkdirSync(comics, { recursive: true });
+  writeFileSync(join(comics, 'one.cbz'), comicBytes('one'));
+  writeFileSync(join(comics, 'two.cbz'), comicBytes('two'));
+  const { store, folders, lib } = library(t, dir);
+  await folders.add(comics);
+  await idle(lib, folders);
+  const one = lib.files().find((f) => f.fileName === 'one.cbz')!;
+  const result = await lib.listOpened([one.location]);
+  assert.deepEqual([result.added, result.already], [0, 1]);
+  assert.equal(store.opened().length, 0, 'it is not also listed as opened on its own');
+  rmSync(join(comics, 'one.cbz'));
+  await folders.scan();
+  assert.deepEqual(lib.files().map((f) => f.fileName), ['two.cbz']);
+});

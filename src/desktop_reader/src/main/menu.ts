@@ -142,11 +142,11 @@ export const isReaderAction = (action: MenuAction): action is MenuAction & Reade
   (READER_ACTIONS as readonly string[]).includes(action);
 
 /**
- * The menu items that work now: always a few; Settings and Manage folders while the library screens show (they are shown
+ * The menu items that work now: always a few; Settings, Local files and Manage folders while the library screens show (they are shown
  * over them); and
  * while a comic is open the reader's, less Fit in scroll mode.
  */
 export function enabledActions(comicOpen: boolean, mode: ReadingMode): ReadonlySet<MenuAction> {
-  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders']);
+  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders', 'localFiles']);
   return new Set([...ALWAYS, ...READER_ACTIONS.filter((action) => mode === 'page' || !FIT_ACTIONS.includes(action))]);
 }

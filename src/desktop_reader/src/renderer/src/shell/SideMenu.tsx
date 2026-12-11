@@ -2,8 +2,8 @@
 // one entry for each of the server's Libraries tabs. There is no Local files entry here: that is in the File menu.
 import type { ComponentChildren } from 'preact';
 import type { LibraryTab } from '../../../shared/types.ts';
-import { BookIcon, GridIcon, HomeIcon, LayersIcon, SidebarIcon } from './icons.tsx';
-import { HOME, menuScreen, sameScreen, tabGlyph } from './screens.ts';
+import { BookIcon, FolderIcon, GridIcon, HomeIcon, LayersIcon, ServerIcon, SidebarIcon } from './icons.tsx';
+import { HOME, LOCAL, menuScreen, sameScreen, tabGlyph } from './screens.ts';
 import type { BrowseList, Screen } from './screens.ts';
 
 interface Props {
@@ -12,6 +12,9 @@ interface Props {
   tabs: readonly LibraryTab[];
   /** While false the entries are dimmed and can't be chosen. */
   enabled: boolean;
+  /** No server is set: the menu is only Local files, with a way to connect (board 29). */
+  noServer?: boolean;
+  onConnect?(): void;
   onToggle(): void;
   onSelect(screen: Screen): void;
 }
@@ -32,7 +35,7 @@ function Entry(props: { label: string; active: boolean; enabled: boolean; collap
   );
 }
 
-export function SideMenu({ collapsed, active, tabs, enabled, onToggle, onSelect }: Props) {
+export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect, onToggle, onSelect }: Props) {
   const entry = (label: string, screen: Screen, glyph: ComponentChildren) => (
     <Entry label={label} active={sameScreen(menuScreen(active), screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
       {glyph}
@@ -51,6 +54,29 @@ export function SideMenu({ collapsed, active, tabs, enabled, onToggle, onSelect 
       >
         <SidebarIcon />
       </button>
+      {noServer ? (
+        <>
+          <Entry label="Local files" active enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
+            <FolderIcon size={18} />
+          </Entry>
+          <div class="side-connect">
+            {collapsed ? (
+              <button type="button" class="side-entry" title="Connect to a server" aria-label="Connect to a server" onClick={onConnect}>
+                <span class="side-glyph"><ServerIcon size={18} /></span>
+              </button>
+            ) : (
+              <>
+                <div class="side-connect-title"><ServerIcon size={16} />No server</div>
+                <p>Connect to bring in your whole library, with your Libraries tabs.</p>
+                <button type="button" class="pill outline small" onClick={onConnect}>
+                  Connect… <kbd>Ctrl+,</kbd>
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
       {entry('Home', HOME, <HomeIcon />)}
       {list('All', 'all', <GridIcon />)}
       {list('Singles', 'singles', <BookIcon />)}
@@ -75,6 +101,8 @@ export function SideMenu({ collapsed, active, tabs, enabled, onToggle, onSelect 
               <span class="side-circle">{tabGlyph(tab.name)}</span>
             </Entry>
           ))}
+        </>
+      )}
         </>
       )}
     </nav>

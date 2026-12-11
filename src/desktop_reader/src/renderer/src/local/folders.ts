@@ -1,5 +1,5 @@
 // The words Manage folders and the drop overlay use, kept apart from the screens so they can be tested.
-import type { AddFolderResult, DropResult, LocalFolder } from '../../../shared/types.ts';
+import type { AddFilesResult, AddFolderResult, DropResult, LocalFolder } from '../../../shared/types.ts';
 
 const count = (n: number, one: string, many: string): string => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 
@@ -26,6 +26,15 @@ export function folderLine(folder: LocalFolder, now: number): string {
 /** What to tell after choosing a folder, or null when nothing needs saying. */
 export function addFolderMessage(result: AddFolderResult): string | null {
   return result.result === 'alreadyIncluded' ? 'That folder is already included, or is inside one that is.' : null;
+}
+
+/** What to tell after Add file, or null when the comics just appear and there is nothing to add. */
+export function addFilesMessage(result: AddFilesResult): string | null {
+  const parts: string[] = [];
+  if (result.added > 0) parts.push(`Added ${count(result.added, 'comic', 'comics')}.`);
+  if (result.already > 0) parts.push(`${count(result.already, 'comic was', 'comics were')} already on the list.`);
+  if (result.refused > 0) parts.push(`${count(result.refused, 'file was', 'files were')} not a comic and left out.`);
+  return parts.length > 0 ? parts.join(' ') : null;
 }
 
 /** What to tell after a drop, or null when it went as expected. */

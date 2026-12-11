@@ -11,9 +11,12 @@ export type Screen =
   /** A Libraries tab: Folder View if its `viewMode` is `folder` (at [path], names joined by "/", '' or none for the root), otherwise Browse scoped to the tab. */
   | { kind: 'library'; tab: LibraryTab; path?: string }
   /** "View all" on a Home strip the admin added from a field: All, narrowed to that field's value, named after the strip. */
-  | { kind: 'strip'; title: string; scope: FieldScope };
+  | { kind: 'strip'; title: string; scope: FieldScope }
+  /** The comics on this PC (File > Local files). It needs no server, and has no entry in the side menu. */
+  | { kind: 'local' };
 
 export const HOME: Screen = { kind: 'home' };
+export const LOCAL: Screen = { kind: 'local' };
 
 /** A page opened from a list, shown over it until Back: a series with its issues, or one issue. */
 export type Detail = { kind: 'series'; anchor: number; scope?: FieldScope } | { kind: 'issue'; id: number };
@@ -49,6 +52,7 @@ export function screenTitle(screen: Screen): string {
   if (screen.kind === 'home') return 'Home';
   if (screen.kind === 'browse') return LIST_NAMES[screen.list];
   if (screen.kind === 'strip') return screen.title;
+  if (screen.kind === 'local') return 'Local files';
   return screen.tab.name;
 }
 
@@ -60,6 +64,7 @@ export function searchPlaceholder(screen: Screen): string {
 /** A short name that is the same for the same screen and different for any other, for keeping state per screen. */
 export function screenKey(screen: Screen): string {
   if (screen.kind === 'home') return 'home';
+  if (screen.kind === 'local') return 'local';
   if (screen.kind === 'strip') return `strip:${screen.scope.field}:${screen.scope.value ?? ''}`;
   return screen.kind === 'browse' ? `browse:${screen.list}` : `library:${screen.tab.id}`;
 }
