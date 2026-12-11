@@ -47,8 +47,13 @@ export function parseStrips(data: unknown): HomeStrip[] | null {
       const card = toHomeCard(item);
       return card ? [card] : [];
     });
-    // A strip the admin added from a field opens its full list from its heading; a folder strip waits for Folder View.
-    const scope = raw.basis_type === 'field' ? parseFieldScope(raw.field_name, raw.field_value, raw.field_value_label) : null;
+    // A strip the admin added from a field or a folder opens its full list from its heading.
+    const scope =
+      raw.basis_type === 'field'
+        ? parseFieldScope(raw.field_name, raw.field_value, raw.field_value_label)
+        : raw.basis_type === 'folder'
+          ? parseFieldScope('folder', raw.folder_path)
+          : null;
     return items.length > 0 ? [{ id, title, items, scope }] : [];
   });
 }

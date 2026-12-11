@@ -1,7 +1,7 @@
 // What the library side of the app says about its screens (v2.12 Item 4, step 1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOME, menuScreen, openingCardOn, resolveScreen, sameScreen, screenKey, screenTitle, searchPlaceholder, tabGlyph } from '../src/renderer/src/shell/screens.ts';
+import { folderChild, folderParent, HOME, lastFolderName, menuScreen, openingCardOn, resolveScreen, sameScreen, screenKey, screenTitle, searchPlaceholder, tabGlyph } from '../src/renderer/src/shell/screens.ts';
 import type { Screen } from '../src/renderer/src/shell/screens.ts';
 import type { LibraryTab } from '../src/shared/types.ts';
 
@@ -84,3 +84,18 @@ test('a series opened from a "view all" page carries its scope; an issue and any
   assert.deepEqual(openingCardOn({ kind: 'browse', list: 'all' }, series), { kind: 'series', anchor: 4 });
 });
 
+
+test('a folder path goes down and up one level at a time, and a folder library keeps its place', () => {
+  assert.equal(folderChild('', 'Judge Dredd'), 'Judge Dredd');
+  assert.equal(folderChild('Judge Dredd', '1980s'), 'Judge Dredd/1980s');
+  assert.equal(folderParent('Judge Dredd/1980s'), 'Judge Dredd');
+  assert.equal(folderParent('Judge Dredd'), '');
+  assert.equal(folderParent(''), '');
+  assert.equal(lastFolderName('D:/Comics/Indie'), 'Indie');
+  assert.equal(lastFolderName('D:\\Comics\\Indie\\'), 'Indie');
+  assert.equal(lastFolderName('Indie'), 'Indie');
+  const inside: Screen = { kind: 'library', tab: twoK, path: 'Judge Dredd/1980s' };
+  assert.deepEqual(resolveScreen(inside, [{ ...twoK, name: 'Renamed' }]), { kind: 'library', tab: { ...twoK, name: 'Renamed' }, path: 'Judge Dredd/1980s' });
+  assert.ok(sameScreen(inside, { kind: 'library', tab: twoK }));
+  assert.equal(screenKey(inside), screenKey({ kind: 'library', tab: twoK }));
+});

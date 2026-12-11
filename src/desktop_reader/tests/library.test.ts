@@ -279,6 +279,13 @@ test('a "view all" scope is only a field the server knows with a value it can us
   assert.equal(fieldQuery({ field: 'reading_queue', value: null }), 'field=reading_queue');
 });
 
+test('a folder strip\'s "view all" is asked for by folder path, not by field', () => {
+  assert.deepEqual(parseFieldScope('folder', 'D:/Indie/Noir'), { field: 'folder', value: 'D:/Indie/Noir', label: null });
+  for (const value of ['', null, 5, 'x'.repeat(1001), 'a\0b']) assert.equal(parseFieldScope('folder', value), null, String(value));
+  assert.equal(fieldQuery({ field: 'folder', value: 'D:/Indie & Co/Noir' }), 'folder_path=D%3A%2FIndie%20%26%20Co%2FNoir');
+  assert.deepEqual(parseScope({ tabId: null, field: { field: 'folder', value: 'D:/Indie' } }), { tabId: null, field: { field: 'folder', value: 'D:/Indie', label: null } });
+});
+
 test('the window may ask for one field\'s value, but not with a tab or a search', () => {
   assert.deepEqual(parseScope({ tabId: null, field: { field: 'genre', value: 'Noir' } }), { tabId: null, field: { field: 'genre', value: 'Noir', label: null } });
   assert.equal(parseScope({ tabId: 3, field: { field: 'genre', value: 'Noir' } }), null);
@@ -304,7 +311,7 @@ test('a field\'s value is asked of the server as field and value', async () => {
   }
 });
 
-test('a strip the admin added from a field can be opened in full; the others and folder strips cannot', () => {
+test('a strip the admin added from a field can be opened in full, and so can a folder strip; the others cannot', () => {
   const card = [{ id: 5, series: 'A' }];
   const strips = parseStrips({ strips: [
     { id: 1, title: 'Recently Added', items: card, basis_type: 'builtin' },
@@ -320,7 +327,7 @@ test('a strip the admin added from a field can be opened in full; the others and
     ['Sci-Fi Picks', { field: 'genre', value: 'Sci-Fi', label: null }],
     ['Alan Moore', { field: 'writer', value: '12', label: 'Alan Moore' }],
     ['Queue', { field: 'reading_queue', value: null, label: null }],
-    ['Indie', null],
+    ['Indie', { field: 'folder', value: 'D:/Indie', label: null }],
     ['Odd', null],
     ['Old server', null],
   ]);

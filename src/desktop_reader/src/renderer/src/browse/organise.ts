@@ -1,7 +1,8 @@
 // What Browse does with the library's cards: which belong on the screen, how the organising bar filters, sorts and
 // groups them, and the words round them. These are the web library's rules (frontend/js/app.js getFilteredLibrary and
 // MENU_BAR_SPEC.md), kept in one place with no window in it so they can be tested.
-import type { FieldScope, LibraryCard, SeriesIssue } from '../../../shared/types.ts';
+import type { FieldScope, FolderEntry, FolderFile, LibraryCard, SeriesIssue } from '../../../shared/types.ts';
+import { lastFolderName } from '../shell/screens.ts';
 import type { Screen } from '../shell/screens.ts';
 
 export type SortKey = 'alpha' | 'newest' | 'recent' | 'issues' | 'pages' | 'number';
@@ -348,6 +349,7 @@ const FIELD_NAMES: Record<string, string> = {
   decade: 'Decade',
   year: 'Year',
   rating: 'Rating',
+  folder: 'Folder',
   bw: 'Black & White',
   reading_queue: 'Reading Queue',
 };
@@ -355,6 +357,7 @@ const FIELD_NAMES: Record<string, string> = {
 /** The chip for a "view all" page's own filter: "Genre: Sci-Fi", "Writer: Alan Moore", "Decade: 1990s", "Reading Queue". */
 export function scopeLabel(scope: FieldScope): string {
   const name = FIELD_NAMES[scope.field] ?? scope.field;
+  if (scope.field === 'folder') return `Folder: ${lastFolderName(scope.value ?? '')}`;
   if (scope.field === 'reading_queue' || scope.value === null) return name;
   const value =
     scope.label ??
@@ -369,3 +372,44 @@ export function scopeLabel(scope: FieldScope): string {
           : scope.value);
   return `${name}: ${value}`;
 }
+
+// --- Folder View ---
+
+/** Folder View's sort choices: the library's, without Pages (MENU_BAR_SPEC §3). */
+export const FOLDER_SORTS = SORTS.filter((s) => s.value !== 'pages');
+
+/**
+ * A comic in Folder View as a card: named for its series, as the web does, and counted by its number. In search results
+ * [library] is the library's name and the card says where the comic is: "2000 AD › Judge Dredd › 1980s".
+ */
+export function folderFileAsCard(file: FolderFile, library?: string): LibraryCard {
+  const card = { ...issueAsCard(file, file.series), name: file.series || file.title || (file.number ? `#${file.number}` : 'Untitled') };
+  return library === undefined ? card : { ...card, where: [library, ...(file.folder === '' ? [] : file.folder.split('/'))].join(' › ') };
+}
+
+/**
+ * What the organising bar leaves of one Folder View level (MENU_BAR_SPEC §3): the sort, Rated and the secondary filters
+ * work on the comics only, folders stay put in their own A–Z order; Favourites and Flagged keep a folder that has one
+ * somewhere under it. There is no Group by here.
+ */
+export function organiseFolder(folders: readonly FolderEntry[], files: readonly LibraryCard[], bar: Organise): { folders: FolderEntry[]; files: LibraryCard[] } {
+  let kept = [...folders];
+  if (bar.favourites) kept = kept.filter((f) => f.hasFavourite);
+  if (bar.flagged) kept = kept.filter((f) => f.hasFlagged);
+  return { folders: kept, files: organise(files, { ...bar, groupBy: '' }) };
+}
+
+/** Under a folder card: "1980–1993 · 12 issues", "2004 · 1 issue", or just "3 issues" when no comic has a year. */
+export function folderCountWords(folder: FolderEntry): string {
+  const issues = `${folder.issueCount} issue${folder.issueCount === 1 ? '' : 's'}`;
+  if (folder.yearMin === null) return issues;
+  const years = folder.yearMax === null || folder.yearMax === folder.yearMin ? `${folder.yearMin}` : `${folder.yearMin}–${folder.yearMax}`;
+  return `${years} · ${issues}`;
+}
+
+/** "6 Items": the folders and comics shown at this level. */
+export function itemCount(folders: number, files: number): string {
+  const n = folders + files;
+  return `${n.toLocaleString('en-GB')} Item${n === 1 ? '' : 's'}`;
+}
+

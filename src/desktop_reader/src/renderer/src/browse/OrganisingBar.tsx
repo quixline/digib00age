@@ -19,6 +19,8 @@ interface Props {
   onClearSearch(): void;
   /** On a "view all" page, the page's own filter: shown as the first chip; its × and Clear All Filters leave it. */
   scope?: { label: string; onClear(): void };
+  /** Folder View has no Group by (the folders already group the comics). */
+  noGroup?: boolean;
   /** The sort choices; Browse's own unless given (a series' issues sort by number). */
   sorts?: { value: SortKey; label: string }[];
   onChange(next: Organise): void;
@@ -29,7 +31,7 @@ const ANY = '';
 const any = (label: string): Choice => ({ value: ANY, label });
 const list = (values: string[], format: (v: string) => string = (v) => v): Choice[] => values.map((v) => ({ value: v, label: format(v) }));
 
-export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, scope, sorts = SORTS, onChange, onView }: Props) {
+export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, scope, noGroup, sorts = SORTS, onChange, onView }: Props) {
   const set = (change: Partial<Organise>) => onChange({ ...value, ...change });
   const chips = activeChips(value);
   const sortLabel = sorts.find((s) => s.value === value.sort)?.label ?? '';
@@ -81,15 +83,19 @@ export function OrganisingBar({ value, options, view, disabled, search, onClearS
           Flagged
         </button>
         <span class="divider" />
-        <Dropdown
-          label="Group by"
-          active={value.groupBy !== ''}
-          disabled={disabled}
-          value={value.groupBy}
-          choices={GROUPS}
-          onChoose={(v) => set({ groupBy: v as Organise['groupBy'] })}
-        />
-        <span class="divider" />
+        {!noGroup && (
+          <>
+            <Dropdown
+              label="Group by"
+              active={value.groupBy !== ''}
+              disabled={disabled}
+              value={value.groupBy}
+              choices={GROUPS}
+              onChoose={(v) => set({ groupBy: v as Organise['groupBy'] })}
+            />
+            <span class="divider" />
+          </>
+        )}
         <Dropdown label="Genre" active={!!value.genre} disabled={disabled} value={value.genre} choices={[any('Any genre'), ...list(options.genres)]} onChoose={(v) => set({ genre: v })} />
         <Dropdown label="Format" active={!!value.format} disabled={disabled} value={value.format} choices={[any('Any format'), ...list(options.formats)]} onChoose={(v) => set({ format: v })} />
         <Dropdown label="Decade" active={!!value.decade} disabled={disabled} value={value.decade} choices={[any('Any decade'), ...list(options.decades, (d) => `${d}s`)]} onChoose={(v) => set({ decade: v })} />

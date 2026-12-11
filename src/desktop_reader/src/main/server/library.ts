@@ -89,6 +89,8 @@ const FIELD_VALUE: Record<string, (value: string) => boolean> = {
   decade: (v) => /^\d{1,5}$/.test(v),
   year: (v) => /^\d{1,6}$/.test(v),
   bw: (v) => v === 'yes' || v === 'no',
+  // Not a field but a folder (a strip the admin pointed at one): the server's own path to it, asked for as `folder_path`.
+  folder: (v) => v.length <= 1000 && !v.includes('\0'),
 };
 
 /** A field and value the server can be asked about, or null. The reading queue has no value; every other field needs one. */
@@ -101,8 +103,9 @@ export function parseFieldScope(field: unknown, value: unknown, label?: unknown)
   return { field, value, label: shown };
 }
 
-/** The server's address for a scope's field and value, as a query string without the leading `?`. */
+/** The server's address for a scope's field and value (or folder), as a query string without the leading `?`. */
 export function fieldQuery(scope: FieldScope): string {
+  if (scope.field === 'folder') return `folder_path=${encodeURIComponent(scope.value ?? '')}`;
   return `field=${encodeURIComponent(scope.field)}${scope.value === null ? '' : `&value=${encodeURIComponent(scope.value)}`}`;
 }
 

@@ -5,6 +5,11 @@ import {
   activeChips,
   clearAll,
   clearChip,
+  folderCountWords,
+  folderFileAsCard,
+  FOLDER_SORTS,
+  itemCount,
+  organiseFolder,
   countWords,
   DEFAULT_ORGANISE,
   filterOptions,
@@ -299,3 +304,48 @@ test('a "view all" page counts comics like All, and its own filter reads as a ch
   assert.equal(scopeLabel({ field: 'reading_queue', value: null }), 'Reading Queue');
 });
 
+
+test('Folder View: the bar works on the comics, and a folder stays unless a flag rules it out', () => {
+  const folder = (name: string, over = {}) => ({ name, issueCount: 3, cover: null, hasFavourite: false, hasFlagged: false, yearMin: null, yearMax: null, ...over });
+  const folders = [folder('A'), folder('B', { hasFavourite: true }), folder('C', { hasFlagged: true })];
+  const files = [card({ name: 'Zed', genres: ['Noir'] }), card({ name: 'Ace', genres: ['Noir'] }), card({ name: 'Mid' })];
+  const plain = organiseFolder(folders, files, bar({ sort: 'alpha' }));
+  assert.deepEqual(plain.folders.map((f) => f.name), ['A', 'B', 'C']);
+  assert.deepEqual(names(plain.files), ['Ace', 'Mid', 'Zed']);
+  assert.deepEqual(organiseFolder(folders, files, bar({ genre: 'Noir', sort: 'alpha' })).folders.map((f) => f.name), ['A', 'B', 'C']);
+  assert.deepEqual(names(organiseFolder(folders, files, bar({ genre: 'Noir', sort: 'alpha' })).files), ['Ace', 'Zed']);
+  assert.deepEqual(organiseFolder(folders, files, bar({ favourites: true })).folders.map((f) => f.name), ['B']);
+  assert.deepEqual(organiseFolder(folders, files, bar({ flagged: true })).folders.map((f) => f.name), ['C']);
+  // No Group by in Folder View, even if the bar somehow carries one.
+  assert.ok(organiseFolder(folders, files, bar({ groupBy: 'genre' })).files.length === 3);
+  assert.ok(!FOLDER_SORTS.some((s) => s.value === 'pages'));
+  assert.ok(FOLDER_SORTS.some((s) => s.value === 'alpha'));
+});
+
+test('Folder View words: years and issue counts under a folder, and the item count above', () => {
+  const f = { name: 'x', issueCount: 12, cover: null, hasFavourite: false, hasFlagged: false, yearMin: 1980 as number | null, yearMax: 1993 as number | null };
+  assert.equal(folderCountWords(f), '1980–1993 · 12 issues');
+  assert.equal(folderCountWords({ ...f, issueCount: 1, yearMax: 1980 }), '1980 · 1 issue');
+  assert.equal(folderCountWords({ ...f, yearMin: null, yearMax: null, issueCount: 3 }), '3 issues');
+  assert.equal(folderCountWords({ ...f, yearMax: null }), '1980 · 12 issues');
+  assert.equal(itemCount(2, 4), '6 Items');
+  assert.equal(itemCount(0, 1), '1 Item');
+  assert.equal(itemCount(0, 0), '0 Items');
+});
+
+test('a comic in Folder View is named for its series; in a search it says where it lives', () => {
+  const file = { id: 5, number: '12', title: 'Low Water', year: 1978, month: null, pageCount: 32, summary: null, cover: null, readStatus: 'reading' as const, currentPage: 4,
+    missing: false, favourite: false, flagged: false, rating: null, genres: [], format: null, blackAndWhite: false, ageRating: null, writer: null, publisher: null, addedAt: 1,
+    series: 'Prog 12', folder: 'Judge Dredd/1980s' };
+  assert.equal(folderFileAsCard(file).name, 'Prog 12');
+  assert.equal(folderFileAsCard(file).where, undefined);
+  assert.equal(folderFileAsCard(file, '2000 AD').where, '2000 AD › Judge Dredd › 1980s');
+  assert.equal(folderFileAsCard({ ...file, folder: '' }, '2000 AD').where, '2000 AD');
+  assert.equal(folderFileAsCard({ ...file, series: '' }).name, 'Low Water');
+  assert.equal(folderFileAsCard({ ...file, series: '', title: null }).name, '#12');
+});
+
+test('a folder strip\'s "view all" reads as a chip with the folder\'s own name', () => {
+  assert.equal(scopeLabel({ field: 'folder', value: 'D:/Comics/Indie' }), 'Folder: Indie');
+  assert.equal(scopeLabel({ field: 'folder', value: 'D:\\Comics\\Indie' }), 'Folder: Indie');
+});

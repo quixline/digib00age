@@ -15,6 +15,7 @@ import { fetchIssue } from './server/issues.ts';
 import { fetchLibrary, parseFieldScope, parseScope } from './server/library.ts';
 import { fetchHomeStrips } from './server/home.ts';
 import { fetchIssueDetail, fetchSeries } from './server/detail.ts';
+import { fetchFolder, fetchFolderSearch, parseFolderPath, parseFolderQuery } from './server/folder.ts';
 import * as actions from './server/actions.ts';
 import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
@@ -250,10 +251,23 @@ function run(): void {
     if (scope !== undefined) {
       const raw = typeof scope === 'object' && scope !== null ? (scope as Record<string, unknown>) : {};
       const parsed = parseFieldScope(raw.field, raw.value);
-      if (!parsed) throw new Error("That isn't part of the library.");
+      // A folder scope is for the list, not a series (the series route has no such filter).
+      if (!parsed || parsed.field === 'folder') throw new Error("That isn't part of the library.");
       field = parsed;
     }
     return onServer((server) => fetchSeries(server, id, field));
+  });
+  ipcMain.handle('getFolder', (_event, tab: unknown, path: unknown) => {
+    const id = idOf(tab);
+    const folder = parseFolderPath(path);
+    if (folder === null) throw new Error("That isn't a folder in the library.");
+    return onServer((server) => fetchFolder(server, id, folder));
+  });
+  ipcMain.handle('getFolderSearch', (_event, tab: unknown, query: unknown) => {
+    const id = idOf(tab);
+    const wanted = parseFolderQuery(query);
+    if (wanted === null) throw new Error("That isn't something to search for.");
+    return onServer((server) => fetchFolderSearch(server, id, wanted));
   });
   ipcMain.handle('getIssueDetail', (_event, issue: unknown) => {
     const id = idOf(issue);

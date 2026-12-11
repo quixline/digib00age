@@ -49,6 +49,10 @@ export interface ReaderApi {
   getHomeStrips(): Promise<HomeStrip[]>;
   /** A series (any one of its issues' ids names it) with its issues. Rejects with a message fit to show. */
   getSeries(anchorId: number, scope?: FieldScope): Promise<SeriesDetail>;
+  /** One level of a Folder View library: its folders and the comics directly in it. [path] is relative to the library's root ('' is the root). */
+  getFolder(tabId: number, path: string): Promise<FolderContents>;
+  /** Folder View's search: the comics matching [query] anywhere under the library, each with its folder. */
+  getFolderSearch(tabId: number, query: string): Promise<FolderFile[]>;
   /** One issue's details. Rejects with a message fit to show. */
   getIssueDetail(id: number): Promise<IssueDetail>;
   /** Marks issues read or unread on the server. Rejects with a message fit to show; nothing is kept to try again. */
@@ -168,6 +172,31 @@ export interface SeriesIssue {
   addedAt: number;
 }
 
+/** A folder in Folder View (`GET /api/library/tab/{id}/folder`): counts and years cover everything underneath it. */
+export interface FolderEntry {
+  name: string;
+  issueCount: number;
+  /** A `dgb-server://cover/...` address for a comic somewhere under the folder (the server picks a different one each time), or null. */
+  cover: string | null;
+  /** Some comic under the folder is a favourite. */
+  hasFavourite: boolean;
+  /** Some comic under the folder is flagged for review. */
+  hasFlagged: boolean;
+  yearMin: number | null;
+  yearMax: number | null;
+}
+
+/** A comic in Folder View: an issue with its series name. [folder] is where it lives under the library's root, for search results ('' at the root). */
+export interface FolderFile extends SeriesIssue {
+  series: string;
+  folder: string;
+}
+
+export interface FolderContents {
+  folders: FolderEntry[];
+  files: FolderFile[];
+}
+
 export interface SeriesDetail {
   name: string;
   publisher: string | null;
@@ -235,6 +264,8 @@ export interface HomeStrip {
  * this app's own names. [cover] is a `dgb-server://cover/...` address the window can show, or null.
  */
 export interface LibraryCard {
+  /** Folder View search results only: where the comic is, "2000 AD › Judge Dredd › 1980s". */
+  where?: string;
   /** `series_anchor_id`: the issue the card stands for (a Single's own issue, a series' first). */
   id: number;
   name: string;

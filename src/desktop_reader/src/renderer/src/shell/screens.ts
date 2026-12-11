@@ -8,8 +8,8 @@ export type BrowseList = 'all' | 'singles' | 'series' | 'unread' | 'reading' | '
 export type Screen =
   | { kind: 'home' }
   | { kind: 'browse'; list: BrowseList }
-  /** A Libraries tab: Folder View if its `viewMode` is `folder`, otherwise Browse scoped to the tab. */
-  | { kind: 'library'; tab: LibraryTab }
+  /** A Libraries tab: Folder View if its `viewMode` is `folder` (at [path], names joined by "/", '' or none for the root), otherwise Browse scoped to the tab. */
+  | { kind: 'library'; tab: LibraryTab; path?: string }
   /** "View all" on a Home strip the admin added from a field: All, narrowed to that field's value, named after the strip. */
   | { kind: 'strip'; title: string; scope: FieldScope };
 
@@ -84,7 +84,24 @@ export function sameScreen(a: Screen, b: Screen): boolean {
 export function resolveScreen(screen: Screen, tabs: readonly LibraryTab[]): Screen {
   if (screen.kind !== 'library') return screen;
   const now = tabs.find((tab) => tab.id === screen.tab.id);
-  return now ? { kind: 'library', tab: now } : HOME;
+  return now ? { ...screen, tab: now } : HOME;
+}
+
+/** The folder one level up from [path] ('' is the root, which has none). */
+export function folderParent(path: string): string {
+  const cut = path.lastIndexOf('/');
+  return cut < 0 ? '' : path.slice(0, cut);
+}
+
+/** The folder called [name] inside [path]. */
+export function folderChild(path: string, name: string): string {
+  return path === '' ? name : `${path}/${name}`;
+}
+
+/** The last name in a folder path, split on either kind of slash: where a folder strip's list says it is "Folder: Indie". */
+export function lastFolderName(path: string): string {
+  const names = path.split(/[\\/]/).filter((name) => name !== '');
+  return names.length > 0 ? names[names.length - 1] : path;
 }
 
 /** The glyph in a Libraries tab's circle: the first letter, or # for a name that starts with a digit ("2000 AD"). */

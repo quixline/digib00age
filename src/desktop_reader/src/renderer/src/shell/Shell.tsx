@@ -5,11 +5,12 @@ import type { Navigation } from '../../../shared/types.ts';
 import { Browse } from '../browse/Browse.tsx';
 import { Home } from '../browse/Home.tsx';
 import { IssuePage } from '../browse/IssuePage.tsx';
+import { FolderView } from '../browse/FolderView.tsx';
 import { SeriesPage } from '../browse/SeriesPage.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
-import { HOME, openingCardOn, resolveScreen, screenKey, screenTitle, searchPlaceholder } from './screens.ts';
+import { folderParent, HOME, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 import { useSettings } from './useSettings.ts';
 import './shell.css';
@@ -81,15 +82,20 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
     }
   }, [covered]);
 
-  // Esc goes back from a page (or from a "view all" page to Home), unless it is being used to leave a field or close a menu.
+  // Esc goes back from a page (or from a "view all" page to Home, or up a folder), unless it is being used to leave a field
+  // or close a menu. With a search in the field it clears the search first.
   const onViewAll = screen.kind === 'strip';
+  const inFolder = screen.kind === 'library' && (screen.path ?? '') !== '';
   useEffect(() => {
-    if (!covered && !onViewAll) return;
+    if (!covered && !onViewAll && !inFolder) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.key === 'Escape' && !event.defaultPrevented && !settingsOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
         if (covered) back();
-        else select(HOME);
+        else if (screen.kind === 'library') {
+          if (search !== '') setSearch('');
+          else onScreen({ ...screen, path: folderParent(screen.path ?? '') });
+        } else select(HOME);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -194,6 +200,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
             titlesPerPage={settings?.titlesPerPage ?? 25}
             query={query}
             onClearSearch={() => setSearch('')}
+            onFolder={(path) => screen.kind === 'library' && onScreen({ ...screen, path })}
             onLeaveScope={() => select({ kind: 'browse', list: 'all' })}
             onBack={() => select(HOME)}
             onViewAll={select}
@@ -217,6 +224,7 @@ interface BodyProps {
   titlesPerPage: number;
   query: string;
   onClearSearch(): void;
+  onFolder(path: string): void;
   onLeaveScope(): void;
   onBack(): void;
   onViewAll(screen: Screen): void;
@@ -226,7 +234,7 @@ interface BodyProps {
   onSettings(): void;
 }
 
-function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
   if (!server) {
     return (
       <div class="note">
@@ -280,11 +288,21 @@ function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearS
       />
     );
   }
+  // The one screen left is a Libraries tab in Folder View.
+  if (screen.kind !== 'library') return null;
   return (
-    <div class="note">
-      <div class="eyebrow">{screenTitle(screen).toUpperCase()}</div>
-      <p class="muted">This screen is built in a later step of the Desktop Reader.</p>
-    </div>
+    <FolderView
+      key={screenKey(screen)}
+      tab={screen.tab}
+      path={screen.path ?? ''}
+      server={server}
+      titlesPerPage={titlesPerPage}
+      query={query}
+      onClearSearch={onClearSearch}
+      onFolder={onFolder}
+      refresh={refresh}
+      onOpen={onOpen}
+    />
   );
 }
 
