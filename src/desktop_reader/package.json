@@ -39,6 +39,22 @@
     "files": [
       "out/**"
     ],
+    "fileAssociations": [
+      {
+        "ext": "cbz",
+        "name": "Comic book archive (CBZ)",
+        "description": "Comic book archive (CBZ)",
+        "mimeType": "application/vnd.comicbook+zip",
+        "role": "Viewer"
+      },
+      {
+        "ext": "cbr",
+        "name": "Comic book archive (CBR)",
+        "description": "Comic book archive (CBR)",
+        "mimeType": "application/vnd.comicbook-rar",
+        "role": "Viewer"
+      }
+    ],
     "win": {
       "target": [
         {

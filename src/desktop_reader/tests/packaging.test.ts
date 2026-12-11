@@ -36,6 +36,17 @@ test('it does not take over the digib00age link scheme, which belongs to the Rea
   assert.equal(build.protocols, undefined);
 });
 
+// Opening a comic from the file manager needs the reader registered for both extensions; the app reads the path from its
+// command line (argv.ts). Whether the installed app really is offered for a double-click is Item 8's hand test.
+test('it is registered as a viewer for .cbz and .cbr files', () => {
+  const associations = (build as { fileAssociations?: { ext: string; role?: string; mimeType?: string }[] }).fileAssociations ?? [];
+  assert.deepEqual(associations.map((a) => a.ext).sort(), ['cbr', 'cbz']);
+  for (const a of associations) {
+    assert.equal(a.role, 'Viewer');
+    assert.ok(a.mimeType, `${a.ext} needs a MIME type for the Linux desktop file`);
+  }
+});
+
 test('Windows gets a per-user NSIS installer that keeps its data on uninstall', () => {
   assert.deepEqual(targetNames(build.win?.target), ['nsis']);
   assert.equal(build.nsis?.perMachine, false);
