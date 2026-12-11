@@ -2,6 +2,7 @@
 // An item with nothing behind it yet is shown greyed out: `enabled` lists the actions that work so far.
 import type { MenuItemConstructorOptions } from 'electron';
 import { basename } from 'node:path';
+import type { ReaderAction, ReadingMode } from '../shared/types.ts';
 
 export type MenuAction =
   | 'openFile'
@@ -118,4 +119,30 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
       ],
     },
   ];
+}
+
+// What works so far; the rest of the menu is shown greyed out until its screen exists.
+const ALWAYS: readonly MenuAction[] = ['openFile', 'exit', 'fullScreen', 'about'];
+// What only means something while a comic is open: the reader acts on these itself.
+const READER_ACTIONS: readonly (MenuAction & ReaderAction)[] = [
+  'readingScroll',
+  'readingPage',
+  'fitPage',
+  'fitWidth',
+  'fitHeight',
+  'fitActual',
+  'zoomIn',
+  'zoomOut',
+  'actualSize',
+];
+// Fit is for page mode: in scroll mode each page keeps its own width.
+const FIT_ACTIONS: readonly MenuAction[] = ['fitPage', 'fitWidth', 'fitHeight', 'fitActual'];
+
+export const isReaderAction = (action: MenuAction): action is MenuAction & ReaderAction =>
+  (READER_ACTIONS as readonly string[]).includes(action);
+
+/** The menu items that work now: always a few, and while a comic is open the reader's, less Fit in scroll mode. */
+export function enabledActions(comicOpen: boolean, mode: ReadingMode): ReadonlySet<MenuAction> {
+  if (!comicOpen) return new Set(ALWAYS);
+  return new Set([...ALWAYS, ...READER_ACTIONS.filter((action) => mode === 'page' || !FIT_ACTIONS.includes(action))]);
 }

@@ -3,8 +3,8 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, 
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
-import type { AppInfo, OpenComic, ReaderAction } from '../shared/types.ts';
-import { buildMenu, type MenuAction } from './menu.ts';
+import type { AppInfo, OpenComic, ReadingMode } from '../shared/types.ts';
+import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
 import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
 import { LocalComics } from './pages/local-pages.ts';
 import { handlePageSchemes, registerPageSchemes } from './pages/protocols.ts';
@@ -12,21 +12,6 @@ import { ServerPages } from './pages/server-pages.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
 const TITLE = 'digib00age Reader';
-// What works so far; the rest of the menu is shown greyed out until its screen exists.
-const ALWAYS: readonly MenuAction[] = ['openFile', 'exit', 'fullScreen', 'about'];
-// What only means something while a comic is open: the reader acts on these itself.
-const READER_ACTIONS: readonly (MenuAction & ReaderAction)[] = [
-  'fitPage',
-  'fitWidth',
-  'fitHeight',
-  'fitActual',
-  'zoomIn',
-  'zoomOut',
-  'actualSize',
-];
-const isReaderAction = (action: MenuAction): action is MenuAction & ReaderAction =>
-  (READER_ACTIONS as readonly string[]).includes(action);
-
 const webPreferences = {
   preload: join(import.meta.dirname, '../preload/index.cjs'),
   contextIsolation: true,
@@ -51,6 +36,7 @@ function run(): void {
   let recent: string[] = [];
   // The comic being read, if any: its token, for letting go of it.
   let openToken: string | null = null;
+  let readerMode: ReadingMode = 'page';
 
   function createWindow(): void {
     window = new BrowserWindow({
@@ -149,7 +135,7 @@ function run(): void {
         buildMenu({
           platform: process.platform,
           recent,
-          enabled: new Set<MenuAction>(openToken ? [...ALWAYS, ...READER_ACTIONS] : ALWAYS),
+          enabled: enabledActions(openToken !== null, readerMode),
           run: perform,
           openRecent: () => {},
         }),
@@ -168,6 +154,10 @@ function run(): void {
   });
   ipcMain.handle('openFile', () => chooseComic());
   ipcMain.handle('closeComic', () => closeComic());
+  ipcMain.handle('setReaderMode', (_event, mode: unknown) => {
+    readerMode = mode === 'scroll' ? 'scroll' : 'page';
+    applyMenu();
+  });
   ipcMain.handle('setFullScreen', (_event, on: unknown) => window.setFullScreen(on === true));
   ipcMain.handle('isFullScreen', () => window.isFullScreen());
   ipcMain.handle(

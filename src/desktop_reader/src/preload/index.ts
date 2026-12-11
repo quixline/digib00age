@@ -19,6 +19,7 @@ const api: ReaderApi = {
   closeComic: () => ipcRenderer.invoke('closeComic'),
   onComicOpened: (callback) => listen<OpenComic>('comicOpened', callback),
   onMenuAction: (callback) => listen<ReaderAction>('menuAction', callback),
+  setReaderMode: (mode) => ipcRenderer.invoke('setReaderMode', mode),
   setFullScreen: (on) => ipcRenderer.invoke('setFullScreen', on),
   isFullScreen: () => ipcRenderer.invoke('isFullScreen'),
   onFullScreen: (callback) => listen<boolean>('fullScreen', callback),

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { MenuItemConstructorOptions } from 'electron';
-import { buildMenu, RECENT_SHOWN, type MenuAction, type MenuDeps } from '../src/main/menu.ts';
+import { buildMenu, enabledActions, isReaderAction, RECENT_SHOWN, type MenuAction, type MenuDeps } from '../src/main/menu.ts';
 
 function make(over: Partial<MenuDeps> = {}) {
   const ran: MenuAction[] = [];
@@ -116,4 +116,28 @@ test('no more than ten recent files are shown', () => {
   const many = Array.from({ length: 25 }, (_, i) => join('comics', `book ${i}.cbz`));
   const items = submenu(find(top(make({ recent: many }).menu, 'File'), 'Open Recent'));
   assert.equal(items.filter((i) => i.type !== 'separator').length, RECENT_SHOWN + 1); // the files and "Clear recent files"
+});
+
+test('with no comic open only opening a file, Exit, Full screen and About work', () => {
+  assert.deepEqual([...enabledActions(false, 'page')].sort(), ['about', 'exit', 'fullScreen', 'openFile']);
+  assert.deepEqual([...enabledActions(false, 'scroll')].sort(), ['about', 'exit', 'fullScreen', 'openFile']);
+});
+
+test('with a comic open the reader\'s items work, and Fit only in page mode', () => {
+  const page = enabledActions(true, 'page');
+  for (const action of ['readingScroll', 'readingPage', 'fitPage', 'fitWidth', 'fitHeight', 'fitActual', 'zoomIn', 'zoomOut', 'actualSize'] as const) {
+    assert.ok(page.has(action), `${action} in page mode`);
+  }
+  const scroll = enabledActions(true, 'scroll');
+  for (const action of ['fitPage', 'fitWidth', 'fitHeight', 'fitActual'] as const) assert.ok(!scroll.has(action), `${action} in scroll mode`);
+  for (const action of ['readingScroll', 'readingPage', 'zoomIn', 'zoomOut', 'actualSize', 'openFile'] as const) {
+    assert.ok(scroll.has(action), `${action} in scroll mode`);
+  }
+  // Items for screens that don't exist yet stay greyed out.
+  assert.ok(!page.has('settings') && !page.has('localFiles'));
+});
+
+test('only the reader\'s own actions are passed on to the window', () => {
+  assert.ok(isReaderAction('zoomIn') && isReaderAction('readingScroll') && isReaderAction('fitWidth'));
+  assert.ok(!isReaderAction('openFile') && !isReaderAction('exit') && !isReaderAction('fullScreen'));
 });

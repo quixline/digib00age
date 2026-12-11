@@ -1,12 +1,15 @@
-// The reader, in page mode: one page at a time, with the bars of the approved mock-up (v2.12 Item 0).
-// Scroll mode, progress, resume and "Next issue" come in the next steps of v2.12 Item 3.
+// The reader: one page at a time (page mode) or every page in one column (scroll mode), with the bars
+// of the approved mock-up (v2.12 Item 0). Progress, resume and "Next issue" come in the next step of v2.12 Item 3.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { OpenComic, ReaderAction } from '../../../shared/types.ts';
+import type { OpenComic, ReaderAction, ReadingMode } from '../../../shared/types.ts';
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, FullScreen, Minus, PageMode, Plus, ScrollMode } from './icons.tsx';
 import { commandFor } from './keys.ts';
 import type { Command } from './keys.ts';
 import { clampZoom, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAround, ZOOM_STEP } from './layout.ts';
 import type { Fit, Point, Size } from './layout.ts';
+import { pageUrl } from './pageUrl.ts';
+import { ScrollView } from './ScrollView.tsx';
+import type { ScrollApi } from './ScrollView.tsx';
 import './reader.css';
 
 /** How long the bars stay once the mouse is still. */
@@ -27,10 +30,9 @@ const FITS: { fit: Fit; name: string; key: string }[] = [
   { fit: 'actual', name: 'Actual size', key: '4' },
 ];
 
-export const pageUrl = (comic: OpenComic, page: number): string =>
-  comic.kind === 'local' ? `dgb-local://${comic.key}/${page}` : `dgb-server://page/${comic.key}/${page}`;
-
 interface State {
+  /** How pages are shown. Null until the saved setting has been read. */
+  mode: ReadingMode | null;
   /** The page asked for, counting from 0. */
   page: number;
   /** The page on show and its own size: a page asked for is shown once it has loaded. */
@@ -54,6 +56,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const [, redraw] = useState(0);
   // The state lives in one object so a key or a wheel turn always sees the latest of it.
   const state = useRef<State>({
+    mode: null,
     page: 0,
     shown: null,
     fit: 'page',
@@ -77,6 +80,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const lastWheel = useRef(0);
   const drag = useRef<{ x: number; y: number; at: Point; moved: boolean } | null>(null);
   const ahead = useRef<HTMLImageElement | null>(null);
+  const scroll = useRef<ScrollApi | null>(null);
+  const scrollFocal = useRef<Point | null>(null);
 
   const pageSize = (): Size => (state.shown ? { w: state.shown.w, h: state.shown.h } : { w: 0, h: 0 });
   const sizeNow = (): Size => drawnSize(state.fit, state.zoom, state.view, pageSize());
@@ -84,15 +89,30 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   function goTo(page: number): void {
     const target = Math.min(last, Math.max(0, page));
-    if (target !== state.page) update({ page: target, failed: false });
+    if (state.mode === 'scroll') scroll.current?.toPage(target);
+    else if (target !== state.page) update({ page: target, failed: false });
   }
 
-  function zoomTo(zoom: number, focal: Point = centre()): void {
-    const next = zoomAround(state.fit, state.view, pageSize(), { zoom: state.zoom, at: state.at }, zoom, focal);
+  function setMode(mode: ReadingMode, save = true): void {
+    if (mode === state.mode) return;
+    // The page being read stays; the zoom starts again, and the page view waits for its picture.
+    update({ mode, zoom: 1, shown: null, fitOpen: false, failed: false });
+    void window.reader.setReaderMode(mode);
+    if (save) void window.reader.updateSettings({ readingMode: mode });
+  }
+
+  function zoomTo(zoom: number, focal?: Point): void {
+    if (state.mode === 'scroll') {
+      scrollFocal.current = focal ?? null; // the middle of the window, if none
+      update({ zoom: clampZoom(zoom) });
+      return;
+    }
+    const next = zoomAround(state.fit, state.view, pageSize(), { zoom: state.zoom, at: state.at }, zoom, focal ?? centre());
     update({ zoom: next.zoom, at: next.at });
   }
 
   function setFit(fit: Fit): void {
+    if (state.mode === 'scroll') return; // each page keeps its own width in scroll mode
     update({ fit, zoom: 1, fitOpen: false, at: startAt(state.view, drawnSize(fit, 1, state.view, pageSize())) });
   }
 
@@ -106,6 +126,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   function run(command: Command): void {
     const room = roomToMove(state.view, sizeNow(), state.at);
+    const scrolling = state.mode === 'scroll';
     switch (command.type) {
       case 'next':
         return goTo(state.page + 1);
@@ -114,15 +135,19 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
       case 'first':
         return goTo(0);
       case 'last':
-        return goTo(last);
+        return scrolling ? scroll.current?.toBottom() : goTo(last);
       // A page bigger than the window scrolls before it turns.
       case 'down':
+        if (scrolling) return scroll.current?.by(ARROW_STEP);
         return room.down ? pan(0, -ARROW_STEP) : goTo(state.page + 1);
       case 'up':
+        if (scrolling) return scroll.current?.by(-ARROW_STEP);
         return room.up ? pan(0, ARROW_STEP) : goTo(state.page - 1);
       case 'screenDown':
+        if (scrolling) return scroll.current?.by(innerHeight * 0.9);
         return room.down ? pan(0, -state.view.h * 0.9) : goTo(state.page + 1);
       case 'screenUp':
+        if (scrolling) return scroll.current?.by(-innerHeight * 0.9);
         return room.up ? pan(0, state.view.h * 0.9) : goTo(state.page - 1);
       case 'zoomIn':
         return zoomTo(state.zoom * ZOOM_STEP);
@@ -150,8 +175,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   }
 
   // The latest of these, for the listeners set up once below.
-  const live = useRef({ run, showBars, setFit });
-  live.current = { run, showBars, setFit };
+  const live = useRef({ run, showBars, setFit, setMode });
+  live.current = { run, showBars, setFit, setMode };
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -174,14 +199,33 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     window.addEventListener('keydown', keys);
     window.addEventListener('pointerup', release);
     const stopMenu = window.reader.onMenuAction((action: ReaderAction) => {
-      const { run, setFit } = live.current;
-      if (action === 'zoomIn') run({ type: 'zoomIn' });
+      const { run, setFit, setMode } = live.current;
+      if (action === 'readingScroll') setMode('scroll');
+      else if (action === 'readingPage') setMode('page');
+      else if (action === 'zoomIn') run({ type: 'zoomIn' });
       else if (action === 'zoomOut') run({ type: 'zoomOut' });
       else if (action === 'actualSize') run({ type: 'zoomReset' });
       else setFit(action === 'fitPage' ? 'page' : action === 'fitWidth' ? 'width' : action === 'fitHeight' ? 'height' : 'actual');
     });
     const stopFull = window.reader.onFullScreen((on) => update({ fullScreen: on }));
     void window.reader.isFullScreen().then((on) => update({ fullScreen: on }));
+    // The way pages are shown is the saved setting, and follows it if it changes elsewhere.
+    void window.reader.getSettings().then(({ settings }) => live.current.setMode(settings.readingMode, false));
+    const stopSettings = window.reader.onSettings((settings) => live.current.setMode(settings.readingMode, false));
+    live.current.showBars();
+    return () => {
+      window.removeEventListener('keydown', keys);
+      window.removeEventListener('pointerup', release);
+      stopMenu();
+      stopFull();
+      stopSettings();
+      clearTimeout(hideTimer.current);
+    };
+  }, []);
+
+  // In scroll mode the window is the scrolling column's, which measures itself.
+  useEffect(() => {
+    if (state.mode !== 'page') return;
     const watch = new ResizeObserver(() => {
       const box = view.current?.getBoundingClientRect();
       if (!box) return;
@@ -191,24 +235,16 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
       update({ view: next, at: place(next, size, state.at) });
     });
     if (view.current) watch.observe(view.current);
-    live.current.showBars();
-    return () => {
-      window.removeEventListener('keydown', keys);
-      window.removeEventListener('pointerup', release);
-      stopMenu();
-      stopFull();
-      watch.disconnect();
-      clearTimeout(hideTimer.current);
-    };
-  }, []);
+    return () => watch.disconnect();
+  }, [state.mode]);
 
   // The next page is asked for before it is turned to.
   useEffect(() => {
-    if (state.page < last) {
+    if (state.mode === 'page' && state.page < last) {
       ahead.current = new Image();
       ahead.current.src = pageUrl(comic, state.page + 1);
     }
-  }, [state.page, comic.key]);
+  }, [state.mode, state.page, comic.key]);
 
   function onLoad(event: Event): void {
     const img = event.currentTarget as HTMLImageElement;
@@ -286,34 +322,48 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   return (
     <div class={`rd${state.idle ? ' is-idle' : ''}`} onMouseMove={showBars}>
-      <div
-        ref={view}
-        class={`rd-view${canPan ? ' can-pan' : ''}${state.panning ? ' is-panning' : ''}`}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onDblClick={onDoubleClick}
-        onWheel={onWheel}
-      >
-        <img
-          key={state.attempt}
-          class={`rd-page${shown && !state.failed ? '' : ' is-unplaced'}`}
-          src={pageUrl(comic, state.page)}
-          alt={`Page ${state.page + 1}`}
-          draggable={false}
-          style={{ left: `${at.x}px`, top: `${at.y}px`, width: `${size.w}px`, height: `${size.h}px` }}
-          onLoad={onLoad}
-          onError={() => update({ failed: true })}
+      {state.mode === 'scroll' && (
+        <ScrollView
+          key={comic.key}
+          comic={comic}
+          zoom={state.zoom}
+          focal={scrollFocal}
+          start={state.page}
+          apiRef={scroll}
+          onPage={(page) => update({ page })}
+          onZoomBy={(factor) => zoomTo(state.zoom * factor, scrollFocal.current ?? undefined)}
         />
-        <div class={`rd-zone previous${state.page === 0 ? ' is-end' : ''}`}>
-          <span><ChevronLeft size={22} /></span>
+      )}
+      {state.mode === 'page' && (
+        <div
+          ref={view}
+          class={`rd-view${canPan ? ' can-pan' : ''}${state.panning ? ' is-panning' : ''}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onDblClick={onDoubleClick}
+          onWheel={onWheel}
+        >
+          <img
+            key={state.attempt}
+            class={`rd-page${shown && !state.failed ? '' : ' is-unplaced'}`}
+            src={pageUrl(comic, state.page)}
+            alt={`Page ${state.page + 1}`}
+            draggable={false}
+            style={{ left: `${at.x}px`, top: `${at.y}px`, width: `${size.w}px`, height: `${size.h}px` }}
+            onLoad={onLoad}
+            onError={() => update({ failed: true })}
+          />
+          <div class={`rd-zone previous${state.page === 0 ? ' is-end' : ''}`}>
+            <span><ChevronLeft size={22} /></span>
+          </div>
+          <div class={`rd-zone next${state.page === last ? ' is-end' : ''}`}>
+            <span><ChevronRight size={22} /></span>
+          </div>
         </div>
-        <div class={`rd-zone next${state.page === last ? ' is-end' : ''}`}>
-          <span><ChevronRight size={22} /></span>
-        </div>
-      </div>
+      )}
 
-      {state.failed && (
+      {state.mode === 'page' && state.failed && (
         <div class="rd-problem" role="alert">
           <div>Page {state.page + 1} couldn't be loaded.</div>
           <button class="rd-back" onClick={() => update({ failed: false, attempt: state.attempt + 1 })}>Try again</button>
@@ -354,19 +404,27 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           <div class="rd-count">{state.page + 1} / {comic.pageCount}</div>
           <div class="rd-sep" />
           <div class="rd-modes">
-            <button disabled title="Scroll mode isn't available yet">
+            <button class={state.mode === 'scroll' ? 'is-on' : ''} aria-pressed={state.mode === 'scroll'} onClick={() => setMode('scroll')}>
               <ScrollMode />
               Scroll
             </button>
-            <button class="is-on" aria-pressed="true">
+            <button class={state.mode === 'page' ? 'is-on' : ''} aria-pressed={state.mode === 'page'} onClick={() => setMode('page')}>
               <PageMode />
               Page
             </button>
           </div>
           <div class="rd-sep" />
           <div class="rd-fit">
-            <button class={state.fitOpen ? 'is-open' : ''} aria-label="Fit" aria-haspopup="menu" aria-expanded={state.fitOpen} onClick={() => update({ fitOpen: !state.fitOpen })}>
-              <span>{fitName}</span>
+            <button
+              class={state.fitOpen ? 'is-open' : ''}
+              aria-label="Fit"
+              aria-haspopup="menu"
+              aria-expanded={state.fitOpen}
+              disabled={state.mode === 'scroll'}
+              title={state.mode === 'scroll' ? 'Fit is for page mode. In scroll mode each page keeps its own width, shrunk to the window if it is wider.' : undefined}
+              onClick={() => update({ fitOpen: !state.fitOpen })}
+            >
+              <span>{state.mode === 'scroll' ? 'Page width' : fitName}</span>
               <ChevronDown />
             </button>
             {state.fitOpen && (
