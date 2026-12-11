@@ -119,3 +119,16 @@ test('a refused change is told, not hidden', async () => {
     fake.close();
   }
 });
+
+test('a series opened from a "view all" page asks only for the matching issues', async () => {
+  const fake = await serve(() => [200, { series: 'S', issues: [{ id: 7 }] }]);
+  try {
+    await fetchSeries(fake.address, 7, { field: 'genre', value: 'Sci-Fi' });
+    await fetchSeries(fake.address, 7, { field: 'reading_queue', value: null });
+    await fetchSeries(fake.address, 7);
+    assert.deepEqual(fake.calls, ['GET /api/series/7?field=genre&value=Sci-Fi', 'GET /api/series/7?field=reading_queue', 'GET /api/series/7']);
+  } finally {
+    fake.close();
+  }
+});
+

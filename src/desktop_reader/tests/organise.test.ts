@@ -10,6 +10,7 @@ import {
   filterOptions,
   groupCards,
   isFlat,
+  scopeLabel,
   issueAsCard,
   numberSortKey,
   SERIES_DEFAULT,
@@ -287,3 +288,14 @@ test('an issue works as a card for the bar, with its status and progress', () =>
   assert.deepEqual(names(organise([c], bar({ genre: 'Noir', bw: 'yes', stars: 3, favourites: true }))), ['Neon Harbour']);
   assert.deepEqual(names(organise([c], bar({ format: 'Single' }))), []);
 });
+
+test('a "view all" page counts comics like All, and its own filter reads as a chip', () => {
+  assert.ok(isFlat({ kind: 'strip', title: 'Sci-Fi Picks', scope: { field: 'genre', value: 'Sci-Fi' } }));
+  assert.equal(scopeLabel({ field: 'genre', value: 'Sci-Fi' }), 'Genre: Sci-Fi');
+  assert.equal(scopeLabel({ field: 'writer', value: '12', label: 'Alan Moore' }), 'Writer: Alan Moore');
+  assert.equal(scopeLabel({ field: 'writer', value: '12' }), 'Writer: #12');
+  assert.equal(scopeLabel({ field: 'decade', value: '1990' }), 'Decade: 1990s');
+  assert.equal(scopeLabel({ field: 'bw', value: 'yes' }), 'Black & White: Yes');
+  assert.equal(scopeLabel({ field: 'reading_queue', value: null }), 'Reading Queue');
+});
+

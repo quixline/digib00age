@@ -48,7 +48,7 @@ export interface ReaderApi {
   /** Home's strips of covers, in the server's order. Rejects with a message fit to show. */
   getHomeStrips(): Promise<HomeStrip[]>;
   /** A series (any one of its issues' ids names it) with its issues. Rejects with a message fit to show. */
-  getSeries(anchorId: number): Promise<SeriesDetail>;
+  getSeries(anchorId: number, scope?: FieldScope): Promise<SeriesDetail>;
   /** One issue's details. Rejects with a message fit to show. */
   getIssueDetail(id: number): Promise<IssueDetail>;
   /** Marks issues read or unread on the server. Rejects with a message fit to show; nothing is kept to try again. */
@@ -121,8 +121,21 @@ export type SettingsPatch = Partial<Omit<Settings, 'server'>> & { server?: strin
 export type SettingsResult = { ok: true; settings: Settings } | { ok: false; message: string };
 
 /** Which part of the library to fetch: a Libraries tab by its id, or all of it. */
+/**
+ * One field's one value, as a Home strip the admin added from a field, or a "view all" page, narrows the library
+ * (`GET /api/library?field=&value=`). [value] is null only for the reading queue, which has none. [label] is for the
+ * screen only: a writer or artist's value is a number, and the server sends their name beside it.
+ */
+export interface FieldScope {
+  field: string;
+  value: string | null;
+  label?: string | null;
+}
+
 export interface LibraryScope {
   tabId: number | null;
+  /** Only the comics with this field value. Not with a tab or a search. */
+  field?: FieldScope;
   /** Only titles matching this search (the server's `?q=`), so a series counts just its matching issues. Not with a tab. */
   query?: string;
 }
@@ -213,6 +226,8 @@ export interface HomeStrip {
   id: number;
   title: string;
   items: HomeCard[];
+  /** What the heading opens ("view all"): set for a strip the admin added from a field, null for the rest. */
+  scope: FieldScope | null;
 }
 
 /**

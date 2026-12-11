@@ -1,9 +1,9 @@
 // A series with its issues (GET /api/series/{id}) and one issue (GET /api/issue/{id}), for the Series and Issue screens.
 // Read field by field, like the library, so one odd value never blanks the page.
 import { ShownError } from '../../../../electron_shared/server-request.ts';
-import type { IssueDetail, ReadStatus, SeriesDetail, SeriesIssue } from '../../shared/types.ts';
+import type { FieldScope, IssueDetail, ReadStatus, SeriesDetail, SeriesIssue } from '../../shared/types.ts';
 import { getJson } from './api.ts';
-import { coverAddress } from './library.ts';
+import { coverAddress, fieldQuery } from './library.ts';
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
@@ -110,8 +110,9 @@ export function parseIssueDetail(data: unknown): IssueDetail | null {
   };
 }
 
-export async function fetchSeries(server: string, anchorId: number): Promise<SeriesDetail> {
-  const data = await getJson(server, `/api/series/${anchorId}`, { timeoutMs: 30_000, notFound: "The server couldn't find that series." });
+/** A series; with a scope, only its issues that match it (a series opened from a "view all" page). */
+export async function fetchSeries(server: string, anchorId: number, scope?: FieldScope): Promise<SeriesDetail> {
+  const data = await getJson(server, `/api/series/${anchorId}${scope ? `?${fieldQuery(scope)}` : ''}`, { timeoutMs: 30_000, notFound: "The server couldn't find that series." });
   const series = parseSeries(data);
   if (!series) throw new ShownError(`The server at ${server} gave an answer this app can't read.`);
   return series;

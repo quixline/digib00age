@@ -1,7 +1,7 @@
 // What Browse does with the library's cards: which belong on the screen, how the organising bar filters, sorts and
 // groups them, and the words round them. These are the web library's rules (frontend/js/app.js getFilteredLibrary and
 // MENU_BAR_SPEC.md), kept in one place with no window in it so they can be tested.
-import type { LibraryCard, SeriesIssue } from '../../../shared/types.ts';
+import type { FieldScope, LibraryCard, SeriesIssue } from '../../../shared/types.ts';
 import type { Screen } from '../shell/screens.ts';
 
 export type SortKey = 'alpha' | 'newest' | 'recent' | 'issues' | 'pages' | 'number';
@@ -96,7 +96,7 @@ export function screenPool(screen: Screen, cards: readonly LibraryCard[]): Libra
 
 /** All, a Libraries tab and the status lists count every comic in the cards; Series and Singles count the cards. */
 export function isFlat(screen: Screen): boolean {
-  return screen.kind === 'library' || (screen.kind === 'browse' && screen.list !== 'series' && screen.list !== 'singles');
+  return screen.kind === 'library' || screen.kind === 'strip' || (screen.kind === 'browse' && screen.list !== 'series' && screen.list !== 'singles');
 }
 
 // --- the organising bar ---
@@ -335,4 +335,37 @@ export function issueAsCard(issue: SeriesIssue, series: string): LibraryCard {
     latestMonth: issue.month,
     addedAt: issue.addedAt,
   };
+}
+
+// --- "view all" pages ---
+
+const FIELD_NAMES: Record<string, string> = {
+  genre: 'Genre',
+  publisher: 'Publisher',
+  writer: 'Writer',
+  artist: 'Artist',
+  format: 'Format',
+  decade: 'Decade',
+  year: 'Year',
+  rating: 'Rating',
+  bw: 'Black & White',
+  reading_queue: 'Reading Queue',
+};
+
+/** The chip for a "view all" page's own filter: "Genre: Sci-Fi", "Writer: Alan Moore", "Decade: 1990s", "Reading Queue". */
+export function scopeLabel(scope: FieldScope): string {
+  const name = FIELD_NAMES[scope.field] ?? scope.field;
+  if (scope.field === 'reading_queue' || scope.value === null) return name;
+  const value =
+    scope.label ??
+    (scope.field === 'decade'
+      ? `${scope.value}s`
+      : scope.field === 'bw'
+        ? scope.value === 'yes'
+          ? 'Yes'
+          : 'No'
+        : scope.field === 'writer' || scope.field === 'artist'
+          ? `#${scope.value}`
+          : scope.value);
+  return `${name}: ${value}`;
 }

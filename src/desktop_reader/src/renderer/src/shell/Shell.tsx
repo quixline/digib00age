@@ -9,7 +9,7 @@ import { SeriesPage } from '../browse/SeriesPage.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
-import { openingCard, resolveScreen, screenKey, screenTitle, searchPlaceholder } from './screens.ts';
+import { HOME, openingCardOn, resolveScreen, screenKey, screenTitle, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 import { useSettings } from './useSettings.ts';
 import './shell.css';
@@ -81,13 +81,15 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
     }
   }, [covered]);
 
-  // Esc goes back from a page, unless it is being used to leave a field or close a menu.
+  // Esc goes back from a page (or from a "view all" page to Home), unless it is being used to leave a field or close a menu.
+  const onViewAll = screen.kind === 'strip';
   useEffect(() => {
-    if (!covered) return;
+    if (!covered && !onViewAll) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.key === 'Escape' && !event.defaultPrevented && !settingsOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
-        back();
+        if (covered) back();
+        else select(HOME);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -174,7 +176,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
         <main class="screen" ref={scroller}>
           {top && (
             <DetailPage
-              key={top.kind === 'series' ? `s${top.anchor}` : `i${top.id}`}
+              key={top.kind === 'series' ? `s${top.anchor}${top.scope ? `:${top.scope.field}=${top.scope.value ?? ''}` : ''}` : `i${top.id}`}
               detail={top}
               server={server}
               refresh={refresh}
@@ -192,10 +194,13 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
             titlesPerPage={settings?.titlesPerPage ?? 25}
             query={query}
             onClearSearch={() => setSearch('')}
+            onLeaveScope={() => select({ kind: 'browse', list: 'all' })}
+            onBack={() => select(HOME)}
+            onViewAll={select}
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
             refresh={listRefresh}
-            onOpen={(card) => open(openingCard(card))}
+            onOpen={(card) => open(openingCardOn(screen, card))}
           />
           </div>
         </main>
@@ -212,13 +217,16 @@ interface BodyProps {
   titlesPerPage: number;
   query: string;
   onClearSearch(): void;
+  onLeaveScope(): void;
+  onBack(): void;
+  onViewAll(screen: Screen): void;
   refresh: number;
   onOpen(card: { id: number; formatGroup: string; linkAsIssue?: boolean }): void;
   onRetry(): void;
   onSettings(): void;
 }
 
-function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
   if (!server) {
     return (
       <div class="note">
@@ -246,10 +254,32 @@ function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearS
   }
   // Browse serves every list and the Libraries tabs that are not Folder View. A new key per screen starts its
   // filters afresh, as the web's do.
-  if (screen.kind === 'browse' || (screen.kind === 'library' && screen.tab.viewMode !== 'folder')) {
-    return <Browse key={screenKey(screen)} screen={screen} server={server} titlesPerPage={titlesPerPage} query={query} onClearSearch={onClearSearch} refresh={refresh} onOpen={onOpen} />;
+  if (screen.kind === 'browse' || screen.kind === 'strip' || (screen.kind === 'library' && screen.tab.viewMode !== 'folder')) {
+    return (
+      <Browse
+        key={screenKey(screen)}
+        screen={screen}
+        server={server}
+        titlesPerPage={titlesPerPage}
+        query={query}
+        onClearSearch={onClearSearch}
+        onLeaveScope={onLeaveScope}
+        onBack={onBack}
+        refresh={refresh}
+        onOpen={onOpen}
+      />
+    );
   }
-  if (screen.kind === 'home') return <Home server={server} refresh={refresh} onOpen={(card) => onOpen({ id: card.id, formatGroup: card.formatGroup })} />;
+  if (screen.kind === 'home') {
+    return (
+      <Home
+        server={server}
+        refresh={refresh}
+        onOpen={(card) => onOpen({ id: card.id, formatGroup: card.formatGroup })}
+        onViewAll={(strip) => strip.scope && onViewAll({ kind: 'strip', title: strip.title, scope: strip.scope })}
+      />
+    );
+  }
   return (
     <div class="note">
       <div class="eyebrow">{screenTitle(screen).toUpperCase()}</div>
@@ -271,7 +301,7 @@ interface DetailProps {
 function DetailPage({ detail, server, refresh, onBack, onOpen, onReplace, onChanged }: DetailProps) {
   if (!server) return null;
   if (detail.kind === 'series') {
-    return <SeriesPage server={server} anchor={detail.anchor} refresh={refresh} onBack={onBack} onOpenIssue={(id) => onOpen({ kind: 'issue', id })} onChanged={onChanged} />;
+    return <SeriesPage server={server} anchor={detail.anchor} scope={detail.scope} refresh={refresh} onBack={onBack} onOpenIssue={(id) => onOpen({ kind: 'issue', id })} onChanged={onChanged} />;
   }
   return <IssuePage server={server} id={detail.id} refresh={refresh} onBack={onBack} onNavigate={(id) => onReplace({ kind: 'issue', id })} onChanged={onChanged} />;
 }

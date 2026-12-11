@@ -1,7 +1,7 @@
 // What the library side of the app says about its screens (v2.12 Item 4, step 1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOME, resolveScreen, sameScreen, screenKey, screenTitle, searchPlaceholder, tabGlyph } from '../src/renderer/src/shell/screens.ts';
+import { HOME, menuScreen, openingCardOn, resolveScreen, sameScreen, screenKey, screenTitle, searchPlaceholder, tabGlyph } from '../src/renderer/src/shell/screens.ts';
 import type { Screen } from '../src/renderer/src/shell/screens.ts';
 import type { LibraryTab } from '../src/shared/types.ts';
 
@@ -57,3 +57,30 @@ test('a tab\'s circle shows its first letter, or # for a number', () => {
   assert.equal(tabGlyph('  Marvel'), 'M');
   assert.equal(tabGlyph(''), '#');
 });
+
+const picks: Screen = { kind: 'strip', title: 'Sci-Fi Picks', scope: { field: 'genre', value: 'Sci-Fi' } };
+
+test('a "view all" page is named after its strip, searched by that name, and lights All in the side menu', () => {
+  assert.equal(screenTitle(picks), 'Sci-Fi Picks');
+  assert.equal(searchPlaceholder(picks), 'Search Sci-Fi Picks');
+  assert.deepEqual(menuScreen(picks), { kind: 'browse', list: 'all' });
+  assert.equal(menuScreen(HOME), HOME);
+});
+
+test('a "view all" page is the same screen only for the same field and value', () => {
+  assert.ok(sameScreen(picks, { ...picks, title: 'Renamed' }));
+  assert.ok(!sameScreen(picks, { kind: 'strip', title: 'Sci-Fi Picks', scope: { field: 'genre', value: 'Noir' } }));
+  assert.ok(!sameScreen(picks, { kind: 'strip', title: 'Sci-Fi Picks', scope: { field: 'format', value: 'Sci-Fi' } }));
+  assert.ok(!sameScreen(picks, { kind: 'browse', list: 'all' }));
+  assert.notEqual(screenKey(picks), screenKey({ kind: 'browse', list: 'all' }));
+  assert.notEqual(screenKey(picks), screenKey({ kind: 'strip', title: 'x', scope: { field: 'reading_queue', value: null } }));
+});
+
+test('a series opened from a "view all" page carries its scope; an issue and any other screen do not', () => {
+  const series = { id: 4, formatGroup: 'Series' };
+  assert.deepEqual(openingCardOn(picks, series), { kind: 'series', anchor: 4, scope: { field: 'genre', value: 'Sci-Fi' } });
+  assert.deepEqual(openingCardOn(picks, { id: 4, formatGroup: 'Singles' }), { kind: 'issue', id: 4 });
+  assert.deepEqual(openingCardOn(picks, { id: 4, formatGroup: 'Series', linkAsIssue: true }), { kind: 'issue', id: 4 });
+  assert.deepEqual(openingCardOn({ kind: 'browse', list: 'all' }, series), { kind: 'series', anchor: 4 });
+});
+

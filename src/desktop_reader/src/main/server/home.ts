@@ -3,7 +3,7 @@
 import { ShownError } from '../../../../electron_shared/server-request.ts';
 import type { HomeCard, HomeStrip } from '../../shared/types.ts';
 import { getJson } from './api.ts';
-import { coverAddress } from './library.ts';
+import { coverAddress, parseFieldScope } from './library.ts';
 
 const TIMEOUT_MS = 30_000;
 
@@ -47,7 +47,9 @@ export function parseStrips(data: unknown): HomeStrip[] | null {
       const card = toHomeCard(item);
       return card ? [card] : [];
     });
-    return items.length > 0 ? [{ id, title, items }] : [];
+    // A strip the admin added from a field opens its full list from its heading; a folder strip waits for Folder View.
+    const scope = raw.basis_type === 'field' ? parseFieldScope(raw.field_name, raw.field_value, raw.field_value_label) : null;
+    return items.length > 0 ? [{ id, title, items, scope }] : [];
   });
 }
 

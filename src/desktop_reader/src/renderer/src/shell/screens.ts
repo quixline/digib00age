@@ -1,6 +1,6 @@
 // The screens of the library side of the app, and what the side menu and the search field say about them.
 // Plain data and functions, so they can be tested without a window.
-import type { LibraryTab } from '../../../shared/types.ts';
+import type { FieldScope, LibraryTab } from '../../../shared/types.ts';
 
 /** The lists the side menu opens as a Browse screen. */
 export type BrowseList = 'all' | 'singles' | 'series' | 'unread' | 'reading' | 'read';
@@ -9,12 +9,26 @@ export type Screen =
   | { kind: 'home' }
   | { kind: 'browse'; list: BrowseList }
   /** A Libraries tab: Folder View if its `viewMode` is `folder`, otherwise Browse scoped to the tab. */
-  | { kind: 'library'; tab: LibraryTab };
+  | { kind: 'library'; tab: LibraryTab }
+  /** "View all" on a Home strip the admin added from a field: All, narrowed to that field's value, named after the strip. */
+  | { kind: 'strip'; title: string; scope: FieldScope };
 
 export const HOME: Screen = { kind: 'home' };
 
 /** A page opened from a list, shown over it until Back: a series with its issues, or one issue. */
-export type Detail = { kind: 'series'; anchor: number } | { kind: 'issue'; id: number };
+export type Detail = { kind: 'series'; anchor: number; scope?: FieldScope } | { kind: 'issue'; id: number };
+
+/** The scope a screen narrows its titles by, if it does: what a series opened from it lists only the matching issues of. */
+export function screenScope(screen: Screen): FieldScope | undefined {
+  return screen.kind === 'strip' ? screen.scope : undefined;
+}
+
+/** What a card on [screen] opens: as [openingCard], and a series carries the screen's scope, as the web's does. */
+export function openingCardOn(screen: Screen, card: { id: number; formatGroup: string; linkAsIssue?: boolean }): Detail {
+  const detail = openingCard(card);
+  const scope = screenScope(screen);
+  return detail.kind === 'series' && scope ? { ...detail, scope } : detail;
+}
 
 /** What a card opens: a single (or a lone issue) opens its issue page, a series opens its issues. [id] is the card's id. */
 export function openingCard(card: { id: number; formatGroup: string; linkAsIssue?: boolean }): Detail {
@@ -34,6 +48,7 @@ const LIST_NAMES: Record<BrowseList, string> = {
 export function screenTitle(screen: Screen): string {
   if (screen.kind === 'home') return 'Home';
   if (screen.kind === 'browse') return LIST_NAMES[screen.list];
+  if (screen.kind === 'strip') return screen.title;
   return screen.tab.name;
 }
 
@@ -45,13 +60,20 @@ export function searchPlaceholder(screen: Screen): string {
 /** A short name that is the same for the same screen and different for any other, for keeping state per screen. */
 export function screenKey(screen: Screen): string {
   if (screen.kind === 'home') return 'home';
+  if (screen.kind === 'strip') return `strip:${screen.scope.field}:${screen.scope.value ?? ''}`;
   return screen.kind === 'browse' ? `browse:${screen.list}` : `library:${screen.tab.id}`;
+}
+
+/** The screen a side-menu entry stands for: a "view all" page is All, narrowed, so All stays lit. */
+export function menuScreen(screen: Screen): Screen {
+  return screen.kind === 'strip' ? { kind: 'browse', list: 'all' } : screen;
 }
 
 export function sameScreen(a: Screen, b: Screen): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'browse' && b.kind === 'browse') return a.list === b.list;
   if (a.kind === 'library' && b.kind === 'library') return a.tab.id === b.tab.id;
+  if (a.kind === 'strip' && b.kind === 'strip') return screenKey(a) === screenKey(b);
   return true;
 }
 

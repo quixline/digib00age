@@ -6,7 +6,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { parseCoverUrl, parseServerUrl, serverPageResponse } from '../src/main/pages/protocols.ts';
 import { ServerPages } from '../src/main/pages/server-pages.ts';
-import { coverAddress, fetchLibrary, parseLibrary, parseScope, toCard } from '../src/main/server/library.ts';
+import { coverAddress, fetchLibrary, fieldQuery, parseFieldScope, parseLibrary, parseScope, toCard } from '../src/main/server/library.ts';
 
 const SERIES = {
   series: 'Neon Harbour',
@@ -265,3 +265,64 @@ test('fetchHomeStrips reads the strips and explains a missing page', async () =>
     gone.close();
   }
 });
+
+test('a "view all" scope is only a field the server knows with a value it can use', () => {
+  assert.deepEqual(parseFieldScope('genre', 'Sci-Fi'), { field: 'genre', value: 'Sci-Fi', label: null });
+  assert.deepEqual(parseFieldScope('writer', '12', 'Alan Moore'), { field: 'writer', value: '12', label: 'Alan Moore' });
+  assert.deepEqual(parseFieldScope('reading_queue', 'ignored'), { field: 'reading_queue', value: null, label: null });
+  assert.deepEqual(parseFieldScope('bw', 'yes'), { field: 'bw', value: 'yes', label: null });
+  // The server turns a writer, artist or decade into a number and would fail on anything else.
+  for (const [field, value] of [['writer', 'Alan'], ['artist', '1.5'], ['decade', '90s'], ['bw', 'maybe'], ['genre', ''], ['genre', 5], ['title', 'x'], [5, 'x'], ['genre', 'x'.repeat(201)]]) {
+    assert.equal(parseFieldScope(field, value), null, `${field}=${value}`);
+  }
+  assert.equal(fieldQuery({ field: 'genre', value: 'Sci-Fi & Noir' }), 'field=genre&value=Sci-Fi%20%26%20Noir');
+  assert.equal(fieldQuery({ field: 'reading_queue', value: null }), 'field=reading_queue');
+});
+
+test('the window may ask for one field\'s value, but not with a tab or a search', () => {
+  assert.deepEqual(parseScope({ tabId: null, field: { field: 'genre', value: 'Noir' } }), { tabId: null, field: { field: 'genre', value: 'Noir', label: null } });
+  assert.equal(parseScope({ tabId: 3, field: { field: 'genre', value: 'Noir' } }), null);
+  assert.equal(parseScope({ tabId: null, field: { field: 'genre', value: 'Noir' }, query: 'x' }), null);
+  assert.equal(parseScope({ tabId: null, field: { field: 'writer', value: 'Alan' } }), null);
+  assert.equal(parseScope({ tabId: null, field: 'genre' }), null);
+});
+
+test('a field\'s value is asked of the server as field and value', async () => {
+  const seen: string[] = [];
+  const server = createServer((req, res) => {
+    seen.push(req.url ?? '');
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    await fetchLibrary(address, { tabId: null, field: { field: 'genre', value: 'Sci-Fi' } });
+    await fetchLibrary(address, { tabId: null, field: { field: 'reading_queue', value: null } });
+    assert.deepEqual(seen, ['/api/library?field=genre&value=Sci-Fi', '/api/library?field=reading_queue']);
+  } finally {
+    server.close();
+  }
+});
+
+test('a strip the admin added from a field can be opened in full; the others and folder strips cannot', () => {
+  const card = [{ id: 5, series: 'A' }];
+  const strips = parseStrips({ strips: [
+    { id: 1, title: 'Recently Added', items: card, basis_type: 'builtin' },
+    { id: 2, title: 'Sci-Fi Picks', items: card, basis_type: 'field', field_name: 'genre', field_value: 'Sci-Fi', field_value_label: null },
+    { id: 3, title: 'Alan Moore', items: card, basis_type: 'field', field_name: 'writer', field_value: '12', field_value_label: 'Alan Moore' },
+    { id: 4, title: 'Queue', items: card, basis_type: 'field', field_name: 'reading_queue', field_value: null },
+    { id: 5, title: 'Indie', items: card, basis_type: 'folder', folder_path: 'D:/Indie' },
+    { id: 6, title: 'Odd', items: card, basis_type: 'field', field_name: 'writer', field_value: 'Alan' },
+    { id: 7, title: 'Old server', items: card },
+  ] });
+  assert.deepEqual(strips?.map((s) => [s.title, s.scope]), [
+    ['Recently Added', null],
+    ['Sci-Fi Picks', { field: 'genre', value: 'Sci-Fi', label: null }],
+    ['Alan Moore', { field: 'writer', value: '12', label: 'Alan Moore' }],
+    ['Queue', { field: 'reading_queue', value: null, label: null }],
+    ['Indie', null],
+    ['Odd', null],
+    ['Old server', null],
+  ]);
+});
+

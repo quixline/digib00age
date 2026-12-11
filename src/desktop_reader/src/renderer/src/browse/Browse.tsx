@@ -2,11 +2,12 @@
 // Singles, Unread, Reading, Read and the Libraries tabs that are not Folder View.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibraryCard } from '../../../shared/types.ts';
+import { ChevronLeft } from '../reader/icons.tsx';
 import { GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
 import { PageBar } from './PageBar.tsx';
-import { clearAll, DEFAULT_ORGANISE, filterOptions, groupCards, isFlat, matchesSearch, organise, pageCount, screenPool, titleCount } from './organise.ts';
+import { clearAll, DEFAULT_ORGANISE, filterOptions, groupCards, isFlat, matchesSearch, organise, pageCount, screenPool, scopeLabel, titleCount } from './organise.ts';
 import { Loading, Trouble } from './States.tsx';
 import type { Organise, SortKey } from './organise.ts';
 import { useLibrary } from './useLibrary.ts';
@@ -33,17 +34,24 @@ interface Props {
   /** What the top bar's search says (already paused for), or an empty string. */
   query: string;
   onClearSearch(): void;
+  /** On a "view all" page: leave it for plain All (the chip's ×, Clear All Filters). */
+  onLeaveScope(): void;
+  /** On a "view all" page: go back to Home. */
+  onBack(): void;
   /** Bumped when read states may have changed elsewhere, so the cards are asked for again. */
   refresh: number;
   /** A card was chosen: open its series or issue. */
   onOpen(card: LibraryCard): void;
 }
 
-export function Browse({ screen, server, titlesPerPage, query, onClearSearch, refresh, onOpen }: Props) {
+export function Browse({ screen, server, titlesPerPage, query, onClearSearch, onLeaveScope, onBack, refresh, onOpen }: Props) {
   const tabId = screen.kind === 'library' ? screen.tab.id : null;
-  // The lists the server can search ask it, so a series counts only its matching issues. A Libraries tab is searched here.
-  const serverSearch = tabId === null ? query : '';
-  const { cards, loading, problem, reload } = useLibrary(server, tabId, serverSearch, refresh);
+  const field = screen.kind === 'strip' ? screen.scope : undefined;
+  // The lists the server can search ask it, so a series counts only its matching issues. A Libraries tab and a
+  // "view all" page (the server has no search for a narrowed list) are searched here.
+  const searchHere = tabId !== null || field !== undefined;
+  const serverSearch = searchHere ? '' : query;
+  const { cards, loading, problem, reload } = useLibrary(server, tabId, serverSearch, refresh, field);
 
   const [state, setState] = useState(() => {
     return { bar: { ...DEFAULT_ORGANISE, ...sortThisRun } as Organise, view: recallView() };
@@ -69,8 +77,8 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, re
   const pool = useMemo(() => {
     if (!cards) return [];
     const wanted = screenPool(screen, cards);
-    return tabId !== null && query !== '' ? wanted.filter((c) => matchesSearch(c, query)) : wanted;
-  }, [cards, screen, tabId, query]);
+    return searchHere && query !== '' ? wanted.filter((c) => matchesSearch(c, query)) : wanted;
+  }, [cards, screen, searchHere, query]);
   const options = useMemo(() => filterOptions(pool), [pool]);
   const shown = useMemo(() => organise(pool, state.bar), [pool, state.bar]);
 
@@ -96,6 +104,12 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, re
   const filtered = shown.length === 0;
   return (
     <div class="browse" ref={root}>
+      {field && (
+        <button type="button" class="back-link" onClick={onBack}>
+          <ChevronLeft size={14} />
+          Home
+        </button>
+      )}
       <header class="browse-head">
         <h1>{screenTitle(screen)}</h1>
         <span class="browse-count">{titleCount(shown, flat)}</span>
@@ -113,6 +127,7 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, re
         disabled={pool.length === 0 && query === ''}
         search={query}
         onClearSearch={onClearSearch}
+        scope={field ? { label: scopeLabel(field), onClear: onLeaveScope } : undefined}
         onChange={setBar}
         onView={setView}
       />
@@ -132,6 +147,7 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, re
           <button type="button" class="primary" onClick={() => {
             setBar(clearAll(state.bar));
             onClearSearch();
+            if (field) onLeaveScope();
           }}>Clear All Filters</button>
         </div>
       ) : (

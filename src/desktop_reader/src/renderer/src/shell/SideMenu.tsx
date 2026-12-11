@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import type { LibraryTab } from '../../../shared/types.ts';
 import { BookIcon, GridIcon, HomeIcon, LayersIcon, SidebarIcon } from './icons.tsx';
-import { HOME, sameScreen, tabGlyph } from './screens.ts';
+import { HOME, menuScreen, sameScreen, tabGlyph } from './screens.ts';
 import type { BrowseList, Screen } from './screens.ts';
 
 interface Props {
@@ -34,7 +34,7 @@ function Entry(props: { label: string; active: boolean; enabled: boolean; collap
 
 export function SideMenu({ collapsed, active, tabs, enabled, onToggle, onSelect }: Props) {
   const entry = (label: string, screen: Screen, glyph: ComponentChildren) => (
-    <Entry label={label} active={sameScreen(active, screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
+    <Entry label={label} active={sameScreen(menuScreen(active), screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
       {glyph}
     </Entry>
   );
@@ -67,7 +67,7 @@ export function SideMenu({ collapsed, active, tabs, enabled, onToggle, onSelect 
             <Entry
               key={tab.id}
               label={tab.name}
-              active={sameScreen(active, { kind: 'library', tab })}
+              active={sameScreen(menuScreen(active), { kind: 'library', tab })}
               enabled={enabled}
               collapsed={collapsed}
               onClick={() => onSelect({ kind: 'library', tab })}

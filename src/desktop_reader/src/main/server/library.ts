@@ -1,7 +1,7 @@
 // The server's library as cards (GET /api/library): what Browse shows. The answer is read field by field, so an
 // older server that lacks a field, or one card with a wrong value, never stops the rest from showing.
 import { ShownError } from '../../../../electron_shared/server-request.ts';
-import type { LibraryCard, LibraryScope } from '../../shared/types.ts';
+import type { FieldScope, LibraryCard, LibraryScope } from '../../shared/types.ts';
 import { getJson } from './api.ts';
 
 const TIMEOUT_MS = 30_000;
@@ -77,14 +77,45 @@ export function parseLibrary(data: unknown): LibraryCard[] | null {
   });
 }
 
-/** The library of [server], or of one Libraries tab. Throws a [ShownError] fit to show as it is. */
+// The fields a strip or a "view all" page can narrow by, and what the server expects of each value (it turns some
+// into numbers and would fail on anything else).
+const FIELD_VALUE: Record<string, (value: string) => boolean> = {
+  genre: (v) => v.length <= 200,
+  publisher: (v) => v.length <= 200,
+  format: (v) => v.length <= 200,
+  rating: (v) => v.length <= 200,
+  writer: (v) => /^\d{1,12}$/.test(v),
+  artist: (v) => /^\d{1,12}$/.test(v),
+  decade: (v) => /^\d{1,5}$/.test(v),
+  year: (v) => /^\d{1,6}$/.test(v),
+  bw: (v) => v === 'yes' || v === 'no',
+};
+
+/** A field and value the server can be asked about, or null. The reading queue has no value; every other field needs one. */
+export function parseFieldScope(field: unknown, value: unknown, label?: unknown): FieldScope | null {
+  if (typeof field !== 'string') return null;
+  const shown = text(label);
+  if (field === 'reading_queue') return { field, value: null, label: shown };
+  const valid = FIELD_VALUE[field];
+  if (!valid || typeof value !== 'string' || value === '' || !valid(value)) return null;
+  return { field, value, label: shown };
+}
+
+/** The server's address for a scope's field and value, as a query string without the leading `?`. */
+export function fieldQuery(scope: FieldScope): string {
+  return `field=${encodeURIComponent(scope.field)}${scope.value === null ? '' : `&value=${encodeURIComponent(scope.value)}`}`;
+}
+
+/** The library of [server], or of one Libraries tab, one field's value or a search. Throws a [ShownError] fit to show as it is. */
 export async function fetchLibrary(server: string, scope: LibraryScope): Promise<LibraryCard[]> {
   const path =
     scope.tabId !== null
       ? `/api/library?tab_id=${scope.tabId}`
-      : scope.query
-        ? `/api/library?q=${encodeURIComponent(scope.query)}`
-        : '/api/library';
+      : scope.field
+        ? `/api/library?${fieldQuery(scope.field)}`
+        : scope.query
+          ? `/api/library?q=${encodeURIComponent(scope.query)}`
+          : '/api/library';
   const data = await getJson(server, path, {
     timeoutMs: TIMEOUT_MS,
     notFound: scope.tabId === null ? "The server couldn't find its library." : 'That library is no longer on the server.',
@@ -99,11 +130,17 @@ export function parseScope(value: unknown): LibraryScope | null {
   if (!isObject(value)) return null;
   const tab = value.tabId;
   if (tab === null) {
+    if (value.field !== undefined) {
+      // A field's value is a screen of its own; the search on it is done in the window.
+      if (value.query !== undefined || !isObject(value.field)) return null;
+      const field = parseFieldScope(value.field.field, value.field.value);
+      return field ? { tabId: null, field } : null;
+    }
     if (value.query === undefined) return { tabId: null };
     const query = typeof value.query === 'string' ? value.query.trim() : '';
     return query !== '' && query.length <= MAX_QUERY ? { tabId: null, query } : null;
   }
   // The server's tab search is a different call, and a tab is searched in the window, so the two never go together.
-  if (value.query !== undefined) return null;
+  if (value.query !== undefined || value.field !== undefined) return null;
   return typeof tab === 'number' && Number.isSafeInteger(tab) && tab > 0 ? { tabId: tab } : null;
 }

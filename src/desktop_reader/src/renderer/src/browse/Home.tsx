@@ -42,9 +42,11 @@ interface HomeProps {
   /** Bumped when read states may have changed elsewhere, so the strips are asked for again. */
   refresh: number;
   onOpen(card: HomeCard): void;
+  /** A strip's heading was chosen (only a strip with a scope has one that can be): open its full list. */
+  onViewAll(strip: HomeStrip): void;
 }
 
-export function Home({ server, refresh, onOpen }: HomeProps) {
+export function Home({ server, refresh, onOpen, onViewAll }: HomeProps) {
   const { strips, problem, reload } = useHomeStrips(server, refresh);
   if (!strips) {
     if (problem) return <Trouble server={server} problem={problem} onRetry={reload} />;
@@ -63,13 +65,13 @@ export function Home({ server, refresh, onOpen }: HomeProps) {
           <p>Add comics to your digib00age server, and Home will fill with covers.</p>
         </div>
       ) : (
-        strips.map((strip) => <Strip key={strip.id} strip={strip} onOpen={onOpen} />)
+        strips.map((strip) => <Strip key={strip.id} strip={strip} onOpen={onOpen} onViewAll={onViewAll} />)
       )}
     </div>
   );
 }
 
-function Strip({ strip, onOpen }: { strip: HomeStrip; onOpen(card: HomeCard): void }) {
+function Strip({ strip, onOpen, onViewAll }: { strip: HomeStrip; onOpen(card: HomeCard): void; onViewAll(strip: HomeStrip): void }) {
   const row = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
 
@@ -94,7 +96,16 @@ function Strip({ strip, onOpen }: { strip: HomeStrip; onOpen(card: HomeCard): vo
 
   return (
     <section class="strip">
-      <h2 class="strip-title">{strip.title}</h2>
+      <h2 class="strip-title">
+        {strip.scope ? (
+          <button type="button" class="strip-link" title="View the full list" onClick={() => onViewAll(strip)}>
+            {strip.title}
+            <span class="view-all" aria-hidden="true">View all ›</span>
+          </button>
+        ) : (
+          strip.title
+        )}
+      </h2>
       <div class="strip-frame">
         <div class="strip-row" ref={row} onScroll={measure}>
           {strip.items.map((card) => <StripCard key={card.id} card={card} onOpen={onOpen} />)}

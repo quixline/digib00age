@@ -17,6 +17,8 @@ interface Props {
   /** What is typed in the top bar's search, shown as the first chip. */
   search: string;
   onClearSearch(): void;
+  /** On a "view all" page, the page's own filter: shown as the first chip; its × and Clear All Filters leave it. */
+  scope?: { label: string; onClear(): void };
   /** The sort choices; Browse's own unless given (a series' issues sort by number). */
   sorts?: { value: SortKey; label: string }[];
   onChange(next: Organise): void;
@@ -27,7 +29,7 @@ const ANY = '';
 const any = (label: string): Choice => ({ value: ANY, label });
 const list = (values: string[], format: (v: string) => string = (v) => v): Choice[] => values.map((v) => ({ value: v, label: format(v) }));
 
-export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, sorts = SORTS, onChange, onView }: Props) {
+export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, scope, sorts = SORTS, onChange, onView }: Props) {
   const set = (change: Partial<Organise>) => onChange({ ...value, ...change });
   const chips = activeChips(value);
   const sortLabel = sorts.find((s) => s.value === value.sort)?.label ?? '';
@@ -102,8 +104,14 @@ export function OrganisingBar({ value, options, view, disabled, search, onClearS
           onChoose={(v) => set({ bw: v as Organise['bw'] })}
         />
       </div>
-      {(chips.length > 0 || search !== '') && (
+      {(chips.length > 0 || search !== '' || scope) && (
         <div class="chips">
+          {scope && (
+            <span class="chip">
+              {scope.label}
+              <button type="button" aria-label={`Remove ${scope.label}`} onClick={scope.onClear}>×</button>
+            </span>
+          )}
           {search !== '' && (
             <span class="chip">
               Search: {search}
@@ -119,6 +127,7 @@ export function OrganisingBar({ value, options, view, disabled, search, onClearS
           <button type="button" class="clear-all" onClick={() => {
             onChange(clearAll(value));
             onClearSearch();
+            scope?.onClear();
           }}>Clear All Filters</button>
         </div>
       )}

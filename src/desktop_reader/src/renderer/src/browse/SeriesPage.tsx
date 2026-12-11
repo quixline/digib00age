@@ -1,7 +1,7 @@
 // A series: its details, and its issues under the same organising bar as Browse (sort by issue number first).
 // Opening an issue shows its page; the round mark on a row flips read and unread; Mark all read does what it says.
 import { useMemo, useState } from 'preact/hooks';
-import type { SeriesDetail, SeriesIssue } from '../../../shared/types.ts';
+import type { FieldScope, SeriesDetail, SeriesIssue } from '../../../shared/types.ts';
 import { GridCard } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
@@ -21,6 +21,8 @@ let sortThisRun = { sort: SERIES_DEFAULT.sort, desc: SERIES_DEFAULT.desc };
 interface Props {
   server: string;
   anchor: number;
+  /** Opened from a "view all" page: list only the issues that match it, as the web does. */
+  scope?: FieldScope;
   /** Bumped when something that might have changed on the server has (a comic was read). */
   refresh: number;
   onBack(): void;
@@ -29,8 +31,8 @@ interface Props {
   onChanged(): void;
 }
 
-export function SeriesPage({ server, anchor, refresh, onBack, onOpenIssue, onChanged }: Props) {
-  const remote = useRemote<SeriesDetail>(`${server}|series|${anchor}`, () => window.reader.getSeries(anchor), refresh);
+export function SeriesPage({ server, anchor, scope, refresh, onBack, onOpenIssue, onChanged }: Props) {
+  const remote = useRemote<SeriesDetail>(`${server}|series|${anchor}|${scope ? `${scope.field}=${scope.value ?? ''}` : ''}`, () => window.reader.getSeries(anchor, scope), refresh);
   const [bar, setBar] = useState<Organise>({ ...SERIES_DEFAULT, ...sortThisRun });
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list'));
   const [trouble, setTrouble] = useState<string | null>(null);

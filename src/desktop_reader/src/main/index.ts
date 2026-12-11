@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, 
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
-import type { AppInfo, OpenComic, ReadingMode } from '../shared/types.ts';
+import type { AppInfo, FieldScope, OpenComic, ReadingMode } from '../shared/types.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
 import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
 import { LocalComics } from './pages/local-pages.ts';
@@ -12,7 +12,7 @@ import { ServerPages } from './pages/server-pages.ts';
 import { ProgressReporter } from './progress/progress-reporter.ts';
 import { testConnection } from './server/connection.ts';
 import { fetchIssue } from './server/issues.ts';
-import { fetchLibrary, parseScope } from './server/library.ts';
+import { fetchLibrary, parseFieldScope, parseScope } from './server/library.ts';
 import { fetchHomeStrips } from './server/home.ts';
 import { fetchIssueDetail, fetchSeries } from './server/detail.ts';
 import * as actions from './server/actions.ts';
@@ -244,9 +244,16 @@ function run(): void {
       throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
     }
   }
-  ipcMain.handle('getSeries', (_event, anchor: unknown) => {
+  ipcMain.handle('getSeries', (_event, anchor: unknown, scope?: unknown) => {
     const id = idOf(anchor);
-    return onServer((server) => fetchSeries(server, id));
+    let field: FieldScope | undefined;
+    if (scope !== undefined) {
+      const raw = typeof scope === 'object' && scope !== null ? (scope as Record<string, unknown>) : {};
+      const parsed = parseFieldScope(raw.field, raw.value);
+      if (!parsed) throw new Error("That isn't part of the library.");
+      field = parsed;
+    }
+    return onServer((server) => fetchSeries(server, id, field));
   });
   ipcMain.handle('getIssueDetail', (_event, issue: unknown) => {
     const id = idOf(issue);

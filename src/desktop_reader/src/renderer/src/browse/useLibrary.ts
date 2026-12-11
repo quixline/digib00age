@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { LibraryCard } from '../../../shared/types.ts';
+import type { FieldScope, LibraryCard } from '../../../shared/types.ts';
 import { plainProblem } from './problem.ts';
 
 // The cards last fetched for each server and Libraries tab. Going back to a screen shows these at once while the
@@ -24,11 +24,11 @@ function remember(key: string, cards: LibraryCard[]) {
 }
 
 /**
- * The library's cards for a server: all of them, those in one Libraries tab, or only the titles matching a search.
- * While the answer for a new search is awaited the cards already shown stay, so a search narrows them in place.
+ * The library's cards for a server: all of them, those in one Libraries tab, those with one field's value (a "view all"
+ * page), or only the titles matching a search. While the answer for a new search is awaited the cards already shown stay, so a search narrows them in place.
  */
-export function useLibrary(server: string, tabId: number | null, query = '', refresh = 0): LibraryState {
-  const key = `${server}|${tabId ?? 'all'}|${query}`;
+export function useLibrary(server: string, tabId: number | null, query = '', refresh = 0, field?: FieldScope): LibraryState {
+  const key = `${server}|${tabId ?? 'all'}|${query}|${field ? `${field.field}=${field.value ?? ''}` : ''}`;
   const [cards, setCards] = useState<LibraryCard[] | null>(() => cache.get(key) ?? null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function useLibrary(server: string, tabId: number | null, query = '', ref
     setLoading(true);
     setProblem(null);
     setCards((shown) => cache.get(key) ?? shown);
-    window.reader.getLibrary(query ? { tabId, query } : { tabId }).then(
+    window.reader.getLibrary(field ? { tabId, field } : query ? { tabId, query } : { tabId }).then(
       (result) => {
         if (!live) return;
         remember(key, result);
@@ -55,7 +55,7 @@ export function useLibrary(server: string, tabId: number | null, query = '', ref
     return () => {
       live = false;
     };
-  }, [key, tabId, query, attempt, refresh]);
+  }, [key, tabId, query, attempt, refresh, field?.field, field?.value]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return { cards, loading, problem, reload };

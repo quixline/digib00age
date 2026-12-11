@@ -2,6 +2,10 @@
 .home { padding-top: 4px; }
 .strip { margin-bottom: 22px; }
 .strip-title { margin: 8px 0 12px; color: var(--text-muted); font: 700 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; }
+.strip-link { display: inline-flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--accent-text); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.strip-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.strip-link .view-all { opacity: 0; text-transform: none; letter-spacing: 0; transition: opacity 0.12s ease; }
+.strip-link:hover .view-all, .strip-link:focus-visible .view-all { opacity: 1; }
 .strip-frame { position: relative; }
 .strip-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .strip-row::-webkit-scrollbar { display: none; }
