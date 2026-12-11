@@ -5,6 +5,7 @@ import type { LibraryCard, LibraryScope } from '../../shared/types.ts';
 import { getJson } from './api.ts';
 
 const TIMEOUT_MS = 30_000;
+const MAX_QUERY = 200;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
@@ -78,7 +79,12 @@ export function parseLibrary(data: unknown): LibraryCard[] | null {
 
 /** The library of [server], or of one Libraries tab. Throws a [ShownError] fit to show as it is. */
 export async function fetchLibrary(server: string, scope: LibraryScope): Promise<LibraryCard[]> {
-  const path = scope.tabId === null ? '/api/library' : `/api/library?tab_id=${scope.tabId}`;
+  const path =
+    scope.tabId !== null
+      ? `/api/library?tab_id=${scope.tabId}`
+      : scope.query
+        ? `/api/library?q=${encodeURIComponent(scope.query)}`
+        : '/api/library';
   const data = await getJson(server, path, {
     timeoutMs: TIMEOUT_MS,
     notFound: scope.tabId === null ? "The server couldn't find its library." : 'That library is no longer on the server.',
@@ -92,6 +98,12 @@ export async function fetchLibrary(server: string, scope: LibraryScope): Promise
 export function parseScope(value: unknown): LibraryScope | null {
   if (!isObject(value)) return null;
   const tab = value.tabId;
-  if (tab === null) return { tabId: null };
+  if (tab === null) {
+    if (value.query === undefined) return { tabId: null };
+    const query = typeof value.query === 'string' ? value.query.trim() : '';
+    return query !== '' && query.length <= MAX_QUERY ? { tabId: null, query } : null;
+  }
+  // The server's tab search is a different call, and a tab is searched in the window, so the two never go together.
+  if (value.query !== undefined) return null;
   return typeof tab === 'number' && Number.isSafeInteger(tab) && tab > 0 ? { tabId: tab } : null;
 }

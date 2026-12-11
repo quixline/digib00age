@@ -251,3 +251,29 @@ export function titleCount(cards: readonly LibraryCard[], flat: boolean): string
   const n = flat ? cards.reduce((sum, c) => sum + (c.issueCount > 0 ? c.issueCount : 1), 0) : cards.length;
   return `${n.toLocaleString('en-GB')} Title${n === 1 ? '' : 's'}`;
 }
+
+// --- search ---
+
+/** Whether a card matches what was typed: its name, publisher, a genre or a writer contains it, whatever the case. */
+export function matchesSearch(card: LibraryCard, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (q === '') return true;
+  return (
+    card.name.toLowerCase().includes(q) ||
+    (card.publisher ?? '').toLowerCase().includes(q) ||
+    card.genres.some((g) => g.toLowerCase().includes(q)) ||
+    card.writers.some((w) => w.toLowerCase().includes(q))
+  );
+}
+
+/** Home's strip cards, which are single issues: "24 pages" for a single, "#4" for an issue in a series. */
+export function stripCount(card: { formatGroup: string; pageCount: number | null; number: string | null }): string | null {
+  if (card.formatGroup === 'Singles') return card.pageCount === null ? null : `${card.pageCount} pages`;
+  return card.number ? `#${card.number}` : null;
+}
+
+/** How far through a strip card is, 0 to 100, by its pages. */
+export function stripProgress(card: { pageCount: number | null; currentPage: number }): number {
+  if (!card.pageCount || card.pageCount <= 0) return 0;
+  return Math.min(100, Math.round((card.currentPage / card.pageCount) * 100));
+}

@@ -1,0 +1,31 @@
+/* Home: strips of covers that scroll sideways. */
+.home { padding-top: 4px; }
+.strip { margin-bottom: 22px; }
+.strip-title { margin: 8px 0 12px; color: var(--text-muted); font: 700 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; }
+.strip-frame { position: relative; }
+.strip-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.strip-row::-webkit-scrollbar { display: none; }
+.strip-card { flex: none; width: 160px; transition: transform 0.12s ease; }
+.strip-card:hover { transform: translateY(-2px); }
+.strip-card .progress span { background: var(--read-green); }
+.strip-arrow {
+  position: absolute;
+  top: 96px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-card);
+  color: var(--text);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.strip-arrow.right { right: -6px; }
+.strip-arrow.left { left: -6px; }
+.strip-frame:hover .strip-arrow, .strip-arrow:focus-visible { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .strip-card, .strip-arrow { transition: none; } }

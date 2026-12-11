@@ -13,6 +13,9 @@ interface Props {
   view: View;
   /** Nothing to organise (the screen has no titles at all). */
   disabled: boolean;
+  /** What is typed in the top bar's search, shown as the first chip. */
+  search: string;
+  onClearSearch(): void;
   onChange(next: Organise): void;
   onView(view: View): void;
 }
@@ -21,7 +24,7 @@ const ANY = '';
 const any = (label: string): Choice => ({ value: ANY, label });
 const list = (values: string[], format: (v: string) => string = (v) => v): Choice[] => values.map((v) => ({ value: v, label: format(v) }));
 
-export function OrganisingBar({ value, options, view, disabled, onChange, onView }: Props) {
+export function OrganisingBar({ value, options, view, disabled, search, onClearSearch, onChange, onView }: Props) {
   const set = (change: Partial<Organise>) => onChange({ ...value, ...change });
   const chips = activeChips(value);
   const sortLabel = SORTS.find((s) => s.value === value.sort)?.label ?? '';
@@ -96,15 +99,24 @@ export function OrganisingBar({ value, options, view, disabled, onChange, onView
           onChoose={(v) => set({ bw: v as Organise['bw'] })}
         />
       </div>
-      {chips.length > 0 && (
+      {(chips.length > 0 || search !== '') && (
         <div class="chips">
+          {search !== '' && (
+            <span class="chip">
+              Search: {search}
+              <button type="button" aria-label={`Remove Search: ${search}`} onClick={onClearSearch}>×</button>
+            </span>
+          )}
           {chips.map((chip) => (
             <span class="chip" key={chip.id}>
               {chip.label}
               <button type="button" aria-label={`Remove ${chip.label}`} onClick={() => onChange(clearChip(value, chip.id as ChipId))}>×</button>
             </span>
           ))}
-          <button type="button" class="clear-all" onClick={() => onChange(clearAll(value))}>Clear All Filters</button>
+          <button type="button" class="clear-all" onClick={() => {
+            onChange(clearAll(value));
+            onClearSearch();
+          }}>Clear All Filters</button>
         </div>
       )}
     </div>

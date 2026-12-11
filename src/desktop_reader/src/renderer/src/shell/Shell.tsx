@@ -1,8 +1,9 @@
 // The library side of the app: the side menu, the top bar and the screen. While no comic is being read this is
 // the whole window. The screens themselves arrive step by step (v2.12 Item 4); until then Home and Folder View show a short note.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Navigation } from '../../../shared/types.ts';
 import { Browse } from '../browse/Browse.tsx';
+import { Home } from '../browse/Home.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -12,6 +13,7 @@ import { useSettings } from './useSettings.ts';
 import './shell.css';
 
 const COLLAPSED_KEY = 'sideMenuCollapsed';
+const SEARCH_PAUSE_MS = 260;
 
 interface Props {
   screen: Screen;
@@ -56,7 +58,32 @@ export function Shell({ screen, onScreen }: Props) {
 
   // The search field is for the screen you are on, so it starts empty on each one, as the web's filters do.
   const [search, setSearch] = useState('');
-  useEffect(() => setSearch(''), [screenKey(screen)]);
+  // The one time it carries over: typing on Home opens All with what was typed.
+  const keepSearch = useRef(false);
+  useEffect(() => {
+    if (keepSearch.current) keepSearch.current = false;
+    else setSearch('');
+  }, [screenKey(screen)]);
+
+  // What the screen searches for: the field, once typing has paused. The web waits about a quarter of a second.
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    const typed = search.trim();
+    if (typed === '') {
+      setQuery('');
+      return;
+    }
+    const wait = setTimeout(() => setQuery(typed), SEARCH_PAUSE_MS);
+    return () => clearTimeout(wait);
+  }, [search]);
+
+  // Home has no titles to narrow, and its field says "Search All", so a search from Home opens All.
+  useEffect(() => {
+    if (query !== '' && screen.kind === 'home') {
+      keepSearch.current = true;
+      onScreen({ kind: 'browse', list: 'all' });
+    }
+  }, [query, screen.kind]);
 
   // Ctrl+F goes to the search field, as on the web.
   const [focusRequest, setFocusRequest] = useState(0);
@@ -98,6 +125,8 @@ export function Shell({ screen, onScreen }: Props) {
             server={server}
             navigation={navigation}
             titlesPerPage={settings?.titlesPerPage ?? 25}
+            query={query}
+            onClearSearch={() => setSearch('')}
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
           />
@@ -113,11 +142,13 @@ interface BodyProps {
   server: string | null;
   navigation: Navigation | null;
   titlesPerPage: number;
+  query: string;
+  onClearSearch(): void;
   onRetry(): void;
   onSettings(): void;
 }
 
-function ScreenBody({ screen, server, navigation, titlesPerPage, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, server, navigation, titlesPerPage, query, onClearSearch, onRetry, onSettings }: BodyProps) {
   if (!server) {
     return (
       <div class="note">
@@ -146,8 +177,9 @@ function ScreenBody({ screen, server, navigation, titlesPerPage, onRetry, onSett
   // Browse serves every list and the Libraries tabs that are not Folder View. A new key per screen starts its
   // filters afresh, as the web's do.
   if (screen.kind === 'browse' || (screen.kind === 'library' && screen.tab.viewMode !== 'folder')) {
-    return <Browse key={screenKey(screen)} screen={screen} server={server} titlesPerPage={titlesPerPage} />;
+    return <Browse key={screenKey(screen)} screen={screen} server={server} titlesPerPage={titlesPerPage} query={query} onClearSearch={onClearSearch} />;
   }
+  if (screen.kind === 'home') return <Home server={server} />;
   return (
     <div class="note">
       <div class="eyebrow">{screenTitle(screen).toUpperCase()}</div>

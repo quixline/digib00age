@@ -5,7 +5,8 @@ import { GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
 import { PageBar } from './PageBar.tsx';
-import { clearAll, DEFAULT_ORGANISE, filterOptions, groupCards, isFlat, organise, pageCount, screenPool, titleCount } from './organise.ts';
+import { clearAll, DEFAULT_ORGANISE, filterOptions, groupCards, isFlat, matchesSearch, organise, pageCount, screenPool, titleCount } from './organise.ts';
+import { Loading, Trouble } from './States.tsx';
 import type { Organise, SortKey } from './organise.ts';
 import { useLibrary } from './useLibrary.ts';
 import { screenTitle } from '../shell/screens.ts';
@@ -28,11 +29,16 @@ interface Props {
   screen: Screen;
   server: string;
   titlesPerPage: number;
+  /** What the top bar's search says (already paused for), or an empty string. */
+  query: string;
+  onClearSearch(): void;
 }
 
-export function Browse({ screen, server, titlesPerPage }: Props) {
+export function Browse({ screen, server, titlesPerPage, query, onClearSearch }: Props) {
   const tabId = screen.kind === 'library' ? screen.tab.id : null;
-  const { cards, loading, problem, reload } = useLibrary(server, tabId);
+  // The lists the server can search ask it, so a series counts only its matching issues. A Libraries tab is searched here.
+  const serverSearch = tabId === null ? query : '';
+  const { cards, loading, problem, reload } = useLibrary(server, tabId, serverSearch);
 
   const [state, setState] = useState(() => {
     return { bar: { ...DEFAULT_ORGANISE, ...sortThisRun } as Organise, view: recallView() };
@@ -55,7 +61,11 @@ export function Browse({ screen, server, titlesPerPage }: Props) {
   }
 
   const flat = isFlat(screen);
-  const pool = useMemo(() => (cards ? screenPool(screen, cards) : []), [cards, screen]);
+  const pool = useMemo(() => {
+    if (!cards) return [];
+    const wanted = screenPool(screen, cards);
+    return tabId !== null && query !== '' ? wanted.filter((c) => matchesSearch(c, query)) : wanted;
+  }, [cards, screen, tabId, query]);
   const options = useMemo(() => filterOptions(pool), [pool]);
   const shown = useMemo(() => organise(pool, state.bar), [pool, state.bar]);
 
@@ -65,6 +75,9 @@ export function Browse({ screen, server, titlesPerPage }: Props) {
   const onPage = useMemo(() => shown.slice((current - 1) * titlesPerPage, current * titlesPerPage), [shown, current, titlesPerPage]);
   const groups = useMemo(() => groupCards(onPage, state.bar.groupBy), [onPage, state.bar.groupBy]);
 
+  // A new search starts again at the first page.
+  useEffect(() => setPage(1), [query]);
+
   // Moving to another page of a library that has just been refreshed should not leave the reader mid-scroll.
   useEffect(() => {
     if (page !== current) setPage(current);
@@ -72,10 +85,10 @@ export function Browse({ screen, server, titlesPerPage }: Props) {
 
   if (!cards) {
     if (problem) return <Trouble server={server} problem={problem} onRetry={reload} />;
-    return <div class="browse-state" role="status"><span class="spinner" aria-hidden="true" />Loading the library…</div>;
+    return <Loading what="Loading the library…" />;
   }
 
-  const filtered = shown.length === 0 && pool.length > 0;
+  const filtered = shown.length === 0;
   return (
     <div class="browse" ref={root}>
       <header class="browse-head">
@@ -88,8 +101,17 @@ export function Browse({ screen, server, titlesPerPage }: Props) {
           Couldn't update from the server, so these are the titles from the last time it answered. <button type="button" class="link" onClick={reload}>Retry</button>
         </p>
       )}
-      <OrganisingBar value={state.bar} options={options} view={state.view} disabled={pool.length === 0} onChange={setBar} onView={setView} />
-      {pool.length === 0 ? (
+      <OrganisingBar
+        value={state.bar}
+        options={options}
+        view={state.view}
+        disabled={pool.length === 0 && query === ''}
+        search={query}
+        onClearSearch={onClearSearch}
+        onChange={setBar}
+        onView={setView}
+      />
+      {pool.length === 0 && query === '' ? (
         <div class="browse-state">
           <h2>{screen.kind === 'browse' && screen.list === 'all' ? 'Your library is empty' : `Nothing in ${screenTitle(screen)} yet`}</h2>
           <p>Titles will show here once the server has some to show.</p>
@@ -101,8 +123,11 @@ export function Browse({ screen, server, titlesPerPage }: Props) {
             <img class="state-logo" src={lockupForLight} alt="" />
           </picture>
           <h2>No results</h2>
-          <p>Nothing matches the filters you have set.</p>
-          <button type="button" class="primary" onClick={() => setBar(clearAll(state.bar))}>Clear All Filters</button>
+          <p>{query === '' ? 'Nothing matches the filters you have set.' : 'Nothing matches your search and the filters you have set.'}</p>
+          <button type="button" class="primary" onClick={() => {
+            setBar(clearAll(state.bar));
+            onClearSearch();
+          }}>Clear All Filters</button>
         </div>
       ) : (
         <>
@@ -124,16 +149,6 @@ export function Browse({ screen, server, titlesPerPage }: Props) {
           <PageBar page={current} pages={pages} onPage={goTo} />
         </>
       )}
-    </div>
-  );
-}
-
-function Trouble({ server, problem, onRetry }: { server: string; problem: string; onRetry(): void }) {
-  return (
-    <div class="browse-state">
-      <h2>Can't reach {server}</h2>
-      <p>{problem} Check the address in Settings, or that the server is running.</p>
-      <button type="button" class="primary" onClick={onRetry}>Retry</button>
     </div>
   );
 }

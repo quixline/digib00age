@@ -189,3 +189,79 @@ test('a cover is fetched once and kept, a changed version is a new cover, and tr
   const down = new ServerPages({ getServer: () => 'http://127.0.0.1:1' });
   assert.equal((await serverPageResponse({ url: 'dgb-server://cover/42', method: 'GET' }, down)).status, 502);
 });
+
+// --- Home strips and search (v2.12 Item 4, step 3) ---
+import { parseStrips, toHomeCard, fetchHomeStrips } from '../src/main/server/home.ts';
+
+test('a search asks the server for matching titles, and a tab is never searched there', async () => {
+  const seen: string[] = [];
+  const server = createServer((req, res) => {
+    seen.push(req.url ?? '');
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    await fetchLibrary(address, { tabId: null, query: 'neon harbour & co' });
+    assert.deepEqual(seen, ['/api/library?q=neon%20harbour%20%26%20co']);
+  } finally {
+    server.close();
+  }
+  assert.deepEqual(parseScope({ tabId: null, query: '  neon ' }), { tabId: null, query: 'neon' });
+  assert.equal(parseScope({ tabId: null, query: '   ' }), null);
+  assert.equal(parseScope({ tabId: null, query: 'x'.repeat(201) }), null);
+  assert.equal(parseScope({ tabId: null, query: 5 }), null);
+  assert.equal(parseScope({ tabId: 2, query: 'neon' }), null);
+  assert.deepEqual(parseScope({ tabId: null }), { tabId: null });
+});
+
+test('a Home card is read field by field', () => {
+  const card = toHomeCard({
+    id: 7, series: 'Saltmarsh', number: '2', year: 2018, format_group: 'Series', cover_path: '/api/cover/7?v=20260101000000',
+    read_status: 'reading', page_count: 24, current_page: 9, genres: ['Noir', 3], favorites: true, personal_rating: 4,
+  });
+  assert.deepEqual(card, {
+    id: 7, name: 'Saltmarsh', number: '2', year: 2018, genres: ['Noir'], formatGroup: 'Series', cover: 'dgb-server://cover/7/20260101000000',
+    readStatus: 'reading', pageCount: 24, currentPage: 9, favourite: true, rating: 4,
+  });
+  const bare = toHomeCard({ id: 1, series: 'X' });
+  assert.equal(bare?.readStatus, 'unread');
+  assert.equal(bare?.cover, null);
+  assert.equal(toHomeCard({ id: 0, series: 'X' }), null);
+  assert.equal(toHomeCard({ id: 1, series: '  ' }), null);
+  assert.equal(toHomeCard('x'), null);
+  assert.equal(toHomeCard({ id: 1, series: 'X', read_status: 'weird', personal_rating: 9 })?.rating, null);
+});
+
+test('Home strips keep their order and drop empty ones', () => {
+  const strips = parseStrips({ strips: [
+    { id: 1, title: 'Continue Reading', items: [] },
+    { id: 2, title: 'Recently Added', items: [{ id: 5, series: 'A' }, { nonsense: true }, { id: 6, series: 'B' }] },
+    { id: 3, title: 'Noir', items: [{ id: 9, series: 'C' }] },
+    { title: 'No id', items: [{ id: 1, series: 'D' }] },
+  ] });
+  assert.deepEqual(strips?.map((s) => [s.title, s.items.map((c) => c.name)]), [['Recently Added', ['A', 'B']], ['Noir', ['C']]]);
+  assert.equal(parseStrips({ strips: 'x' }), null);
+  assert.equal(parseStrips([]), null);
+});
+
+test('fetchHomeStrips reads the strips and explains a missing page', async () => {
+  const server = createServer((req, res) => {
+    if (req.url === '/api/home/strips') res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ strips: [{ id: 1, title: 'T', items: [{ id: 2, series: 'S' }] }] }));
+    else res.writeHead(404).end();
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    assert.equal((await fetchHomeStrips(address)).length, 1);
+  } finally {
+    server.close();
+  }
+  const gone = createServer((_req, res) => res.writeHead(404).end());
+  await new Promise<void>((done) => gone.listen(0, '127.0.0.1', done));
+  try {
+    await assert.rejects(fetchHomeStrips(`http://127.0.0.1:${(gone.address() as { port: number }).port}`), /Home page/);
+  } finally {
+    gone.close();
+  }
+});

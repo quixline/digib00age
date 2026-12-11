@@ -45,6 +45,8 @@ export interface ReaderApi {
   testConnection(address: string): Promise<ConnectionResult>;
   /** The server's library as cards (one per series or single), all of it or one Libraries tab's. Rejects with a message fit to show. */
   getLibrary(scope: LibraryScope): Promise<LibraryCard[]>;
+  /** Home's strips of covers, in the server's order. Rejects with a message fit to show. */
+  getHomeStrips(): Promise<HomeStrip[]>;
   /** Called when the Options menu asks for the Settings screen. */
   onShowSettings(callback: () => void): () => void;
 }
@@ -112,6 +114,31 @@ export type SettingsResult = { ok: true; settings: Settings } | { ok: false; mes
 /** Which part of the library to fetch: a Libraries tab by its id, or all of it. */
 export interface LibraryScope {
   tabId: number | null;
+  /** Only titles matching this search (the server's `?q=`), so a series counts just its matching issues. Not with a tab. */
+  query?: string;
+}
+
+/** One cover on a Home strip: always a single issue (`GET /api/home/strips`). */
+export interface HomeCard {
+  id: number;
+  name: string;
+  number: string | null;
+  year: number | null;
+  genres: string[];
+  formatGroup: string;
+  /** A `dgb-server://cover/...` address the window can show, or null. */
+  cover: string | null;
+  readStatus: 'unread' | 'reading' | 'read';
+  pageCount: number | null;
+  currentPage: number;
+  favourite: boolean;
+  rating: number | null;
+}
+
+export interface HomeStrip {
+  id: number;
+  title: string;
+  items: HomeCard[];
 }
 
 /**

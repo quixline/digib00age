@@ -10,6 +10,9 @@ import {
   filterOptions,
   groupCards,
   isFlat,
+  matchesSearch,
+  stripCount,
+  stripProgress,
   organise,
   pageCount,
   pageWindow,
@@ -233,4 +236,23 @@ test('an error from the main process loses Electron\'s wrapping', () => {
   assert.equal(plainProblem(new Error("Error invoking remote method 'getLibrary': Error: The server said no.")), 'The server said no.');
   assert.equal(plainProblem(new Error('Plain words.')), 'Plain words.');
   assert.equal(plainProblem('text'), 'text');
+});
+
+test('a search matches a name, publisher, genre or writer, whatever the case, and nothing typed matches everything', () => {
+  const c = card({ name: 'Neon Harbour', publisher: 'Brass Press', genres: ['Sci-Fi'], writers: ['Ada Wu'] });
+  for (const q of ['neon', 'HARB', 'press', 'sci', 'wu', '  neon  ']) assert.ok(matchesSearch(c, q), q);
+  assert.ok(!matchesSearch(c, 'dredd'));
+  assert.ok(matchesSearch(c, ''));
+  assert.ok(matchesSearch(card({ publisher: null }), ''));
+  assert.ok(!matchesSearch(card({ publisher: null }), 'press'));
+});
+
+test('a Home strip card counts pages for a single and the number for an issue, and reads progress by pages', () => {
+  assert.equal(stripCount({ formatGroup: 'Singles', pageCount: 24, number: null }), '24 pages');
+  assert.equal(stripCount({ formatGroup: 'Singles', pageCount: null, number: null }), null);
+  assert.equal(stripCount({ formatGroup: 'Series', pageCount: 24, number: '4' }), '#4');
+  assert.equal(stripCount({ formatGroup: 'Series', pageCount: 24, number: null }), null);
+  assert.equal(stripProgress({ pageCount: 40, currentPage: 10 }), 25);
+  assert.equal(stripProgress({ pageCount: 40, currentPage: 80 }), 100);
+  assert.equal(stripProgress({ pageCount: null, currentPage: 3 }), 0);
 });

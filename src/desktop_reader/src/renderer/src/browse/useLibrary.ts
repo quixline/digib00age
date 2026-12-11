@@ -15,9 +15,20 @@ export interface LibraryState {
   reload(): void;
 }
 
-/** The library's cards for a server, all of them or those in one Libraries tab. */
-export function useLibrary(server: string, tabId: number | null): LibraryState {
-  const key = `${server}|${tabId ?? 'all'}`;
+const MAX_CACHED = 40;
+function remember(key: string, cards: LibraryCard[]) {
+  cache.delete(key);
+  cache.set(key, cards);
+  // Searches add an entry each; keep only the latest few.
+  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as string);
+}
+
+/**
+ * The library's cards for a server: all of them, those in one Libraries tab, or only the titles matching a search.
+ * While the answer for a new search is awaited the cards already shown stay, so a search narrows them in place.
+ */
+export function useLibrary(server: string, tabId: number | null, query = ''): LibraryState {
+  const key = `${server}|${tabId ?? 'all'}|${query}`;
   const [cards, setCards] = useState<LibraryCard[] | null>(() => cache.get(key) ?? null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
@@ -27,11 +38,11 @@ export function useLibrary(server: string, tabId: number | null): LibraryState {
     let live = true;
     setLoading(true);
     setProblem(null);
-    setCards(cache.get(key) ?? null);
-    window.reader.getLibrary({ tabId }).then(
+    setCards((shown) => cache.get(key) ?? shown);
+    window.reader.getLibrary(query ? { tabId, query } : { tabId }).then(
       (result) => {
         if (!live) return;
-        cache.set(key, result);
+        remember(key, result);
         setCards(result);
         setLoading(false);
       },
@@ -44,7 +55,7 @@ export function useLibrary(server: string, tabId: number | null): LibraryState {
     return () => {
       live = false;
     };
-  }, [key, tabId, attempt]);
+  }, [key, tabId, query, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return { cards, loading, problem, reload };

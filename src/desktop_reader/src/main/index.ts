@@ -13,6 +13,7 @@ import { ProgressReporter } from './progress/progress-reporter.ts';
 import { testConnection } from './server/connection.ts';
 import { fetchIssue } from './server/issues.ts';
 import { fetchLibrary, parseScope } from './server/library.ts';
+import { fetchHomeStrips } from './server/home.ts';
 import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
@@ -214,6 +215,15 @@ function run(): void {
     if (!server) throw new Error('Choose a server in the settings first.');
     try {
       return await fetchLibrary(server, wanted);
+    } catch (error) {
+      throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
+    }
+  });
+  ipcMain.handle('getHomeStrips', async () => {
+    const server = settings.get().server;
+    if (!server) throw new Error('Choose a server in the settings first.');
+    try {
+      return await fetchHomeStrips(server);
     } catch (error) {
       throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
     }

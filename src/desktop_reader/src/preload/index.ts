@@ -28,6 +28,7 @@ const api: ReaderApi = {
   onFullScreen: (callback) => listen<boolean>('fullScreen', callback),
   getNavigation: () => ipcRenderer.invoke('getNavigation'),
   getLibrary: (scope) => ipcRenderer.invoke('getLibrary', scope),
+  getHomeStrips: () => ipcRenderer.invoke('getHomeStrips'),
   testConnection: (address) => ipcRenderer.invoke('testConnection', address),
   onShowSettings: (callback) => listen<undefined>('showSettings', () => callback()),
 };
