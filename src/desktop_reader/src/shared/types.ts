@@ -69,6 +69,8 @@ export interface ReaderApi {
   rendererReady(): Promise<void>;
   /** Every comic on this PC the app lists (watched folders and files opened on their own), the folders, and the state of the scan. Never rejects. */
   getLocalFiles(): Promise<LocalSnapshot>;
+  /** Just the watched folders and what each is doing, without the comics: the cheap thing for Manage folders to ask. */
+  getLocalFolders(): Promise<LocalFolder[]>;
   /** Called when the list changes: cards that were read, folders being scanned, or a call to ask for everything again. */
   onLocalChanged(callback: (change: LocalChange) => void): () => void;
   /** Shows the system's folder picker and watches the folder chosen. Rejects with a message fit to show. */

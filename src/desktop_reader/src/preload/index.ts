@@ -41,6 +41,7 @@ const api: ReaderApi = {
   onShowSettings: (callback) => listen<undefined>('showSettings', () => callback()),
   rendererReady: () => ipcRenderer.invoke('rendererReady'),
   getLocalFiles: () => ipcRenderer.invoke('getLocalFiles'),
+  getLocalFolders: () => ipcRenderer.invoke('getLocalFolders'),
   onLocalChanged: (callback) => listen<LocalChange>('localChanged', callback),
   addFolder: () => ipcRenderer.invoke('addFolder'),
   removeFolder: (tree) => ipcRenderer.invoke('removeFolder', tree),

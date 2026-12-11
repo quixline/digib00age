@@ -1,0 +1,30 @@
+/* Manage folders (board 11) */
+.folders-dialog { width: 580px; padding: 26px; gap: 16px; }
+.folders-intro { margin: 6px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); }
+.folder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow: auto; }
+.folder-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); }
+.folder-icon { display: flex; flex: none; color: var(--text-2); }
+.folder-text { flex: 1; min-width: 0; }
+.folder-name { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-line { margin-top: 2px; font-size: 12.5px; color: var(--text-2); }
+.folder-row.away .folder-line { color: var(--danger); }
+.folder-remove { border: 0; background: transparent; color: var(--accent-text); font-size: 13px; font-weight: 700; padding: 6px 8px; border-radius: 6px; }
+.folder-remove:hover { background: var(--surface-sunken); }
+.folder-empty { padding: 18px 14px; border: 1px dashed var(--border-strong); border-radius: 8px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); text-align: center; }
+.folder-progress { flex: none; width: 120px; height: 5px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
+.folder-progress span { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); animation: folder-scan 1.2s ease-in-out infinite; }
+@keyframes folder-scan { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .folder-progress span { animation: none; width: 100%; opacity: 0.6; } }
+.folders-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.folders-actions button.pill { display: inline-flex; align-items: center; gap: 8px; }
+button.pill.outline { border: 1px solid var(--border-strong); background: transparent; color: var(--text); }
+button.pill.outline:hover { background: var(--surface-sunken); }
+button.pill.link { color: var(--accent-text); }
+
+/* Drop to read (board 28) */
+.drop-overlay { position: fixed; inset: 0; z-index: 30; display: flex; padding: 14px; box-sizing: border-box; background: rgba(13, 14, 16, 0.72); pointer-events: none; }
+.drop-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 24px; text-align: center; border: 2px dashed #6a9cff; border-radius: 12px; background: rgba(10, 95, 255, 0.14); color: #f2f4f7; }
+.drop-box svg { color: #6a9cff; }
+.drop-title { font-size: 18px; font-weight: 800; }
+.drop-text { max-width: 420px; font-size: 13px; line-height: 1.5; color: #9ba1ac; }
+.drop-message { position: fixed; left: 50%; bottom: 28px; z-index: 30; transform: translateX(-50%); max-width: min(520px, calc(100vw - 48px)); padding: 11px 16px; border-radius: 10px; border-left: 3px solid #e0a030; background: #2a2e36; color: #f2f4f7; font-size: 13px; line-height: 1.45; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }

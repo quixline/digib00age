@@ -7,6 +7,7 @@ import { Home } from '../browse/Home.tsx';
 import { IssuePage } from '../browse/IssuePage.tsx';
 import { FolderView } from '../browse/FolderView.tsx';
 import { SeriesPage } from '../browse/SeriesPage.tsx';
+import { ManageFolders } from '../local/ManageFolders.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -91,7 +92,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
     if (!covered && !onViewAll && !inFolder) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (event.key === 'Escape' && !event.defaultPrevented && !settingsOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
+      if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
         if (covered) back();
         else if (screen.kind === 'library') {
           if (search !== '') setSearch('');
@@ -111,6 +112,9 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => window.reader.onShowSettings(() => setSettingsOpen(true)), []);
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  useEffect(() => window.reader.onShowManageFolders(() => setFoldersOpen(true)), []);
+  const dialogOpen = settingsOpen || foldersOpen;
 
   // The search field is for the screen you are on, so it starts empty on each one, as the web's filters do.
   const [search, setSearch] = useState('');
@@ -150,14 +154,14 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f' && !settingsOpen) {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f' && !dialogOpen) {
         event.preventDefault();
         setFocusRequest((n) => n + 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen]);
+  }, [dialogOpen]);
 
   // Without a server nothing can be chosen; while the server is being asked, the menu is left as it is.
   const usable = server !== null && (navigation === null || navigation.online);
@@ -166,8 +170,9 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   if (settings && server === null) {
     return (
       <div class="shell">
-        <Welcome onConnect={() => setSettingsOpen(true)} />
+        <Welcome onConnect={() => setSettingsOpen(true)} onManageFolders={() => setFoldersOpen(true)} />
         {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
+        {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
       </div>
     );
   }
@@ -224,6 +229,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
         </main>
       </div>
       {settingsOpen && settings && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
+      {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
     </div>
   );
 }

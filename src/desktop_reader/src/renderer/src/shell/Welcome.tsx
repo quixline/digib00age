@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { LocalServer } from '../../../shared/types.ts';
+import { plainError } from '../local/folders.ts';
+import { ChevronDown } from '../reader/icons.tsx';
 import { FileIcon, FolderIcon, ServerIcon } from './icons.tsx';
 import lockupForLight from '../images/lockup-dark.png';
 import lockupForDark from '../images/lockup-light.png';
@@ -10,9 +12,11 @@ import lockupForDark from '../images/lockup-light.png';
 interface Props {
   /** Opens Settings, where the server's address is typed. */
   onConnect(): void;
+  /** Shows Manage folders, where a folder just added is seen being listed. */
+  onManageFolders(): void;
 }
 
-export function Welcome({ onConnect }: Props) {
+export function Welcome({ onConnect, onManageFolders }: Props) {
   const [found, setFound] = useState<LocalServer | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -27,6 +31,17 @@ export function Welcome({ onConnect }: Props) {
     if (!found) return;
     const result = await window.reader.updateSettings({ server: found.address });
     if (!result.ok) setProblem(result.message);
+  }
+
+  async function addFolder() {
+    setProblem(null);
+    try {
+      const { result } = await window.reader.addFolder();
+      // Its comics are found as it is listed; Manage folders shows that, and says if the folder was already there.
+      if (result !== 'cancelled') onManageFolders();
+    } catch (error) {
+      setProblem(plainError(error));
+    }
   }
 
   return (
@@ -60,7 +75,7 @@ export function Welcome({ onConnect }: Props) {
             </button>
           </Card>
           <Card icon={<FolderIcon />} title="Add a folder" text="digib00age reads comics where they are and keeps a list. Nothing is copied or moved.">
-            <button type="button" class="pill" disabled title="Comes with the device library">
+            <button type="button" class="pill" onClick={() => void addFolder()}>
               Add a folder…
             </button>
           </Card>
@@ -70,6 +85,7 @@ export function Welcome({ onConnect }: Props) {
             </button>
           </Card>
         </div>
+        <div class="welcome-drop"><ChevronDown size={16} />Or drop a .cbz comic anywhere in this window</div>
         <p class="welcome-foot">.cbr files can’t be opened yet — support is coming. Everything here is also in the File and Options menus.</p>
       </div>
     </div>

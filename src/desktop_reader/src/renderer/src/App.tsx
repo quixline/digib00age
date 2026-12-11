@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { OpenComic } from '../../shared/types.ts';
 import { About } from './About.tsx';
+import { DropZone } from './local/DropZone.tsx';
 import { Reader } from './reader/Reader.tsx';
 import { HOME } from './shell/screens.ts';
 import type { Detail, Screen } from './shell/screens.ts';
@@ -26,17 +27,23 @@ function Main() {
     void window.reader.rendererReady();
     return stop;
   }, []);
-  if (!comic) return <Shell screen={screen} onScreen={setScreen} detail={detail} onDetail={setDetail} refresh={refresh} />;
   return (
-    <Reader
-      key={comic.key}
-      comic={comic}
-      onBack={() => {
-        setComic(null);
-        setRefresh((n) => n + 1);
-        void window.reader.closeComic();
-      }}
-    />
+    <>
+      {comic ? (
+        <Reader
+          key={comic.key}
+          comic={comic}
+          onBack={() => {
+            setComic(null);
+            setRefresh((n) => n + 1);
+            void window.reader.closeComic();
+          }}
+        />
+      ) : (
+        <Shell screen={screen} onScreen={setScreen} detail={detail} onDetail={setDetail} refresh={refresh} />
+      )}
+      <DropZone />
+    </>
   );
 }
 

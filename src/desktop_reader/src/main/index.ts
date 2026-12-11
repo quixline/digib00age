@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
-import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalSnapshot, OpenComic, ReadingMode } from '../shared/types.ts';
+import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic, ReadingMode } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
 import { COVER_WIDTH, CoverStore } from './library/covers.ts';
 import { DeviceStore } from './library/device-store.ts';
@@ -407,6 +407,7 @@ function run(): void {
     if (wanted) void openComic(wanted);
   });
   ipcMain.handle('getLocalFiles', (): LocalSnapshot => (library ? library.snapshot() : noLibrary));
+  ipcMain.handle('getLocalFolders', (): LocalFolder[] => library?.folders() ?? []);
   ipcMain.handle('addFolder', async (): Promise<AddFolderResult> => {
     if (!folderService) throw new Error("The library can't be kept on this PC right now.");
     const chosen = await dialog.showOpenDialog(window, { title: 'Add a folder of comics', properties: ['openDirectory'] });
