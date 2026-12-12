@@ -13,6 +13,7 @@ import { FileDetailsReader } from './library/file-details.ts';
 import { FolderService } from './library/folder-service.ts';
 import { LocalLibrary } from './library/local-library.ts';
 import { MatchService } from './library/matching.ts';
+import { SyncQueue } from './progress/sync-queue.ts';
 import { canonicalPath, comicEnding } from './library/location.ts';
 import { openPlace, savePage } from './library/places.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
@@ -35,8 +36,9 @@ import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './se
 const TITLE = 'digib00age Reader';
 // Folders are listed again when the window gains focus, unless they were listed this recently.
 const FOCUS_SCAN_EVERY_MS = 15_000;
-// Coming back to the window asks the server about every comic again no more often than this; new ones are asked about at once.
-const MATCH_ALL_EVERY_MS = 5 * 60_000;
+// Coming back to the window asks the server about every comic again no more often than this (so a place read elsewhere shows
+// up); new ones are asked about at once.
+const MATCH_ALL_EVERY_MS = 60_000;
 const webPreferences = {
   preload: join(import.meta.dirname, '../preload/index.cjs'),
   contextIsolation: true,
@@ -61,6 +63,25 @@ function run(): void {
     getServer: () => settings.get().server,
     cache: createTabCache(join(app.getPath('userData'), 'libraries-cache.json')),
   });
+  // The places read in comics on this PC that the server has, waiting to be sent. Defined with the library, below.
+  let matching: MatchService | null = null;
+  const syncQueue = new SyncQueue({
+    getServer: () => settings.get().server,
+    file: join(app.getPath('userData'), 'sync-queue.json'),
+    confirm: async (place) => (matching ? matching.confirm(place) : 'unknown'),
+    onServerKept: (place, kept) => matching?.adoptServerPlace(place, kept),
+    onNotFound: (place) => matching?.breakLink(place),
+  });
+  // Sends the place in [comic] to the server if the file is linked to one of its issues. A page turn waits a moment for the next;
+  // the last page and a mark as read or unread go at once.
+  const queuePlace = (comic: DeviceComic, issue?: number, atOnce = false): void => {
+    const server = settings.get().server;
+    if (!store || !server || !comic.lastReadAt || store.matchServer() !== server) return;
+    const linked = issue ?? store.matchAnswer(comic.fingerprint);
+    if (typeof linked !== 'number') return;
+    matching?.placeTurned(comic.fingerprint);
+    syncQueue.queue({ server, issue: linked, fingerprint: comic.fingerprint, page: comic.currentPage, status: comic.status, updatedAt: comic.lastReadAt }, atOnce);
+  };
   let window: BrowserWindow;
   let aboutWindow: BrowserWindow | null = null;
   const recentFiles = (): string[] => {
@@ -94,7 +115,6 @@ function run(): void {
   });
   let folderService: FolderService | null = null;
   let library: LocalLibrary | null = null;
-  let matching: MatchService | null = null;
   if (store) {
     const opened = store;
     folderService = new FolderService(opened, { onChange: () => library?.foldersChanged(!folderService?.busy) });
@@ -112,6 +132,9 @@ function run(): void {
       getServer: () => settings.get().server,
       listed: () => library?.matchable() ?? [],
       onChanged: () => library?.matchesChanged(),
+      hasWaiting: (fingerprint) => syncQueue.hasWaiting(fingerprint),
+      queuePlace: (comic, issue) => queuePlace(comic, issue, true),
+      dropWaiting: (server, issue) => syncQueue.drop(server, issue),
     });
   }
   // The window says when it is listening; a comic named on the command line waits until then.
@@ -141,10 +164,15 @@ function run(): void {
   async function closeComic(): Promise<void> {
     const was = current;
     current = null;
-    if (was?.kind === 'local') localComics.close(was.token);
+    if (was?.kind === 'local') {
+      localComics.close(was.token);
+      await syncQueue.flush(2000);
+    }
     if (was?.kind === 'server') {
       serverPages.forget(was.issue);
       await progress.flush(2000);
+      // The comic may also be on this PC, where its place is now out of date.
+      void matching?.checkAll();
     }
     applyMenu();
   }
@@ -396,6 +424,7 @@ function run(): void {
       if (store && place && page >= 0 && page < place.pageCount) {
         try {
           current.place = savePage(store, place, page, new Date());
+          queuePlace(current.place, undefined, current.place.status === 'read');
         } catch {
           // Reading goes on; the next page turn tries again.
         }
@@ -456,7 +485,10 @@ function run(): void {
   });
   ipcMain.handle('markLocalRead', (_event, location: unknown, read: unknown) => {
     const known = knownLocation(location);
-    return known && typeof read === 'boolean' ? library?.mark(known, read) ?? null : null;
+    const card = known && typeof read === 'boolean' ? library?.mark(known, read) ?? null : null;
+    const marked = card?.fingerprint ? store?.findComic(card.fingerprint) : null;
+    if (marked) queuePlace(marked, undefined, true);
+    return card;
   });
   ipcMain.handle('showInFolder', (_event, location: unknown) => {
     const known = knownLocation(location);
@@ -517,7 +549,8 @@ function run(): void {
     if (quitting) return;
     event.preventDefault();
     quitting = true;
-    void progress.stop(2000).finally(() => app.quit());
+    void Promise.all([progress.stop(2000), syncQueue.stop(2000)]).finally(() => app.quit());
+    matching?.stop();
   });
 
   void app.whenReady().then(() => {
@@ -527,6 +560,7 @@ function run(): void {
     nativeTheme.themeSource = nativeThemeSource(settings.get().theme);
     handlePageSchemes(protocol, serverPages, localComics, covers);
     progress.start();
+    syncQueue.start();
     createWindow();
     applyMenu();
     // Coming back to the window finds what changed in the watched folders while it was away.

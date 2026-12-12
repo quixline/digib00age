@@ -11,6 +11,7 @@ import { buildCard, byLastRead, currentDetails, gatherEntries } from './local-fi
 import type { Entry, Lookups } from './local-files.ts';
 import { canonicalPath, comicEnding } from './location.ts';
 import { parseSavedComic } from './matching.ts';
+import type { ListedComic } from './matching.ts';
 import { markPlace } from './places.ts';
 
 /** How often cards that were read are reported while a pass runs. */
@@ -119,11 +120,11 @@ export class LocalLibrary {
     );
   }
 
-  /** The fingerprints of the comics that can be asked about: readable, there, and with pages to tell apart. */
-  matchable(): string[] {
+  /** The comics that can be asked about: readable, there, and with pages to tell apart. */
+  matchable(): ListedComic[] {
     return this.files()
-      .filter((file) => file.fingerprint && file.supported && !file.missing && file.pageCount !== 0)
-      .map((file) => file.fingerprint as string);
+      .filter((file) => file.fingerprint && file.supported && !file.missing && file.pageCount)
+      .map((file) => ({ fingerprint: file.fingerprint as string, name: file.fileName, location: file.location, pageCount: file.pageCount as number }));
   }
 
   /** What the server said about the files changed: the page asks for the list again. */

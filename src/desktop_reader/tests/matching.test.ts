@@ -7,11 +7,14 @@ import { DeviceStore } from '../src/main/library/device-store.ts';
 import { buildCard, matchedTitle } from '../src/main/library/local-files.ts';
 import type { Lookups } from '../src/main/library/local-files.ts';
 import { MatchService, parseSavedComic } from '../src/main/library/matching.ts';
+import type { ListedComic } from '../src/main/library/matching.ts';
+import type { DeviceComic } from '../src/main/library/device-store.ts';
 import { askMatch, MATCH_BATCH, parseMatchReply, parseServerComic } from '../src/main/server/match.ts';
 import type { MatchReply } from '../src/main/server/match.ts';
 import type { ServerComic } from '../src/shared/types.ts';
 
 const print = (n: number) => n.toString(16).padStart(64, '0');
+const listed = (...prints: string[]): ListedComic[] => prints.map((fingerprint, i) => ({ fingerprint, name: `c${i}.cbz`, location: `/c/c${i}.cbz`, pageCount: 24 }));
 const comic = (issueId: number, over: Partial<ServerComic> = {}): ServerComic => ({
   issueId, series: `Series ${issueId}`, number: '1', title: null, publisher: 'Acme', year: 2020, pageCount: 24, favourite: false, rating: null,
   queued: false, flagged: false, readStatus: 'unread', currentPage: 0, lastReadAt: null, ...over,
@@ -95,10 +98,13 @@ test('saved answers keep an id, a "not in the library", and drop details nothing
 
 // --- the service ---
 
-function setup(options: { server?: string | null; listed?: string[]; replies?: (fingerprints: readonly string[]) => MatchReply | null | Error; retryMs?: number } = {}) {
+function setup(options: { server?: string | null; listed?: ListedComic[]; replies?: (fingerprints: readonly string[]) => MatchReply | null | Error; retryMs?: number } = {}) {
   const store = new DeviceStore(':memory:');
-  const state = { server: options.server === undefined ? 'http://s:9800' : options.server, listed: options.listed ?? [print(1), print(2), print(3)] };
+  const state = { now: 1_000_000, server: options.server === undefined ? 'http://s:9800' : options.server, listed: options.listed ?? listed(print(1), print(2), print(3)) };
   const asked: (readonly string[])[] = [];
+  const queued: { comic: DeviceComic; issue: number }[] = [];
+  const dropped: [string, number][] = [];
+  const waiting = new Set<string>();
   let changes = 0;
   const reply = options.replies ?? ((fps) => ({ files: new Map(fps.filter((f) => f === print(1)).map((f) => [f, 5])), issues: [comic(5)], complete: true }));
   const service = new MatchService({
@@ -106,6 +112,10 @@ function setup(options: { server?: string | null; listed?: string[]; replies?: (
     getServer: () => state.server,
     listed: () => state.listed,
     onChanged: () => changes++,
+    hasWaiting: (fp) => waiting.has(fp),
+    queuePlace: (c, issue) => queued.push({ comic: c, issue }),
+    dropWaiting: (s, issue) => dropped.push([s, issue]),
+    now: () => state.now,
     ask: async (_server, fps) => {
       asked.push(fps);
       const answer = reply(fps);
@@ -114,7 +124,7 @@ function setup(options: { server?: string | null; listed?: string[]; replies?: (
     },
     retryMs: options.retryMs ?? 0,
   });
-  return { store, state, asked, service, changes: () => changes };
+  return { store, state, asked, service, queued, dropped, waiting, changes: () => changes };
 }
 
 test('what the server has is matched, the rest is "not in the library", and the page is told', async () => {
@@ -131,7 +141,7 @@ test('what the server has is matched, the rest is "not in the library", and the 
 test('checking only the new asks about comics with no answer yet; checking all asks about every one', async () => {
   const { state, service, asked } = setup();
   await service.checkAll();
-  state.listed = [print(1), print(2), print(4), print(4)];
+  state.listed = listed(print(1), print(2), print(4), print(4));
   await service.checkNew();
   assert.deepEqual(asked[1], [print(4)], 'a repeated fingerprint is asked once');
   await service.checkAll();
@@ -139,7 +149,7 @@ test('checking only the new asks about comics with no answer yet; checking all a
 });
 
 test('a library of thousands is asked about 500 at a time', async () => {
-  const many = Array.from({ length: 1201 }, (_, i) => print(i + 100));
+  const many = listed(...Array.from({ length: 1201 }, (_, i) => print(i + 100)));
   const { service, asked, store } = setup({ listed: many });
   await service.checkAll();
   assert.deepEqual(asked.map((a) => a.length), [MATCH_BATCH, MATCH_BATCH, 201]);
@@ -213,13 +223,14 @@ test('coming back to the window asks about everything only every so often, and a
   let now = 1_000_000;
   const store = new DeviceStore(':memory:');
   const asked: number[] = [];
-  const state = { listed: [print(1)] };
+  const state = { listed: listed(print(1)) };
   const service = new MatchService({
     store, getServer: () => 'http://s:9800', listed: () => state.listed, onChanged: () => {}, now: () => now, retryMs: 0,
+    hasWaiting: () => false, queuePlace: () => {}, dropWaiting: () => {},
     ask: async (_s, fps) => (asked.push(fps.length), { files: new Map(), issues: [], complete: true }),
   });
   await service.checkAllIfStale(300_000);
-  state.listed = [print(1), print(2)];
+  state.listed = listed(print(1), print(2));
   now += 1000;
   await service.checkAllIfStale(300_000);
   assert.deepEqual(asked, [1, 1], 'second time only the new one');
@@ -262,4 +273,145 @@ test('a matched comic is named for its series and number, or its series, or its 
   assert.equal(matchedTitle(comic(1, { series: 'Saltmarsh', number: null })), 'Saltmarsh');
   assert.equal(matchedTitle(comic(1, { series: null, title: 'One-shot' })), 'One-shot');
   assert.equal(matchedTitle(comic(1, { series: null, title: null })), null);
+});
+
+// --- the place in a comic the server has (step 2) ---
+
+const held = (fingerprint: string, over: Partial<DeviceComic> = {}): DeviceComic => ({
+  fingerprint, name: 'c0.cbz', location: '/c/c0.cbz', pageCount: 24, currentPage: 0, status: 'unread', lastReadAt: null, ...over,
+});
+const salt = (over: Partial<ServerComic> = {}) => comic(5, over);
+const answering = (issue: ServerComic) => (fps: readonly string[]): MatchReply => ({ files: new Map(fps.filter((f) => f === print(1)).map((f) => [f, issue.issueId])), issues: [issue], complete: true });
+
+test('a comic never read on this PC takes the server\'s place when it is first matched, and keeps it in step', async () => {
+  const server = salt({ readStatus: 'reading', currentPage: 9, lastReadAt: '2026-12-10T10:00:00+00:00' });
+  const ctx = setup({ replies: answering(server) });
+  await ctx.service.checkAll();
+  assert.deepEqual(ctx.store.findComic(print(1)), held(print(1), { currentPage: 9, status: 'reading', lastReadAt: '2026-12-10T10:00:00+00:00' }));
+  assert.equal(ctx.queued.length, 0, 'nothing to send');
+  // The server's place moves on (read on the web): the PC follows, since nothing here is waiting to be sent.
+  const reply = answering(salt({ readStatus: 'read', currentPage: 23, lastReadAt: '2026-12-11T10:00:00+00:00' }));
+  const again = setup({ replies: reply });
+  again.store.saveComic(held(print(1), { currentPage: 9, status: 'reading', lastReadAt: '2026-12-10T10:00:00+00:00' }));
+  again.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  again.store.setMatchServer('http://s:9800');
+  await again.service.checkAll();
+  assert.deepEqual([again.store.findComic(print(1))?.currentPage, again.store.findComic(print(1))?.status], [23, 'read']);
+});
+
+test('a comic that has never been read anywhere has no place to keep', async () => {
+  const ctx = setup({ replies: answering(salt()) });
+  await ctx.service.checkAll();
+  assert.equal(ctx.store.findComic(print(1)), null);
+});
+
+test('a place read on this PC before the match is sent with the time it was read, so the newest reading wins', async () => {
+  const ctx = setup({ replies: answering(salt({ readStatus: 'reading', currentPage: 3, lastReadAt: '2026-12-01T10:00:00+00:00' })) });
+  const mine = held(print(1), { currentPage: 12, status: 'reading', lastReadAt: '2026-12-09T10:00:00.000Z' });
+  ctx.store.saveComic(mine);
+  await ctx.service.checkAll();
+  assert.deepEqual(ctx.queued, [{ comic: mine, issue: 5 }]);
+  assert.equal(ctx.store.findComic(print(1))?.currentPage, 12, 'not overwritten while it is waiting for the server to say');
+  // Already linked: a later check doesn't send it again.
+  ctx.queued.length = 0;
+  await ctx.service.checkAll();
+  assert.equal(ctx.queued.length, 0);
+});
+
+test('a place waiting to be sent is never overwritten by the server\'s; nor is one turned while the question was out', async () => {
+  const server = salt({ readStatus: 'read', currentPage: 23, lastReadAt: '2026-12-11T10:00:00+00:00' });
+  const ctx = setup({ replies: answering(server) });
+  ctx.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  ctx.store.setMatchServer('http://s:9800');
+  ctx.store.saveComic(held(print(1), { currentPage: 4, status: 'reading', lastReadAt: '2026-12-11T11:00:00.000Z' }));
+  ctx.waiting.add(print(1));
+  await ctx.service.checkAll();
+  assert.equal(ctx.store.findComic(print(1))?.currentPage, 4);
+  ctx.waiting.clear();
+  // A page turned after the question was asked: the answer is older than the place.
+  const late = setup({
+    replies: (fps) => {
+      late.service.placeTurned(print(1));
+      late.state.now += 10;
+      return answering(server)(fps);
+    },
+  });
+  late.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  late.store.setMatchServer('http://s:9800');
+  late.store.saveComic(held(print(1), { currentPage: 4, status: 'reading', lastReadAt: '2026-12-11T11:00:00.000Z' }));
+  await late.service.checkAll();
+  assert.equal(late.store.findComic(print(1))?.currentPage, 4);
+});
+
+test('the server\'s newer place, handed back when a place is sent, is taken; the place is clamped to the comic\'s pages', async () => {
+  const ctx = setup();
+  const mine = held(print(1), { currentPage: 2, status: 'reading', lastReadAt: '2026-12-01T10:00:00.000Z' });
+  ctx.store.saveComic(mine);
+  let told = 0;
+  ctx.service = ctx.service; // (the service reports through onChanged)
+  const place = { server: 'http://s:9800', issue: 5, fingerprint: print(1), page: 2, status: 'reading' as const, updatedAt: mine.lastReadAt! };
+  ctx.service.adoptServerPlace(place, { status: 'reading', page: 99, lastReadAt: '2026-12-05T10:00:00+00:00' });
+  const now = ctx.store.findComic(print(1))!;
+  assert.deepEqual([now.currentPage, now.lastReadAt], [23, '2026-12-05T10:00:00+00:00']);
+  assert.ok(ctx.changes() >= 1 && told === 0);
+});
+
+test('a link that is lost drops what was waiting for it; a file that is another issue now is linked to that one', async () => {
+  const ctx = setup({ listed: listed(print(1)), replies: answering(salt()) });
+  await ctx.service.checkAll();
+  ctx.store.saveComic(held(print(1), { currentPage: 4, status: 'reading', lastReadAt: '2026-12-11T11:00:00.000Z' }));
+  ctx.queued.length = 0;
+  // Now the server has no such file.
+  const gone = setup({ listed: listed(print(1)), replies: (fps) => ({ files: new Map(), issues: [], complete: true }) });
+  gone.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  gone.store.setMatchServer('http://s:9800');
+  await gone.service.checkAll();
+  assert.deepEqual(gone.dropped, [['http://s:9800', 5]]);
+  assert.equal(gone.store.matchAnswer(print(1)), null);
+  // Or it is issue 8 now.
+  const moved = setup({ listed: listed(print(1)), replies: answering(comic(8)) });
+  moved.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  moved.store.setMatchServer('http://s:9800');
+  moved.store.saveComic(held(print(1), { currentPage: 4, status: 'reading', lastReadAt: '2026-12-11T11:00:00.000Z' }));
+  await moved.service.checkAll();
+  assert.deepEqual(moved.dropped, [['http://s:9800', 5]]);
+  assert.equal(moved.queued[0]?.issue, 8, 'read on this PC, so sent to the issue it is now, newest reading winning');
+});
+
+test('before a place is sent the server must have said within a minute that the file is that issue; otherwise it is asked', async () => {
+  const ctx = setup({ replies: answering(salt()) });
+  const place = { server: 'http://s:9800', issue: 5, fingerprint: print(1), page: 2, status: 'reading' as const, updatedAt: '2026-12-01T10:00:00.000Z' };
+  await ctx.service.checkAll();
+  ctx.asked.length = 0;
+  assert.equal(await ctx.service.confirm(place), 'yes');
+  assert.equal(ctx.asked.length, 0, 'said a moment ago: no need to ask');
+  ctx.state.now += 61_000;
+  assert.equal(await ctx.service.confirm(place), 'yes');
+  assert.deepEqual(ctx.asked, [[print(1)]]);
+});
+
+test('confirming: another issue or no match is "no" and breaks the link; a server that can\'t say, or hasn\'t looked yet, is "unknown"', async () => {
+  const place = { server: 'http://s:9800', issue: 5, fingerprint: print(1), page: 2, status: 'reading' as const, updatedAt: '2026-12-01T10:00:00.000Z' };
+  const no = setup({ replies: () => ({ files: new Map(), issues: [], complete: true }) });
+  no.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  no.store.setMatchServer('http://s:9800');
+  assert.equal(await no.service.confirm(place), 'no');
+  assert.equal(no.store.matchAnswer(print(1)), null);
+  const other = setup({ replies: answering(comic(8)) });
+  assert.equal(await other.service.confirm(place), 'no');
+  const down = setup({ replies: () => new Error('down') });
+  assert.equal(await down.service.confirm(place), 'unknown');
+  const old = setup({ replies: () => null });
+  assert.equal(await old.service.confirm(place), 'unknown');
+  const unlooked = setup({ replies: () => ({ files: new Map(), issues: [], complete: false }) });
+  assert.equal(await unlooked.service.confirm(place), 'unknown');
+  assert.equal(unlooked.store.matchAnswer(print(1)), undefined, 'and nothing is concluded');
+});
+
+test('a link broken by the server saying there is no such issue is asked about afresh', () => {
+  const ctx = setup();
+  ctx.store.saveMatches(new Map([[print(1), 5]]), [], new Map([[5, JSON.stringify(salt())]]));
+  ctx.store.setMatchServer('http://s:9800');
+  ctx.service.breakLink({ server: 'http://s:9800', issue: 5, fingerprint: print(1), page: 0, status: 'unread', updatedAt: '2026-12-01T10:00:00.000Z' });
+  assert.equal(ctx.store.matchAnswer(print(1)), undefined);
 });
