@@ -2,13 +2,15 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DeviceStore } from '../src/main/library/device-store.ts';
-import { FileDetailsReader, inspectComic, RarNotOpenable } from '../src/main/library/file-details.ts';
+import { FileDetailsReader, inspectComic } from '../src/main/library/file-details.ts';
 import { fullWording, wordingFor } from '../src/main/library/unreadable.ts';
 import { fingerprintOfFile } from '../src/main/archive/fingerprint.ts';
+import { rar5Archive, rar5End, rar5File, rar5Main } from './support/rar-builder.ts';
 import { buildZip } from './support/zip-builder.ts';
 
 function scratch(t: TestContext): string {
@@ -37,12 +39,31 @@ test('a comic gives its page count, fingerprint and first page, in reading order
   assert.equal(new TextDecoder().decode(facts.cover!), 'page 001.jpg 1', 'the first by name, not by position');
 });
 
-test('a RAR is told apart from a broken file, whatever it is called', async (t) => {
+test('a RAR is read as a RAR whatever it is called, and a broken one is damaged, not "not a comic"', async (t) => {
   const dir = scratch(t);
   writeFileSync(join(dir, 'a.cbr'), Buffer.concat([Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00]), Buffer.alloc(40)]));
   writeFileSync(join(dir, 'b.cbz'), Buffer.concat([Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00]), Buffer.alloc(40)]));
-  await assert.rejects(inspectComic(join(dir, 'a.cbr')), RarNotOpenable);
-  await assert.rejects(inspectComic(join(dir, 'b.cbz')), RarNotOpenable);
+  await assert.rejects(inspectComic(join(dir, 'a.cbr')), { name: 'ArchiveUnreadable', reason: 'damaged' });
+  await assert.rejects(inspectComic(join(dir, 'b.cbz')), { name: 'ArchiveUnreadable', reason: 'damaged' });
+});
+
+test('a RAR gives its page count and fingerprint, the same as the zip of those pages, and no cover yet', async (t) => {
+  const dir = scratch(t);
+  const crcs = [0x11111111, 0x22222222, 0x33333333];
+  writeFileSync(
+    join(dir, 'a.cbr'),
+    rar5Archive([rar5Main(), ...crcs.map((crc, i) => rar5File(`00${i + 1}.jpg`, { size: 10 + i, crc })), rar5File('notes.txt', { size: 4, crc: 9 }), rar5End()]),
+  );
+  const facts = await inspectComic(join(dir, 'a.cbr'));
+  assert.equal(facts.pageCount, 3);
+  assert.equal(facts.cover, null);
+  // The same as the fingerprint of three pages with those checksums and sizes, in name order.
+  const data = new DataView(new ArrayBuffer(36));
+  crcs.forEach((crc, i) => {
+    data.setUint32(i * 12, crc, true);
+    data.setBigUint64(i * 12 + 4, BigInt(10 + i), true);
+  });
+  assert.equal(facts.fingerprint, createHash('sha256').update(new Uint8Array(data.buffer)).digest('hex'));
 });
 
 test('a zip called .cbr is read as the zip it is', async (t) => {
@@ -128,7 +149,7 @@ test('files that cannot be read say why, and say it only while it is true', asyn
   assert.equal(await details.read(join(dir, 'cut.cbz'), 1, 1), null);
   assert.equal(details.unreadable(join(dir, 'cut.cbz')), 'damaged');
   assert.equal(await details.read(join(dir, 'rar.cbr'), 1, 1), null);
-  assert.equal(details.unreadable(join(dir, 'rar.cbr')), 'rarYet');
+  assert.equal(details.unreadable(join(dir, 'rar.cbr')), 'damaged');
   assert.equal(await details.read(join(dir, 'empty.cbz'), 1, 1), null);
   assert.equal(details.unreadable(join(dir, 'empty.cbz')), 'notSupported');
   assert.equal(store.allDetails().size, 0, 'nothing is kept about a file that cannot be read');
@@ -169,7 +190,6 @@ test('a renamed or moved comic has the same fingerprint, so its place follows it
 
 test('every reason has its words, and conversion is only suggested where it helps', () => {
   assert.equal(wordingFor('damaged').short, 'Damaged or incomplete');
-  assert.equal(wordingFor('rarYet').short, "Can't be opened yet");
   assert.equal(wordingFor('solidRar4').hint, 'Convert it to CBZ on your server with Convert Archives.');
   assert.equal(wordingFor('notSupported').hint, undefined);
   assert.match(fullWording('noChecksums'), /CRC-32\) the app needs to tell comics apart\. Convert it to CBZ/);

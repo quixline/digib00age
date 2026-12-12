@@ -129,8 +129,8 @@ test('a card says what is known: checking, read, unreadable, a .cbr, gone', () =
   const broken = buildCard(entry('b.cbz'), lookups({ unreadable: () => 'damaged' }), cover);
   assert.deepEqual([broken.supported, broken.checking, broken.unreadable?.short, broken.status], [false, false, 'Damaged or incomplete', null]);
 
-  const rar = buildCard(entry('c.cbr'), lookups({ unreadable: () => 'rarYet' }), cover);
-  assert.deepEqual([rar.supported, rar.unreadable?.short], [false, "Can't be opened yet"]);
+  const rar = buildCard(entry('c.cbr'), lookups({ unreadable: () => 'solidRar4' }), cover);
+  assert.deepEqual([rar.supported, rar.unreadable?.short], [false, 'Old RAR format']);
 
   const unreadCbr = buildCard(entry('d.cbr'), lookups(), cover);
   assert.deepEqual([unreadCbr.supported, unreadCbr.checking], [false, true]);
@@ -192,7 +192,7 @@ test('a watched folder shows its comics at once and fills in their details behin
   assert.equal(byName.get('two.cbz')?.path, 'Series');
   assert.ok(byName.get('one.cbz')?.cover?.startsWith('dgb-local://covers/'));
   assert.equal(byName.get('broken.cbz')?.unreadable?.short, "Can't be read");
-  assert.equal(byName.get('old.cbr')?.unreadable?.short, "Can't be opened yet");
+  assert.equal(byName.get('old.cbr')?.unreadable?.short, 'Damaged or incomplete');
   assert.ok(changes.some((c) => c.cards.length > 0), 'cards are reported as they are read');
   assert.ok(changes.some((c) => c.reload), 'and the page is told to ask again when a scan ends');
 });

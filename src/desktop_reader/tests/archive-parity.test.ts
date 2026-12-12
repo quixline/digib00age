@@ -54,8 +54,8 @@ test('the page counts agree with the server\'s own rules on every sample', async
   }
 });
 
-// The kind of every sample, RAR ones included, from its first bytes. A RAR can't be
-// fingerprinted yet (local CBR is the next piece of work), only told apart.
+// The kind of every sample, RAR ones included, from its first bytes. (RAR fingerprints are
+// tested in rar-parity.test.ts.)
 for (const file of readdirSync(FIXTURES).filter((f) => /\.(cbz|cbr)$/.test(f))) {
   const kind: ArchiveKind = file === 'zip_named_cbr.cbr' || file.endsWith('.cbz')
     ? 'zip'
@@ -67,9 +67,9 @@ for (const file of readdirSync(FIXTURES).filter((f) => /\.(cbz|cbr)$/.test(f))) 
   });
 }
 
-test('a RAR is refused as not supported, not as damaged', async () => {
+test('readPages is for zips: a RAR is refused there as not supported, not as damaged', async () => {
   for (const file of ['plain_rar4.cbr', 'plain_rar5.cbr']) {
-    await assert.rejects(fingerprintOfFile(join(FIXTURES, file)), { name: 'ArchiveUnreadable', reason: 'notSupported' });
+    await assert.rejects(readPages(new FileZipSource(join(FIXTURES, file))), { name: 'ArchiveUnreadable', reason: 'notSupported' });
   }
 });
 

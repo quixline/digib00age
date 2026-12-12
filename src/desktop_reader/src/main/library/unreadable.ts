@@ -3,8 +3,8 @@
 // (unreadable_wording.dart), which were approved from a mock-up; "the app" stays as it is there.
 import type { UnreadableReason } from '../archive/archive-kind.ts';
 
-/** Why a listed file can't be read: a reason the archive reader gives, or a RAR (a `.cbr`) the app can't open yet. */
-export type Unreadable = UnreadableReason | 'rarYet';
+/** Why a listed file can't be read: a reason the archive reader gives. */
+export type Unreadable = UnreadableReason;
 
 export interface UnreadableWording {
   /** For a card, a row and the title of a notice. */
@@ -18,10 +18,6 @@ export interface UnreadableWording {
 const CONVERT = 'Convert it to CBZ on your server with Convert Archives.';
 
 const WORDING: Record<Unreadable, UnreadableWording> = {
-  rarYet: {
-    short: "Can't be opened yet",
-    sentence: '.cbr comics are listed, but reading them is not supported yet. It is kept in your list and will open once support arrives.',
-  },
   notSupported: { short: "Can't be read", sentence: "This file isn't a kind of comic archive the app can read." },
   damaged: { short: 'Damaged or incomplete', sentence: "This file looks damaged or cut short, so the app can't read it." },
   passwordProtected: { short: 'Password-protected', sentence: "This comic is locked with a password, which the app can't use." },

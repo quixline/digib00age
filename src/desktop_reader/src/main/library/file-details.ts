@@ -1,10 +1,11 @@
 // Reading what a comic's card shows, once, and keeping it: its page count, the fingerprint of its pages and its cover.
-// Only the zip's list of files is read, and the cover page; nothing else is unpacked.
+// Only the archive's list of files is read, and a zip's cover page; nothing else is unpacked.
 import { access } from 'node:fs/promises';
-import { ArchiveUnreadable, sniffArchive } from '../archive/archive-kind.ts';
+import { ArchiveUnreadable } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
-import { fingerprintOf, pageOrder, readPages } from '../archive/fingerprint.ts';
+import { fingerprintOf, pageOrder, readComicPages } from '../archive/fingerprint.ts';
 import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
+import type { ZipEntry } from '../archive/zip-reader.ts';
 import { MAX_PAGE_BYTES } from '../pages/server-pages.ts';
 import type { DeviceStore, FileDetails } from './device-store.ts';
 import type { Unreadable } from './unreadable.ts';
@@ -18,30 +19,17 @@ export interface ComicFacts {
   cover: Uint8Array | null;
 }
 
-/** A RAR: a comic, but one this app can't read yet (local CBR is built later). */
-export class RarNotOpenable extends Error {
-  constructor() {
-    super("This comic is a RAR file (.cbr), which this app can't open yet.");
-    this.name = 'RarNotOpenable';
-  }
-}
-
-/** Reads [location]. Throws [RarNotOpenable], [ArchiveUnreadable] or the error from the disk. */
+/**
+ * Reads [location], a zip or a RAR. Throws [ArchiveUnreadable] or the error from the disk. A RAR has no cover
+ * yet: its pages can't be unpacked until local CBR's later steps.
+ */
 export async function inspectComic(location: string): Promise<ComicFacts> {
   const source = new FileZipSource(location);
-  let pages;
-  try {
-    pages = await readPages(source);
-  } catch (error) {
-    if (error instanceof ArchiveUnreadable && error.reason === 'notSupported') {
-      const kind = await sniffArchive(source).catch(() => 'unknown');
-      if (kind === 'rar4' || kind === 'rar5') throw new RarNotOpenable();
-    }
-    throw error;
-  }
+  const { kind, pages } = await readComicPages(source);
   const names = pageOrder(pages);
   if (names.length === 0) return { pageCount: 0, fingerprint: null, cover: null };
-  const first = pages.get(names[0])!;
+  if (kind !== 'zip') return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover: null };
+  const first = pages.get(names[0])! as ZipEntry;
   let cover: Uint8Array | null = null;
   // A page the list says is huge is not worth unpacking for a thumbnail.
   if (first.size <= MAX_PAGE_BYTES) {
@@ -139,8 +127,7 @@ export class FileDetailsReader {
       return details;
     } catch (error) {
       this.#forget(location);
-      if (error instanceof RarNotOpenable) this.#unreadable.set(location, 'rarYet');
-      else if (error instanceof ArchiveUnreadable) this.#unreadable.set(location, error.reason);
+      if (error instanceof ArchiveUnreadable) this.#unreadable.set(location, error.reason);
       else if (error instanceof FormatError) this.#unreadable.set(location, 'damaged');
       else if ((error as NodeJS.ErrnoException).code === 'ENOENT') this.#missing.add(location);
       else this.#unreadable.set(location, 'notSupported');
