@@ -21,8 +21,8 @@ const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));
 const alpha = { series: 'Alpha', number: '1', currentPage: 0 };
 const ignore = () => {};
 
-function sendComic(res: ServerResponse, type = CBZ, body: Buffer = bytes): void {
-  res.writeHead(200, { 'content-type': type, 'content-length': body.length });
+function sendComic(res: ServerResponse, type = CBZ, body: Buffer = bytes, headers: Record<string, string> = {}): void {
+  res.writeHead(200, { 'content-type': type, 'content-length': body.length, ...headers });
   res.end(body);
 }
 
@@ -59,22 +59,23 @@ test('saves a CBZ with the same bytes and reports progress', async (t) => {
   const dir = scratch(t);
   const progress: [number, number | null][] = [];
 
-  const file = await downloadIssue(server, 7, alpha, dir, (received, total) => progress.push([received, total]));
+  const { file, reused } = await downloadIssue(server, 7, alpha, dir, (received, total) => progress.push([received, total]));
 
+  assert.equal(reused, false);
   assert.deepEqual(paths, ['/api/issue/7/download']);
   assert.equal(basename(file), 'Alpha 1.cbz');
   assert.equal(dirname(dirname(file)), dir);
   assert.deepEqual(readFileSync(file), bytes);
-  assert.deepEqual(readdirSync(dirname(file)), ['Alpha 1.cbz']);
+  assert.deepEqual(readdirSync(dirname(file)).filter((name) => !name.startsWith('.')), ['Alpha 1.cbz']);
   assert.deepEqual(progress.at(-1), [5000, 5000]);
 });
 
-test('saves a CBR as .cbr, each download in its own folder', async (t) => {
+test('saves a CBR as .cbr, each comic in its own folder', async (t) => {
   const server = await serve(t, (_, res) => sendComic(res, 'application/x-cbr'));
   const dir = scratch(t);
 
-  const first = await downloadIssue(server, 1, alpha, dir, ignore);
-  const second = await downloadIssue(server, 1, alpha, dir, ignore);
+  const first = (await downloadIssue(server, 1, alpha, dir, ignore)).file;
+  const second = (await downloadIssue(server, 2, alpha, dir, ignore)).file;
 
   assert.equal(basename(first), 'Alpha 1.cbr');
   assert.notEqual(dirname(first), dirname(second));
@@ -211,7 +212,7 @@ test('talks to the server with the fetch it is given', async () => {
 });
 
 // Only the declared size is faked: nothing this big is sent.
-function declaring(t: TestContext, size: number): Promise<string> {
+function declaring(t: TestContext, size: number): Promise<unknown> {
   useFetch(async () => new Response('short', { headers: { 'content-type': CBZ, 'content-length': String(size) } }));
   t.after(() => useFetch(fetch));
   return downloadIssue('http://library:1', 1, alpha, scratch(t), ignore);
@@ -235,7 +236,7 @@ test('tidies downloads more than a day old before each new download', async (t) 
   const dayBefore = new Date(Date.now() - 25 * 60 * 60 * 1000);
   utimesSync(old, dayBefore, dayBefore);
 
-  const file = await downloadIssue(server, 1, alpha, dir, ignore);
+  const { file } = await downloadIssue(server, 1, alpha, dir, ignore);
 
   assert.equal(existsSync(old), false);
   assert.equal(existsSync(file), true);
@@ -252,6 +253,158 @@ test('downloads go in a per-user cache folder on Linux and the temp folder elsew
     downloadsFolder({ platform: 'win32', temp: 'C:\\Temp', home: 'C:\\Users\\a', env: {} }),
     join('C:\\Temp', 'digib00age-reader'),
   );
+});
+
+// --- BUG-081: a comic read again is not downloaded again, and copies do not pile up ---
+
+const v1 = { etag: '"v1"', 'last-modified': 'Sat, 12 Dec 2026 10:00:00 GMT' };
+const folders = (dir: string) => readdirSync(dir).filter((name) => name.startsWith('comic-'));
+
+async function countingServer(t: TestContext, headers: () => Record<string, string>, body: () => Buffer = () => bytes) {
+  const seen: string[] = [];
+  const server = await serve(t, (path, res) => {
+    seen.push(path);
+    sendComic(res, CBZ, body(), headers());
+  });
+  return { server, seen };
+}
+
+test('reading the same comic again opens the copy kept, with no second download and no second folder', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+  const progress: number[] = [];
+
+  const second = await downloadIssue(server, 7, alpha, dir, (received) => progress.push(received));
+  const third = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  assert.equal(first.reused, false);
+  assert.equal(second.reused, true);
+  assert.equal(third.reused, true);
+  assert.equal(second.file, first.file);
+  assert.deepEqual(progress, [], 'nothing was downloaded');
+  assert.equal(folders(dir).length, 1);
+  assert.deepEqual(readFileSync(second.file), bytes);
+});
+
+test('a comic changed on the server is downloaded again, into the same folder', async (t) => {
+  let headers: Record<string, string> = v1;
+  let body = bytes;
+  const { server } = await countingServer(t, () => headers, () => body);
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  headers = { etag: '"v2"', 'last-modified': 'Sun, 13 Dec 2026 10:00:00 GMT' };
+  body = Buffer.from(Array.from({ length: 6000 }, (_, i) => (i * 7) % 256));
+  const second = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  assert.equal(second.reused, false);
+  assert.equal(second.file, first.file);
+  assert.deepEqual(readFileSync(second.file), body);
+  assert.equal(folders(dir).length, 1);
+  // and the new copy is the one kept from now on
+  assert.equal((await downloadIssue(server, 7, alpha, dir, ignore)).reused, true);
+});
+
+test('a server that sends nothing to tell a changed comic by is downloaded every time', async (t) => {
+  const { server } = await countingServer(t, () => ({}));
+  const dir = scratch(t);
+
+  await downloadIssue(server, 7, alpha, dir, ignore);
+  const second = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  assert.equal(second.reused, false);
+  assert.equal(folders(dir).length, 1);
+});
+
+test('a kept copy that is not the size it was is not trusted', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+  writeFileSync(first.file, bytes.subarray(0, 100)); // damaged since
+
+  const second = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  assert.equal(second.reused, false);
+  assert.deepEqual(readFileSync(second.file), bytes);
+});
+
+test('a file with no record of where it came from is not taken for a kept copy', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+  rmSync(join(dirname(first.file), '.digib00age.json')); // an unfinished download leaves no record
+
+  assert.equal((await downloadIssue(server, 7, alpha, dir, ignore)).reused, false);
+});
+
+test('two comics, or the same number on two servers, never share a folder', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const other = await countingServer(t, () => v1);
+  const dir = scratch(t);
+
+  const a = await downloadIssue(server, 1, alpha, dir, ignore);
+  const b = await downloadIssue(server, 2, alpha, dir, ignore);
+  const c = await downloadIssue(other.server, 1, alpha, dir, ignore);
+
+  assert.equal(new Set([dirname(a.file), dirname(b.file), dirname(c.file)]).size, 3);
+  assert.equal(c.reused, false);
+  assert.equal(folders(dir).length, 3);
+});
+
+test('a copy that a reader has open is left alone, and the new one goes in a folder beside it', async (t) => {
+  let headers: Record<string, string> = v1;
+  const { server } = await countingServer(t, () => headers);
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  headers = { etag: '"v2"' };
+  // Windows refuses to replace a file that is open.
+  const busy = async (from: string, to: string) => {
+    if (to === first.file) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+    return (await import('node:fs/promises')).rename(from, to);
+  };
+  const second = await downloadIssue(server, 7, alpha, dir, ignore, undefined, undefined, busy);
+
+  assert.equal(second.reused, false);
+  assert.notEqual(dirname(second.file), dirname(first.file));
+  assert.deepEqual(readFileSync(first.file), bytes, 'the open copy is untouched');
+  assert.equal(folders(dir).length, 2);
+  // the next Read finds the new copy, not the old one
+  const third = await downloadIssue(server, 7, alpha, dir, ignore);
+  assert.equal(third.reused, true);
+  assert.equal(third.file, second.file);
+});
+
+test('a download that fails leaves the copy already kept', async (t) => {
+  let fail = false;
+  let headers: Record<string, string> = v1;
+  const server = await serve(t, (_, res) => {
+    if (fail) return void res.writeHead(200, { 'content-type': CBZ, 'content-length': 100, ...headers }).end(bytes.subarray(0, 10)) ;
+    sendComic(res, CBZ, bytes, headers);
+  });
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  fail = true;
+  headers = { etag: '"v2"' };
+  await assert.rejects(downloadIssue(server, 7, alpha, dir, ignore), /stopped before it finished/);
+
+  assert.deepEqual(readFileSync(first.file), bytes);
+  assert.deepEqual(readdirSync(dirname(first.file)).filter((name) => name.endsWith('.part')), []);
+});
+
+test('opening a kept copy counts as using it, so the daily tidy leaves it', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const dir = scratch(t);
+  const first = await downloadIssue(server, 7, alpha, dir, ignore);
+  const dayBefore = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  utimesSync(dirname(first.file), dayBefore, dayBefore);
+
+  await downloadIssue(server, 7, alpha, dir, ignore); // reused
+  await cleanOldDownloads(dir);
+
+  assert.equal(existsSync(first.file), true);
 });
 
 test('removes one download folder, and nothing that is not its own', async (t) => {

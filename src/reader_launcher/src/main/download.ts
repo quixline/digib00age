@@ -1,7 +1,8 @@
 // Talking to the library server. Every error thrown here has a message that can
 // be shown to the person as it is.
+import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers';
@@ -12,6 +13,10 @@ const MAX_BYTES = 4 * 1024 ** 3;
 const IDLE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOLDER_PREFIX = 'comic-';
+/** What a download folder remembers about the copy in it: enough to tell later whether the server's comic has changed. */
+const RECORD = '.digib00age.json';
+/** How many folders of one comic may be beside each other (a copy a reader holds open stays where it is). */
+const MAX_COPIES = 20;
 const TYPES: Record<string, '.cbz' | '.cbr'> = {
   'application/vnd.comicbook+zip': '.cbz',
   'application/x-cbr': '.cbr',
@@ -69,6 +74,62 @@ export function safeFileName(series: string, number: string | null, ext: '.cbz' 
   return name + ext;
 }
 
+/** A comic's folder: the same one every time for the same comic on the same server, and never one comic's for another's. */
+export function comicFolderName(server: string, issueId: number): string {
+  return FOLDER_PREFIX + createHash('sha256').update(`${server}\n${issueId}`).digest('hex').slice(0, 16);
+}
+
+/** The comic's file, and whether it was already here (nothing was downloaded) or has just been fetched. */
+export interface Downloaded {
+  file: string;
+  reused: boolean;
+}
+
+interface KeptRecord {
+  etag: string | null;
+  lastModified: string | null;
+  size: number;
+  name: string;
+}
+
+/** What the server says about the file it is about to send. */
+interface Validators {
+  etag: string | null;
+  lastModified: string | null;
+  size: number | null;
+}
+
+/** Whether what the server says is what the record says: the comic hasn't changed. With nothing to go by, it isn't. */
+function unchanged(record: KeptRecord, now: Validators): boolean {
+  if (now.size === null || record.size !== now.size) return false;
+  if (now.etag !== null) return record.etag === now.etag;
+  return now.lastModified !== null && record.lastModified === now.lastModified;
+}
+
+/** A copy kept from an earlier Read that is still what the server has, or null. */
+async function findKept(baseDir: string, base: string, now: Validators): Promise<string | null> {
+  const names = (await readdir(baseDir).catch(() => [] as string[])).filter(
+    (name) => name === base || new RegExp(`^${base}-\\d+$`).test(name),
+  );
+  for (const name of names) {
+    const folder = join(baseDir, name);
+    try {
+      const record = JSON.parse(await readFile(join(folder, RECORD), 'utf8')) as KeptRecord;
+      if (typeof record?.name !== 'string' || basename(record.name) !== record.name || !unchanged(record, now)) continue;
+      const file = join(folder, record.name);
+      if ((await stat(file)).size !== record.size) continue; // damaged or cut short since
+      return file;
+    } catch {
+      // No record, or a file that isn't there: not a copy to trust.
+    }
+  }
+  return null;
+}
+
+/**
+ * Gets a comic onto this computer for the reader program. A copy kept from an earlier Read is used as it is when the
+ * server says the comic hasn't changed (BUG-081); otherwise it is downloaded, into that comic's own folder.
+ */
 export async function downloadIssue(
   server: string,
   issueId: number,
@@ -77,11 +138,14 @@ export async function downloadIssue(
   onProgress: (received: number, total: number | null) => void,
   maxBytes = MAX_BYTES,
   idleMs = IDLE_MS,
-): Promise<string> {
+  renameFile: (from: string, to: string) => Promise<void> = rename,
+): Promise<Downloaded> {
   // Gives up if nothing arrives for a while; each chunk starts the wait again.
   const abort = new AbortController();
   const idle = setTimeout(() => abort.abort(), idleMs);
   let folder: string | null = null;
+  let part: string | null = null;
+  let created = false;
   try {
     const response = await request(server, `/api/issue/${issueId}/download`, abort.signal);
     const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -92,9 +156,31 @@ export async function downloadIssue(
     if (total !== null && total > maxBytes) throw tooLarge();
 
     await mkdir(baseDir, { recursive: true });
+    const base = comicFolderName(server, issueId);
+    const validators: Validators = {
+      etag: response.headers.get('etag'),
+      lastModified: response.headers.get('last-modified'),
+      size: total,
+    };
+    // Only the headers have been read so far: a comic that is already here is never downloaded again.
+    const kept = await findKept(baseDir, base, validators);
+    if (kept) {
+      // Using it counts, so the daily tidy leaves it.
+      const now = new Date();
+      await utimes(dirname(kept), now, now).catch(() => {});
+      return { file: kept, reused: true };
+    }
+
     await cleanOldDownloads(baseDir); // the app stays open for days, so tidy as it goes
-    folder = await mkdtemp(join(baseDir, FOLDER_PREFIX));
-    const file = join(folder, safeFileName(issue.series, issue.number, ext));
+    folder = join(baseDir, base);
+    try {
+      await mkdir(folder);
+      created = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+    const name = safeFileName(issue.series, issue.number, ext);
+    part = join(folder, `${name}.part`);
 
     let received = 0;
     async function* arriving() {
@@ -110,13 +196,45 @@ export async function downloadIssue(
         throw error instanceof ShownError ? error : stopped();
       }
     }
-    await pipeline(arriving, createWriteStream(`${file}.part`));
+    await pipeline(arriving, createWriteStream(part));
     if (total !== null && received !== total) throw stopped();
 
-    await rename(`${file}.part`, file);
-    return file;
+    let file = join(folder, name);
+    try {
+      await renameFile(part, file);
+    } catch (error) {
+      // A reader has the earlier copy open (Windows won't replace it): the new one goes in a folder beside it.
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      let beside: string | null = null;
+      for (let n = 2; n <= MAX_COPIES && beside === null; n++) {
+        const candidate = join(baseDir, `${base}-${n}`);
+        try {
+          await mkdir(candidate);
+          beside = candidate;
+        } catch (taken) {
+          if ((taken as NodeJS.ErrnoException).code !== 'EEXIST') throw taken;
+        }
+      }
+      if (beside === null) throw error;
+      file = join(beside, name);
+      await rename(part, file);
+      folder = beside;
+      created = true;
+    }
+    part = null;
+
+    // What a later Read compares the server's comic with; without it the copy is simply never reused.
+    const record: KeptRecord = { etag: validators.etag, lastModified: validators.lastModified, size: received, name };
+    await writeFile(join(folder, RECORD), JSON.stringify(record)).catch(() => {});
+    // Anything else in the folder is a copy of an earlier version, or of a name the comic had.
+    for (const other of await readdir(folder).catch(() => [] as string[])) {
+      if (other !== name && other !== RECORD) await rm(join(folder, other), { force: true }).catch(() => {});
+    }
+    return { file, reused: false };
   } catch (error) {
-    if (folder) await removeFolderQuietly(folder); // never lets its own failure replace the real one
+    // Only what this Read made is removed: a copy kept from an earlier one stays.
+    if (folder && created) await removeFolderQuietly(folder); // never lets its own failure replace the real one
+    else if (part) await rm(part, { force: true }).catch(() => {});
     if (error instanceof ShownError) throw error;
     throw new ShownError("The comic couldn't be saved on this computer.", { cause: error });
   } finally {

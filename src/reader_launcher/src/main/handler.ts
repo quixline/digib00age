@@ -9,16 +9,17 @@ export interface HandlerDeps {
   settings: SettingsStore;
   confirmServer(origin: string): Promise<boolean>;
   fetchIssue(server: string, issueId: number): Promise<IssueInfo>;
+  /** Gets the comic onto this computer; a copy kept from an earlier Read comes back as it is, with `reused` set. */
   download(
     server: string,
     issueId: number,
     issue: IssueInfo,
     onProgress: (received: number, total: number | null) => void,
-  ): Promise<string>;
+  ): Promise<{ file: string; reused: boolean }>;
   openExternal(program: string, file: string): Promise<void>;
   /** Whether the chosen reader program is still there to start. */
   programExists(program: string): boolean;
-  /** Removes a downloaded comic that was never opened. */
+  /** Removes a comic this Read downloaded that was never opened (never one kept from an earlier Read). */
   discard(file: string): Promise<void>;
   report(status: Status): void;
 }
@@ -84,13 +85,13 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     // Links behind this one, counted as each report goes out.
     const queued = () => (waiting.size > 1 ? { queued: waiting.size - 1 } : {});
     deps.report({ kind: 'working', text, ...queued() });
-    const file = await deps.download(server, issueId, issue, (received, total) =>
+    const { file, reused } = await deps.download(server, issueId, issue, (received, total) =>
       deps.report({ kind: 'working', text, received, ...(total !== null && { total }), ...queued() }),
     );
     try {
       await deps.openExternal(program, file);
     } catch (error) {
-      await deps.discard(file).catch(() => {});
+      if (!reused) await deps.discard(file).catch(() => {});
       throw error;
     }
     deps.report({ kind: 'done', text: `Opened ${title}` });

@@ -37,7 +37,7 @@ function setup(start: Partial<Settings> = {}, overrides: Partial<HandlerDeps> = 
     },
     download: async (_server, id) => {
       calls.push(`download ${id}`);
-      return `/tmp/${id}.cbz`;
+      return { file: `/tmp/${id}.cbz`, reused: false };
     },
     openExternal: async (program, file) => {
       calls.push(`open ${program} ${file}`);
@@ -122,7 +122,7 @@ test('reports the download as it goes and ends as done', async () => {
       download: async (_server, _id, _issue, onProgress) => {
         onProgress(10, 40);
         onProgress(20, null);
-        return '/tmp/7.cbz';
+        return { file: '/tmp/7.cbz', reused: false };
       },
     },
   );
@@ -221,6 +221,24 @@ test('a download is removed when the reader program cannot be started', async ()
   );
   await handle(link(1));
   assert.ok(calls.includes('discard /tmp/1.cbz'), calls.join(', '));
+  assert.deepEqual(statuses.at(-1), { kind: 'error', text: 'Could not start it.' });
+});
+
+test('a copy kept from an earlier Read is not removed when the reader program cannot be started', async () => {
+  const { handle, calls, statuses } = setup(
+    {},
+    {
+      download: async () => ({ file: '/tmp/1.cbz', reused: true }),
+      openExternal: async () => {
+        throw new Error('Could not start it.');
+      },
+    },
+  );
+  await handle(link(1));
+  assert.deepEqual(
+    calls.filter((c) => c.startsWith('discard')),
+    [],
+  );
   assert.deepEqual(statuses.at(-1), { kind: 'error', text: 'Could not start it.' });
 });
 
