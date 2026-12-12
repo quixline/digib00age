@@ -253,7 +253,8 @@ function run(): void {
     else if (action === 'clearRecent') {
       library?.clearOpened();
       applyMenu();
-    } else if (action === 'localFiles') void closeComic().then(() => window.webContents.send('showLocalFiles'));
+    } else if (action === 'welcome') void closeComic().then(() => window.webContents.send('showWelcome'));
+    else if (action === 'localFiles') void closeComic().then(() => window.webContents.send('showLocalFiles'));
     else if (action === 'manageFolders') void closeComic().then(() => window.webContents.send('showManageFolders'));
     else if (action === 'settings') window.webContents.send('showSettings');
     else if (isReaderAction(action)) window.webContents.send('menuAction', action);
@@ -265,7 +266,7 @@ function run(): void {
         buildMenu({
           platform: process.platform,
           recent: recentFiles(),
-          enabled: enabledActions(current !== null, readerMode),
+          enabled: enabledActions(current !== null, readerMode, settings.get().server !== null),
           run: perform,
           openRecent: (file) => void openComic(file),
         }),
@@ -278,6 +279,7 @@ function run(): void {
     const result = applySettingsPatch(settings, patch);
     if (result.ok) {
       nativeTheme.themeSource = nativeThemeSource(result.settings.theme);
+      applyMenu(); // Welcome in the Help menu depends on whether a server is set
       for (const open of BrowserWindow.getAllWindows()) open.webContents.send('settings', result.settings);
     }
     return result;

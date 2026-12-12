@@ -8,6 +8,7 @@ export type MenuAction =
   | 'openFile'
   | 'clearRecent'
   | 'localFiles'
+  | 'welcome'
   | 'manageFolders'
   | 'exit'
   | 'readingScroll'
@@ -112,6 +113,7 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
     {
       label: 'Help',
       submenu: [
+        item('Welcome', 'welcome'),
         item('User guide', 'userGuide'),
         item('Keyboard shortcuts', 'shortcuts', 'F1'),
         { type: 'separator' },
@@ -144,9 +146,10 @@ export const isReaderAction = (action: MenuAction): action is MenuAction & Reade
 /**
  * The menu items that work now: always a few; Settings, Local files and Manage folders while the library screens show (they are shown
  * over them); and
- * while a comic is open the reader's, less Fit in scroll mode.
+ * while a comic is open the reader's, less Fit in scroll mode. Welcome is for when no server is set (with one, there is nothing
+ * for it to offer).
  */
-export function enabledActions(comicOpen: boolean, mode: ReadingMode): ReadonlySet<MenuAction> {
-  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders', 'localFiles']);
+export function enabledActions(comicOpen: boolean, mode: ReadingMode, serverSet = false): ReadonlySet<MenuAction> {
+  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders', 'localFiles', ...(serverSet ? [] : (['welcome'] as const))]);
   return new Set([...ALWAYS, ...READER_ACTIONS.filter((action) => mode === 'page' || !FIT_ACTIONS.includes(action))]);
 }

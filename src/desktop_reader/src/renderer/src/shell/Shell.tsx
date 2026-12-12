@@ -77,7 +77,10 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const top = detail.length > 0 ? detail[detail.length - 1] : null;
   const open = (next: Detail) => onDetail([...detail, next]);
   const back = () => onDetail(detail.slice(0, -1));
+  // The welcome screen asked for from the Help menu, shown even though there are comics on this PC.
+  const [welcomeAsked, setWelcomeAsked] = useState(false);
   const select = (next: Screen) => {
+    setWelcomeAsked(false);
     onDetail([]);
     onScreen(next);
   };
@@ -126,6 +129,10 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => window.reader.onShowSettings(() => setSettingsOpen(true)), []);
   useEffect(() => window.reader.onShowLocalFiles(() => select(LOCAL)), []);
+  useEffect(() => window.reader.onShowWelcome(() => setWelcomeAsked(true)), []);
+  useEffect(() => {
+    if (server !== null) setWelcomeAsked(false);
+  }, [server]);
   const [foldersOpen, setFoldersOpen] = useState(false);
   useEffect(() => window.reader.onShowManageFolders(() => setFoldersOpen(true)), []);
   const dialogOpen = settingsOpen || foldersOpen;
@@ -180,12 +187,12 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   // Without a server nothing can be chosen; while the server is being asked, the menu is left as it is.
   const usable = server !== null && (navigation === null || navigation.online);
 
-  // No server chosen and nothing on this PC yet: the welcome screen takes the whole window, with Settings still reachable
+  // No server chosen and nothing on this PC yet (or Help > Welcome was chosen): the welcome screen takes the whole window, with Settings still reachable
   // for typing an address. Until the answer about this PC is in, nothing is drawn (a flash of Welcome would be wrong).
-  if (settings && noServer && !hasLocal) {
+  if (settings && noServer && (!hasLocal || welcomeAsked)) {
     return (
       <div class="shell">
-        {local.snapshot !== null && <Welcome onConnect={() => setSettingsOpen(true)} />}
+        {local.snapshot !== null && <Welcome onConnect={() => setSettingsOpen(true)} onFolderAdded={() => setWelcomeAsked(false)} />}
         {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
         {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
       </div>

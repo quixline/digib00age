@@ -12,9 +12,11 @@ import lockupForDark from '../images/lockup-light.png';
 interface Props {
   /** Opens Settings, where the server's address is typed. */
   onConnect(): void;
+  /** A folder was added, so Local files should take over even if the welcome screen was asked for. */
+  onFolderAdded(): void;
 }
 
-export function Welcome({ onConnect }: Props) {
+export function Welcome({ onConnect, onFolderAdded }: Props) {
   const [found, setFound] = useState<LocalServer | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -35,7 +37,8 @@ export function Welcome({ onConnect }: Props) {
     setProblem(null);
     try {
       // Once a folder is added there is something on this PC, so the shell shows Local files, with its comics as they are found.
-      await window.reader.addFolder();
+      const { result } = await window.reader.addFolder();
+      if (result === 'added') onFolderAdded();
     } catch (error) {
       setProblem(plainError(error));
     }

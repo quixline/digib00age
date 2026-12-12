@@ -32,7 +32,7 @@ test('each menu holds what the approved mock-up shows, in order', () => {
   assert.deepEqual(labels(top(menu, 'File')), ['Open file…', 'Open Recent', '-', 'Local files', 'Manage folders…', '-', 'Exit']);
   assert.deepEqual(labels(top(menu, 'View')), ['Reading mode', 'Fit', '-', 'Zoom in', 'Zoom out', 'Actual size', '-', 'Full screen']);
   assert.deepEqual(labels(top(menu, 'Options')), ['Settings…']);
-  assert.deepEqual(labels(top(menu, 'Help')), ['User guide', 'Keyboard shortcuts', '-', 'About digib00age Reader']);
+  assert.deepEqual(labels(top(menu, 'Help')), ['Welcome', 'User guide', 'Keyboard shortcuts', '-', 'About digib00age Reader']);
   assert.deepEqual(labels(submenu(find(top(menu, 'View'), 'Reading mode'))), ['Scroll', 'Page']);
   assert.deepEqual(labels(submenu(find(top(menu, 'View'), 'Fit'))), ['Fit page', 'Fit width', 'Fit height', 'Actual size']);
 });
@@ -118,10 +118,15 @@ test('no more than ten recent files are shown', () => {
   assert.equal(items.filter((i) => i.type !== 'separator').length, RECENT_SHOWN + 1); // the files and "Clear recent files"
 });
 
-test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Exit, Full screen and About work', () => {
-  const now = ['about', 'clearRecent', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'settings'];
+test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Welcome, Exit, Full screen and About work', () => {
+  const now = ['about', 'clearRecent', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'settings', 'welcome'];
   assert.deepEqual([...enabledActions(false, 'page')].sort(), now);
   assert.deepEqual([...enabledActions(false, 'scroll')].sort(), now);
+});
+
+test('Welcome in the Help menu waits for there to be no server, and for the reader to be left', () => {
+  assert.ok(!enabledActions(false, 'page', true).has('welcome'));
+  assert.ok(!enabledActions(true, 'page', false).has('welcome'));
 });
 
 test('with a comic open the reader\'s items work, and Fit only in page mode', () => {

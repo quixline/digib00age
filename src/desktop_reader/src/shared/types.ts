@@ -95,6 +95,8 @@ export interface ReaderApi {
   openDropped(paths: string[]): Promise<DropResult>;
   /** Called when the File menu asks for the Local files page. */
   onShowLocalFiles(callback: () => void): () => void;
+  /** Called when the Help menu asks for the welcome screen. */
+  onShowWelcome(callback: () => void): () => void;
   /** Called when the File menu asks for Manage folders. */
   onShowManageFolders(callback: () => void): () => void;
 }
