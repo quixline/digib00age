@@ -354,10 +354,10 @@ test('a file that is not a readable comic says why, in words fit to show', async
   await withFolder(async (folder) => {
     const comics = new LocalComics();
     const open = (name: string, data: Uint8Array | string) => writeFile(join(folder, name), data).then(() => comics.open(join(folder, name)));
-    await assert.rejects(open('text.cbz', 'just words'), { message: 'Not an archive this app can read' });
-    await assert.rejects(open('cut.cbz', comicFile([{ name: '1.jpg', data: 'x' }]).subarray(0, 40)), { message: /damaged|incomplete|Not an archive/ });
+    await assert.rejects(open('text.cbz', 'just words'), { message: "This file isn't a kind of comic archive the app can read." });
+    await assert.rejects(open('cut.cbz', comicFile([{ name: '1.jpg', data: 'x' }]).subarray(0, 40)), { message: "This file looks damaged or cut short, so the app can't read it." });
     await assert.rejects(open('rar.cbr', Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00, 1, 2, 3])), {
-      message: 'The archive is damaged or incomplete',
+      message: "This file looks damaged or cut short, so the app can't read it.",
     });
     await assert.rejects(open('empty.cbz', comicFile([{ name: 'readme.txt', data: 'no pictures' }])), { message: 'This comic has no pages.' });
     await assert.rejects(comics.open(join(folder, 'missing.cbz')), { message: "That file couldn't be found." });

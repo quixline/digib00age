@@ -19,6 +19,7 @@ import { canonicalPath, comicEnding } from './library/location.ts';
 import { openPlace, savePage } from './library/places.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
 import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
+import { rememberingFinder } from './archive/rar-unpacker.ts';
 import { LocalComics } from './pages/local-pages.ts';
 import { handlePageSchemes, registerPageSchemes } from './pages/protocols.ts';
 import { ServerPages } from './pages/server-pages.ts';
@@ -58,7 +59,9 @@ function run(): void {
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
   // The server is read from the saved settings at every request, so a change of address applies at once.
   const serverPages = new ServerPages({ getServer: () => settings.get().server });
-  const localComics = new LocalComics();
+  // The program that unpacks a .cbr is looked for once and shared by reading and by covers.
+  const bsdtar = rememberingFinder();
+  const localComics = new LocalComics({ bsdtar });
   // Pages a solid .cbr had unpacked when the app last stopped are no use to anyone.
   void LocalComics.deleteLeftovers();
   // The side menu's Libraries tabs, kept between runs so their names still show when the server can't be reached.
@@ -121,7 +124,7 @@ function run(): void {
   if (store) {
     const opened = store;
     folderService = new FolderService(opened, { onChange: () => library?.foldersChanged(!folderService?.busy) });
-    library = new LocalLibrary(opened, folderService, new FileDetailsReader(opened, { makeCover: (fingerprint, page) => covers.make(fingerprint, page) }), {
+    library = new LocalLibrary(opened, folderService, new FileDetailsReader(opened, { makeCover: (fingerprint, page) => covers.make(fingerprint, page), bsdtar }), {
       onChange: (change) => {
         if (window && !window.isDestroyed()) window.webContents.send('localChanged', change);
       },

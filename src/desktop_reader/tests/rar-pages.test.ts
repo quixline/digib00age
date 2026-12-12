@@ -18,6 +18,8 @@ import {
   UnpackerUnavailable,
 } from '../src/main/archive/rar-unpacker.ts';
 import type { Bsdtar } from '../src/main/archive/rar-unpacker.ts';
+import { DeviceStore } from '../src/main/library/device-store.ts';
+import { FileDetailsReader, inspectComic } from '../src/main/library/file-details.ts';
 import { LocalComics } from '../src/main/pages/local-pages.ts';
 import { PageCache } from '../src/main/pages/page-cache.ts';
 import { rar4Archive, rar4End, rar4Main, rar4Stored, rar5Archive, rar5End, rar5File, rar5Main, rar5Stored } from './support/rar-builder.ts';
@@ -296,6 +298,103 @@ describe('reading a .cbr with the real bsdtar', { skip }, () => {
         for (let i = 0; i < pageCount; i++) assert.ok((await files.page(token, i)).bytes.length > 0, `${name} page ${i}`);
         files.close(token);
       }
+    });
+  });
+});
+
+describe('a .cbr that cannot be read says why, in the words the cards use', () => {
+  const asked = async (name: string): Promise<string> => {
+    const files = new LocalComics({ bsdtar: async () => ({ command: 'unused', version: '0' }) });
+    try {
+      await files.open(join(FIXTURES, name));
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return 'opened';
+  };
+
+  test('password, split set, solid RAR4, no checksums and damaged', async () => {
+    assert.equal(await asked('password_rar5.cbr'), "This comic is locked with a password, which the app can't use.");
+    assert.equal(await asked('hidden_list_rar4.cbr'), "This comic is locked with a password, which the app can't use.");
+    assert.equal(await asked('multi_part1_rar5.cbr'), "This is one part of a comic split across several files. The app can't read split files.");
+    assert.equal(
+      await asked('solid_rar4.cbr'),
+      "This CBR uses an old kind of RAR (solid RAR4) that can't be opened a page at a time. Convert it to CBZ on your server with Convert Archives.",
+    );
+    assert.match(await asked('blake2_rar5.cbr'), /without the page checksums \(CRC-32\) the app needs to tell comics apart\. Convert it to CBZ/);
+    assert.equal(await asked('cut_off_rar4.cbr'), "This file looks damaged or cut short, so the app can't read it.");
+  });
+});
+
+describe('the cover of a .cbr', { skip }, () => {
+  const comicWith = async (folder: string, name: string, blocks: number[][]): Promise<string> => {
+    const path = join(folder, name);
+    await writeFile(path, rar5Archive([rar5Main(), ...blocks, rar5End()]));
+    return path;
+  };
+  const find = async (): Promise<Bsdtar> => realBsdtar!;
+
+  test('is its first page, unpacked', async () => {
+    await withFolder(async (folder) => {
+      const path = await comicWith(folder, 'a.cbr', [rar5Stored('2.jpg', bytes('second')), rar5Stored('1.jpg', bytes('first'))]);
+      const facts = await inspectComic(path, { bsdtar: find });
+      assert.equal(facts.pageCount, 2);
+      assert.equal(new TextDecoder().decode(facts.cover!), 'first', 'the first by name, not by position');
+    });
+  });
+
+  test('is the first page of a RAR4 too', async () => {
+    await withFolder(async (folder) => {
+      const path = join(folder, 'four.cbr');
+      await writeFile(path, rar4Archive([rar4Main(), rar4Stored('1.jpg', bytes('first four')), rar4End()]));
+      assert.equal(new TextDecoder().decode((await inspectComic(path, { bsdtar: find })).cover!), 'first four');
+    });
+  });
+
+  test('is the plain stand-in for a solid RAR5, whose first page can take most of the file to reach', async () => {
+    await withFolder(async (folder) => {
+      const path = join(folder, 'solid.cbr');
+      await writeFile(path, rar5Archive([rar5Main({ solid: true }), rar5Stored('1.jpg', bytes('first')), rar5End()]));
+      const facts = await inspectComic(path, { bsdtar: find });
+      assert.equal(facts.cover, null);
+      assert.equal(facts.pageCount, 1, 'but it is a comic like any other');
+    });
+  });
+
+  test('is left out, and the comic still reads, when there is no bsdtar, or the page is wrong', async () => {
+    await withFolder(async (folder) => {
+      const good = await comicWith(folder, 'good.cbr', [rar5Stored('1.jpg', bytes('first'))]);
+      assert.equal((await inspectComic(good)).cover, null, 'no program given');
+      const missing = async (): Promise<Bsdtar> => Promise.reject(new UnpackerUnavailable('missing'));
+      const facts = await inspectComic(good, { bsdtar: missing });
+      assert.deepEqual([facts.cover, facts.pageCount], [null, 1]);
+
+      const wrong = await comicWith(folder, 'wrong.cbr', [rar5Stored('1.jpg', bytes('first'), 99)]);
+      assert.equal((await inspectComic(wrong, { bsdtar: find })).cover, null);
+    });
+  });
+
+  test('reaches the card: the details reader keeps a cover for a .cbr, and none, without trying again, when bsdtar is missing', async () => {
+    await withFolder(async (folder) => {
+      const path = await comicWith(folder, 'a.cbr', [rar5Stored('1.jpg', bytes('first'))]);
+      const made: string[] = [];
+      const makeCover = async (fingerprint: string, page: Uint8Array): Promise<string | null> => {
+        made.push(new TextDecoder().decode(page));
+        const kept = join(folder, `${fingerprint}.png`);
+        await writeFile(kept, page);
+        return kept;
+      };
+      const details = new FileDetailsReader(new DeviceStore(':memory:'), { makeCover, bsdtar: find });
+      const read = await details.read(path, 1, 1);
+      assert.equal(read?.pageCount, 1);
+      assert.deepEqual(made, ['first']);
+      assert.ok(read?.coverPath);
+
+      const without = new FileDetailsReader(new DeviceStore(':memory:'), { makeCover, bsdtar: async () => Promise.reject(new UnpackerUnavailable('missing')) });
+      const bare = await without.read(path, 1, 1);
+      assert.equal(bare?.pageCount, 1, 'still listed and readable');
+      assert.equal(bare?.coverPath, null);
+      assert.equal(made.length, 1, 'no cover was made');
     });
   });
 });

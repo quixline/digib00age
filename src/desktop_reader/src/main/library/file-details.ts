@@ -4,6 +4,8 @@ import { access } from 'node:fs/promises';
 import { ArchiveUnreadable } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
 import { fingerprintOf, pageOrder, readComicPages } from '../archive/fingerprint.ts';
+import { unpackFile } from '../archive/rar-unpacker.ts';
+import type { Bsdtar } from '../archive/rar-unpacker.ts';
 import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
 import type { ZipEntry } from '../archive/zip-reader.ts';
 import { MAX_PAGE_BYTES } from '../pages/server-pages.ts';
@@ -19,16 +21,37 @@ export interface ComicFacts {
   cover: Uint8Array | null;
 }
 
+/** How long the first page of a RAR may take to unpack for a cover before it is given up on. */
+export const COVER_TIMEOUT_MS = 30000;
+
+export interface InspectOptions {
+  /** Finds the program that unpacks a RAR. Without it a RAR has no cover. */
+  bsdtar?: () => Promise<Bsdtar>;
+}
+
 /**
- * Reads [location], a zip or a RAR. Throws [ArchiveUnreadable] or the error from the disk. A RAR has no cover
- * yet: its pages can't be unpacked until local CBR's later steps.
+ * Reads [location], a zip or a RAR. Throws [ArchiveUnreadable] or the error from the disk. A RAR's cover is its first page unpacked by
+ * bsdtar, except for a solid RAR5, whose first page can take most of the file to reach (it has the stand-in cover, as on the mobile
+ * app); a cover that can't be had leaves the comic readable, only without one.
  */
-export async function inspectComic(location: string): Promise<ComicFacts> {
+export async function inspectComic(location: string, options: InspectOptions = {}): Promise<ComicFacts> {
   const source = new FileZipSource(location);
-  const { kind, pages } = await readComicPages(source);
+  const comic = await readComicPages(source);
+  const { kind, pages } = comic;
   const names = pageOrder(pages);
   if (names.length === 0) return { pageCount: 0, fingerprint: null, cover: null };
-  if (kind !== 'zip') return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover: null };
+  if (kind !== 'zip') {
+    const first = pages.get(names[0])!;
+    let cover: Uint8Array | null = null;
+    if (options.bsdtar && !comic.rar!.listing.solid && first.size <= MAX_PAGE_BYTES) {
+      try {
+        cover = await unpackFile(await options.bsdtar(), location, first.name, first, AbortSignal.timeout(COVER_TIMEOUT_MS));
+      } catch {
+        // No bsdtar, a page it can't give or a file that is slow: the stand-in cover.
+      }
+    }
+    return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover };
+  }
   const first = pages.get(names[0])! as ZipEntry;
   let cover: Uint8Array | null = null;
   // A page the list says is huge is not worth unpacking for a thumbnail.
@@ -45,6 +68,8 @@ export async function inspectComic(location: string): Promise<ComicFacts> {
 export interface DetailsOptions {
   /** Makes the small picture a card shows from a page and returns where it was kept, or null if it can't be made. */
   makeCover(fingerprint: string, page: Uint8Array): Promise<string | null>;
+  /** Finds the program that unpacks a RAR, for its cover. */
+  bsdtar?: () => Promise<Bsdtar>;
 }
 
 const fileExists = (path: string): Promise<boolean> =>
@@ -108,7 +133,7 @@ export class FileDetailsReader {
         this.#forget(location);
         return saved;
       }
-      const facts = await inspectComic(location);
+      const facts = await inspectComic(location, { bsdtar: this.#options.bsdtar });
       this.#forget(location);
       if (facts.fingerprint === null) {
         // A comic with no pages is nothing to read or to tell apart.

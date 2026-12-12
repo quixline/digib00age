@@ -6,6 +6,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ShownError } from '../../../../electron_shared/server-request.ts';
+import { ArchiveUnreadable } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
 import { fingerprintOf, pageOrder, readComicPages } from '../archive/fingerprint.ts';
 import { ordinalsOf } from '../archive/rar-reader.ts';
@@ -13,6 +14,7 @@ import { rememberingFinder, unpackFile } from '../archive/rar-unpacker.ts';
 import type { Bsdtar } from '../archive/rar-unpacker.ts';
 import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
 import type { ZipEntry } from '../archive/zip-reader.ts';
+import { fullWording } from '../library/unreadable.ts';
 import { PageCache, PageError } from './page-cache.ts';
 import type { PageData } from './page-cache.ts';
 import { MAX_PAGE_BYTES } from './server-pages.ts';
@@ -98,6 +100,8 @@ export class LocalComics {
     try {
       comic = await readComicPages(source);
     } catch (error) {
+      // The same words as the card and the panel: what is wrong, and what can be done if conversion helps.
+      if (error instanceof ArchiveUnreadable) throw new ShownError(fullWording(error.reason));
       if (error instanceof FormatError) throw new ShownError(error.message);
       const code = (error as NodeJS.ErrnoException).code;
       throw new ShownError(code === 'ENOENT' ? "That file couldn't be found." : "That file couldn't be opened.");
