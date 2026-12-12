@@ -111,7 +111,7 @@ export function DetailsPanel({ file, server, onRead, onMark, onShowInFolder, onR
         ) : (
           <div>
             This file is in a folder you added. To take it off the list, remove that folder in{' '}
-            <button type="button" class="link" onClick={onManageFolders}>Manage folders</button>.
+            <span class="no-break"><button type="button" class="link" onClick={onManageFolders}>Manage folders</button>.</span>
           </div>
         )}
       </div>

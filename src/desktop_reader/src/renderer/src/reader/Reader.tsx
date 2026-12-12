@@ -51,6 +51,8 @@ interface State {
   /** Counts retries, so a page that failed is asked for again. */
   attempt: number;
   panning: boolean;
+  /** The last thing done was a key press: the page-turn indicators go until the mouse moves again. */
+  byKey: boolean;
   /** The "Issue complete" prompt is up. */
   asking: boolean;
   /** What the prompt offers. */
@@ -86,6 +88,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     failed: false,
     attempt: 0,
     panning: false,
+    byKey: false,
     asking: false,
     offer: comic.nextIssue === null ? null : { source: 'server', issue: comic.nextIssue, label: null },
     looking: false,
@@ -256,6 +259,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
       event.preventDefault();
       repeating.current = event.repeat;
       if (event.repeat && (command.type === 'fullScreen' || command.type === 'escape')) return;
+      if (!state.byKey) update({ byKey: true });
       live.current.showBars();
       live.current.run(command);
     };
@@ -400,7 +404,13 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const fitName = FITS.find((f) => f.fit === state.fit)!.name;
 
   return (
-    <div class={`rd${state.idle ? ' is-idle' : ''}`} onMouseMove={showBars}>
+    <div
+      class={`rd${state.idle ? ' is-idle' : ''}${state.byKey ? ' by-key' : ''}`}
+      onMouseMove={() => {
+        if (state.byKey) update({ byKey: false });
+        showBars();
+      }}
+    >
       {state.mode === 'scroll' && (
         <ScrollView
           key={comic.key}

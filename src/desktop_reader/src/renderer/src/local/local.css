@@ -101,6 +101,8 @@ button.pill.small { height: 34px; padding: 0 14px; font-size: 13px; font-weight:
 button.pill.wide { width: 100%; height: 38px; padding: 0 16px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; }
 button.pill.primary.wide { height: 42px; font-size: 14px; font-weight: 700; }
 button.pill:disabled { opacity: 0.45; cursor: default; }
+/* A link and the full stop after it stay on one line. */
+.no-break { white-space: nowrap; }
 .panel-foot { margin-top: 6px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
 button.link-quiet { padding: 0; border: 0; background: transparent; color: var(--text-2); font: 600 13px var(--font-body); text-decoration: underline; }
 button.link-quiet:hover { background: transparent; color: var(--text); }
