@@ -69,6 +69,8 @@ export class MatchService {
   #waiting: boolean | null = null;
   #retry: ReturnType<typeof setTimeout> | null = null;
   #lastAll = 0;
+  // The server couldn't be reached at the last try: what it said before may be out of date.
+  #unreachable = false;
   #listedNow = new Map<string, ListedComic>();
   // When the place in a file was last turned on this PC: an answer from before that says nothing about the place now.
   readonly #turned = new Map<string, number>();
@@ -99,6 +101,18 @@ export class MatchService {
   /** As [checkAll], unless everything was asked about within [ms]: coming back to the window shouldn't ask again each time. */
   checkAllIfStale(ms: number): Promise<boolean> {
     return this.#now() - this.#lastAll < ms ? this.checkNew() : this.checkAll();
+  }
+
+  /** The server couldn't be reached at the last try, so the answers kept may be out of date. */
+  get unreachable(): boolean {
+    return this.#unreachable;
+  }
+
+  // True if that changed what the page shows.
+  #setUnreachable(value: boolean): boolean {
+    if (this.#unreachable === value) return false;
+    this.#unreachable = value;
+    return true;
   }
 
   stop(): void {
@@ -144,7 +158,7 @@ export class MatchService {
     try {
       const server = this.#getServer();
       changed = this.#forgetIfServerChanged(server);
-      if (server === null) return { changed, carryOn: false };
+      if (server === null) return { changed: this.#setUnreachable(false) || changed, carryOn: false };
       const saved = this.#store.matchAnswers();
       // Two copies of a comic share a fingerprint, so each is asked once.
       const byPrint = new Map<string, ListedComic>();
@@ -160,11 +174,13 @@ export class MatchService {
         try {
           reply = await this.#ask(server, batch);
         } catch {
+          if (this.#getServer() === server) changed = this.#setUnreachable(true) || changed;
           // A pass asked for since the address changed is still worth making.
           return { changed, carryOn: this.#getServer() !== server };
         }
         // An answer from the old server says nothing about the new one.
         if (this.#getServer() !== server) return { changed, carryOn: true };
+        changed = this.#setUnreachable(false) || changed;
         if (!reply) return { changed, carryOn: false };
         if (!reply.complete) incomplete = true;
         changed = this.#keep(server, reply, batch, askedAt) || changed;
@@ -198,6 +214,8 @@ export class MatchService {
       [...answers].some(([fingerprint, id]) => !savedAnswers.has(fingerprint) || savedAnswers.get(fingerprint) !== id) ||
       [...issues].some(([id, json]) => savedIssues.get(id) !== json);
     if (changed) this.#store.saveMatches(answers, unanswered, issues);
+    // What each of these issues said, and when: the details panel says "As of". Not a change in itself.
+    if (issues.size > 0) this.#store.markChecked(issues.keys(), this.#now());
 
     const byId = new Map(reply.issues.map((issue) => [issue.issueId, issue]));
     let moved = false;
@@ -279,6 +297,7 @@ export class MatchService {
     try {
       reply = await this.#ask(place.server, [place.fingerprint]);
     } catch {
+      if (this.#getServer() === place.server && this.#setUnreachable(true)) this.#onChanged();
       return 'unknown';
     }
     if (this.#getServer() !== place.server || !reply) return 'unknown';

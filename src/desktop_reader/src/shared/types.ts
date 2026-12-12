@@ -29,6 +29,8 @@ export interface ReaderApi {
   pageChanged(page: number): Promise<void>;
   /** An issue's name for the "Up next" line, or null if the server can't say. */
   getIssueLabel(id: number): Promise<string | null>;
+  /** The next issue after the comic being read (a comic on this PC that the server has), or null if there is none to offer. Never rejects. */
+  findNextIssue(): Promise<NextOffer | null>;
   /** Called when a comic has been opened, by the File menu or [openFile]. */
   onComicOpened(callback: (comic: OpenComic) => void): () => void;
   /** Called when the View menu asks the reader to do something. */
@@ -125,6 +127,22 @@ export interface ServerComic {
   lastReadAt: string | null;
 }
 
+/** What the server last said about a comic on this PC that it has, for the "From your server" box and the heart on a card. */
+export interface FromServer {
+  series: string | null;
+  number: string | null;
+  publisher: string | null;
+  year: number | null;
+  favourite: boolean;
+  /** 1 to 5, or null. */
+  rating: number | null;
+  queued: boolean;
+  /** When the server last said it (ms since 1970), or null if that wasn't kept. */
+  checkedAt: number | null;
+  /** The server couldn't be reached at the last try, so this may be out of date. */
+  stale: boolean;
+}
+
 /** Why a comic can't be read, in the words a card and the details panel say. */
 export interface UnreadableNotice {
   short: string;
@@ -145,6 +163,8 @@ export interface LocalFile {
   status: LocalStatus | null;
   /** The server's issue this comic is, when `status` is `serverAndDevice`. */
   issueId: number | null;
+  /** What the server last said about it, when `status` is `serverAndDevice`. */
+  fromServer: FromServer | null;
   /** The watched folder it is in (its path), or null for a comic opened on its own. */
   folder: string | null;
   /** The folders between the watched folder and the file, joined by "/". */
@@ -261,9 +281,16 @@ export interface OpenComic {
   startPage: number;
   /** The issue that follows, if the server has one; offered when the last page is passed. */
   nextIssue: number | null;
+  /** A comic on this PC that the server has: the next issue is asked for when the last page is passed (`findNextIssue`). */
+  askNext?: boolean;
   /** Something to say once the comic is open (its place couldn't be loaded, so nothing will be saved), or null. */
   notice?: string | null;
 }
+
+/** What is offered at the end of a comic read from this PC: the next issue from the server, or the next copy on this PC when the server can't be reached. */
+export type NextOffer =
+  | { source: 'server'; issue: number; label: string | null }
+  | { source: 'pc'; location: string; label: string };
 
 /** What the View menu can ask the reader to do. */
 export type ReaderAction = 'readingScroll' | 'readingPage' | 'fitPage' | 'fitWidth' | 'fitHeight' | 'fitActual' | 'zoomIn' | 'zoomOut' | 'actualSize';

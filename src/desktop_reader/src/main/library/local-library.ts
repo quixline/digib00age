@@ -12,6 +12,7 @@ import type { Entry, Lookups } from './local-files.ts';
 import { canonicalPath, comicEnding } from './location.ts';
 import { parseSavedComic } from './matching.ts';
 import type { ListedComic } from './matching.ts';
+import type { CopyOnPc } from './next-issue.ts';
 import { markPlace } from './places.ts';
 
 /** How often cards that were read are reported while a pass runs. */
@@ -28,6 +29,8 @@ export interface LocalLibraryOptions {
   now?: () => Date;
   /** Told when a pass that read details has ended: there may be new fingerprints to ask the server about. */
   afterPass?: () => void;
+  /** Whether the server couldn't be reached at the last try (what it said may be out of date). */
+  unreachable?: () => boolean;
 }
 
 export class LocalLibrary {
@@ -37,6 +40,7 @@ export class LocalLibrary {
   readonly #onChange: LocalLibraryOptions['onChange'];
   readonly #now: () => Date;
   readonly #afterPass: () => void;
+  readonly #unreachable: () => boolean;
   // Files tried and found unreadable, by the stamp and size they had: they are tried again only if the file changes.
   readonly #tried = new Map<string, string>();
   #passRunning = false;
@@ -52,6 +56,7 @@ export class LocalLibrary {
     this.#onChange = options.onChange;
     this.#now = options.now ?? (() => new Date());
     this.#afterPass = options.afterPass ?? (() => {});
+    this.#unreachable = options.unreachable ?? (() => false);
   }
 
   #entries(): Entry[] {
@@ -64,16 +69,24 @@ export class LocalLibrary {
     const comics = this.#store.allComics();
     const answers = this.#store.matchAnswers();
     const issues = this.#store.serverIssues();
+    const checked = this.#store.checkedTimes();
     return this.#lookups(
       (location) => details.get(location) ?? null,
       (fingerprint) => comics.get(fingerprint) ?? null,
       (fingerprint) => answers.get(fingerprint),
       (id) => parseIssue(issues.get(id)),
+      (id) => checked.get(id) ?? null,
     );
   }
 
-  #lookups(details: (location: string) => FileDetails | null, comic: Lookups['comic'], match: Lookups['match'], issue: Lookups['issue']): Lookups {
-    return { details, comic, match, issue, unreadable: (l) => this.#details.unreadable(l), missing: (l) => this.#details.isMissing(l) };
+  #lookups(
+    details: (location: string) => FileDetails | null,
+    comic: Lookups['comic'],
+    match: Lookups['match'],
+    issue: Lookups['issue'],
+    checkedAt: Lookups['checkedAt'],
+  ): Lookups {
+    return { details, comic, match, issue, checkedAt, unreachable: this.#unreachable, unreadable: (l) => this.#details.unreadable(l), missing: (l) => this.#details.isMissing(l) };
   }
 
   /** Every comic listed, in the order shown. */
@@ -115,6 +128,7 @@ export class LocalLibrary {
         (fp) => this.#store.findComic(fp),
         (fp) => this.#store.matchAnswer(fp),
         (id) => parseIssue(this.#store.serverIssue(id) ?? undefined),
+        (id) => this.#store.checkedAt(id),
       ),
       coverUrl,
     );
@@ -125,6 +139,13 @@ export class LocalLibrary {
     return this.files()
       .filter((file) => file.fingerprint && file.supported && !file.missing && file.pageCount)
       .map((file) => ({ fingerprint: file.fingerprint as string, name: file.fileName, location: file.location, pageCount: file.pageCount as number }));
+  }
+
+  /** The comics here that the server has, for finding the next copy of a series when the server can't be reached. */
+  copiesOnPc(): CopyOnPc[] {
+    return this.files()
+      .filter((file) => file.status === 'serverAndDevice' && file.issueId !== null && file.supported && !file.missing)
+      .map((file) => ({ location: file.location, title: file.title, issueId: file.issueId as number, series: file.fromServer?.series ?? null, number: file.fromServer?.number ?? null }));
   }
 
   /** What the server said about the files changed: the page asks for the list again. */

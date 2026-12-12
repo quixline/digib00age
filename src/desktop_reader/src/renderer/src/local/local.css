@@ -79,6 +79,25 @@ button.pill.small { height: 34px; padding: 0 14px; font-size: 13px; font-weight:
 .panel-rows dd { margin: 0; text-align: right; }
 .panel-note { padding: 10px 12px; border-radius: 8px; background: var(--surface-sunken); border-left: 3px solid var(--accent-text); font-size: 13px; line-height: 1.45; }
 .panel-note.warn { border-left-color: var(--favourite-gold); }
+/* What the server said (board 31): a heart on a favourite, and the read-only box in the panel. */
+:root { --heart: #ff6b8a; }
+.heart-mark { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(13, 14, 16, 0.72); color: var(--heart); }
+.row-heart { display: inline-flex; flex: none; align-self: center; color: var(--heart); }
+.heart { color: var(--heart); }
+.server-box { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.server-box h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; color: var(--text-muted); font: 700 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; }
+.server-box dl { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.server-box dl div { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; font-size: 13px; }
+.server-box dt { flex: none; color: var(--text-muted); }
+.server-box dd { margin: 0; display: inline-flex; align-items: center; gap: 6px; text-align: right; overflow-wrap: anywhere; }
+.server-box dd.muted { color: var(--text-muted); }
+.star-row { display: inline-flex; gap: 2px; }
+.star-row .on { color: var(--favourite-gold); }
+.star-row .off { color: var(--border-strong); }
+.server-box .as-of { margin-top: 6px; color: var(--text-muted); font-size: 12px; }
+.server-box .stale { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; color: var(--favourite-gold); font-size: 12px; line-height: 1.4; }
+.server-box .stale svg { flex: none; margin-top: 1px; }
+
 button.pill.wide { width: 100%; height: 38px; padding: 0 16px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; }
 button.pill.primary.wide { height: 42px; font-size: 14px; font-weight: 700; }
 button.pill:disabled { opacity: 0.45; cursor: default; }

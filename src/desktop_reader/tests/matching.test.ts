@@ -194,11 +194,13 @@ test('a different server forgets what the last one said; no server forgets it an
   assert.ok(changes() >= 3);
 });
 
-test('a server that is down, or has no matching, changes nothing and is tried again next time', async () => {
+test('a server that is down, or has no matching, changes no answers and is tried again next time', async () => {
   let mode: 'down' | 'old' | 'ok' = 'down';
   const { store, service } = setup({ replies: (fps) => (mode === 'down' ? new Error('no') : mode === 'old' ? null : { files: new Map(), issues: [], complete: true }) });
-  assert.equal(await service.checkAll(), false);
+  // Down: no answer changes, but the page is told so it can say the server can't be reached (tests/server-details.test.ts).
+  assert.equal(await service.checkAll(), true);
   mode = 'old';
+  assert.equal(await service.checkAll(), true, 'reachable again');
   assert.equal(await service.checkAll(), false);
   assert.equal(store.matchAnswers().size, 0);
   mode = 'ok';
@@ -243,7 +245,7 @@ test('coming back to the window asks about everything only every so often, and a
 
 const lookups = (over: Partial<Lookups> = {}): Lookups => ({
   details: () => ({ location: '/c/a.cbz', size: 10, stamp: 5, pageCount: 24, fingerprint: print(1), coverPath: '/x.png' }),
-  comic: () => null, match: () => undefined, issue: () => null, unreadable: () => undefined, missing: () => false, ...over,
+  comic: () => null, match: () => undefined, issue: () => null, checkedAt: () => null, unreachable: () => false, unreadable: () => undefined, missing: () => false, ...over,
 });
 const entry = { location: '/c/a.cbz', name: 'a file name.cbz', folder: '/c', path: '', size: 10, modified: 5, opened: false };
 const cover = (fp: string) => `dgb-local://covers/${fp}`;

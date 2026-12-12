@@ -201,14 +201,16 @@
 .rd-prompt-tick { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #3fb877; background: rgba(63, 184, 119, 0.16); }
 .rd-prompt h2 { margin: 0 0 6px; font-size: 22px; font-weight: 800; }
 .rd-prompt p { margin: 0 0 22px; font-size: 14px; color: #9ba1ac; }
+.rd-prompt p.has-more { margin-bottom: 8px; }
+.rd-prompt p.rd-prompt-why { font-size: 12.5px; line-height: 1.45; }
 .rd-prompt-buttons { display: flex; gap: 10px; }
 .rd-prompt-buttons button { flex: 1; height: 42px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--rd-text); }
 .rd-prompt-buttons button:disabled { opacity: 0.6; cursor: default; }
-.rd-prompt-stay { background: transparent; border: 1px solid #3a3f49; }
-.rd-prompt-stay:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
-.rd-prompt-next { background: #0a5fff; border: 1px solid #0a5fff; }
-.rd-prompt-next:hover:not(:disabled) { background: #2a73ff; }
-.rd-prompt-next kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
+.rd-prompt-buttons .rd-prompt-stay { background: transparent; border: 1px solid #3a3f49; }
+.rd-prompt-buttons .rd-prompt-stay:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.rd-prompt-buttons .rd-prompt-next { background: #0a5fff; border: 1px solid #0a5fff; }
+.rd-prompt-buttons .rd-prompt-next:hover:not(:disabled) { background: #2a73ff; }
+.rd-prompt-buttons .rd-prompt-next kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
 
 /* A short note over the page, such as "Couldn't load your saved place for this file." */
 .rd-notice {

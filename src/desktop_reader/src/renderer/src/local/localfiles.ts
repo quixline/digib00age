@@ -1,6 +1,6 @@
 // What the Local files page does with the comics it is given: which pills there are, what a search matches, what the words
 // under a card say, and the folder levels of Folder view. Plain functions, so they can be tested without a window.
-import type { LocalChange, LocalFile, LocalFolder, LocalSnapshot, LocalStatus } from '../../../shared/types.ts';
+import type { FromServer, LocalChange, LocalFile, LocalFolder, LocalSnapshot, LocalStatus } from '../../../shared/types.ts';
 
 // --- keeping the snapshot up to date ---
 
@@ -121,6 +121,42 @@ export function statusNote(file: LocalFile, server: boolean): { title: string; t
   if (file.status === 'serverAndDevice') return { title: 'Server + Device.', text: 'This comic is in your server library. Your place is kept in step.', tone: 'info' };
   if (file.status === 'deviceOnly') return { title: 'Device only.', text: 'This comic is not in your server library.', tone: 'info' };
   return { title: 'Not checked yet.', text: "This comic hasn't been compared with your server library yet.", tone: 'info' };
+}
+
+// --- what the server said ---
+
+/** One line of the "From your server" box. [kind] says how the value is drawn. */
+export interface ServerRow {
+  label: string;
+  value: string;
+  kind: 'text' | 'heart' | 'stars' | 'muted';
+}
+
+/** The lines of the box: what the server has no value for (no publisher, no year) is left out; favourite, rating and queue are always said. */
+export function serverRows(from: FromServer): ServerRow[] {
+  const rows: ServerRow[] = [];
+  const text = (label: string, value: string | null) => {
+    if (value !== null && value.trim() !== '') rows.push({ label, value: value.trim(), kind: 'text' });
+  };
+  text('Series', from.series);
+  const number = from.number?.trim().replace(/^#/, '') ?? '';
+  text('Issue', number !== '' ? `#${number}` : null);
+  text('Publisher', from.publisher);
+  text('Year', from.year !== null ? String(from.year) : null);
+  rows.push({ label: 'Favourite', value: from.favourite ? 'Yes' : 'No', kind: from.favourite ? 'heart' : 'text' });
+  rows.push(from.rating ? { label: 'Your rating', value: String(from.rating), kind: 'stars' } : { label: 'Your rating', value: 'Not rated', kind: 'muted' });
+  rows.push({ label: 'Reading queue', value: from.queued ? 'In your queue' : 'Not in your queue', kind: 'text' });
+  return rows;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "As of 12 Dec, 14:52", in the PC's own time; null if the time wasn't kept. */
+export function asOfWords(checkedAt: number | null): string | null {
+  if (checkedAt === null) return null;
+  const at = new Date(checkedAt);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `As of ${at.getDate()} ${MONTHS[at.getMonth()]}, ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
 // --- Folder view: one level at a time ---

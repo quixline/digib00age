@@ -2,7 +2,7 @@
 // of the approved mock-up (v2.12 Item 0). A server comic opens at its saved page, tells the app each page turn (which keeps
 // the server's place) and offers the next issue when the last page is deliberately passed.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { OpenComic, ReaderAction, ReadingMode } from '../../../shared/types.ts';
+import type { NextOffer, OpenComic, ReaderAction, ReadingMode } from '../../../shared/types.ts';
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, FullScreen, Minus, PageMode, Plus, ScrollMode } from './icons.tsx';
 import { commandFor } from './keys.ts';
 import type { Command } from './keys.ts';
@@ -53,6 +53,10 @@ interface State {
   panning: boolean;
   /** The "Issue complete" prompt is up. */
   asking: boolean;
+  /** What the prompt offers. */
+  offer: NextOffer | null;
+  /** The server is being asked what comes next (a comic read from this PC). */
+  looking: boolean;
   /** The next issue is being opened. */
   opening: boolean;
 }
@@ -83,6 +87,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     attempt: 0,
     panning: false,
     asking: false,
+    offer: comic.nextIssue === null ? null : { source: 'server', issue: comic.nextIssue, label: null },
+    looking: false,
     opening: false,
   }).current;
   const update = (patch: Partial<State>) => {
@@ -100,6 +106,11 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   // A held key repeats; that never counts as stepping past the end.
   const repeating = useRef(false);
   const lastSent = useRef(comic.startPage);
+  // Set once this reader is closed, so an answer that comes late is dropped.
+  const gone = useRef(false);
+  useEffect(() => () => void (gone.current = true), []);
+  // Whether the end of the comic can lead on to another, so the next-page controls stay live on the last page.
+  const mayContinue = state.offer !== null || comic.askNext === true;
 
   const pageSize = (): Size => (state.shown ? { w: state.shown.w, h: state.shown.h } : { w: 0, h: 0 });
   const sizeNow = (): Size => drawnSize(state.fit, state.zoom, state.view, pageSize());
@@ -111,10 +122,18 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     else if (target !== state.page) update({ page: target, failed: false });
   }
 
-  // Stepping past the last page offers the next issue, if the server has one.
+  // Stepping past the last page offers the next issue, if there is one. A comic read from this PC asks the app: the server's
+  // next issue if it answers in time, otherwise the next copy here.
   function askNext(): void {
-    if (comic.nextIssue === null || state.asking || repeating.current) return;
-    update({ asking: true });
+    if (state.asking || state.looking || repeating.current) return;
+    if (state.offer !== null) return update({ asking: true });
+    if (!comic.askNext) return;
+    update({ looking: true });
+    void window.reader.findNextIssue().then((offer) => {
+      // Back out of this comic while the server was asked: nothing to show.
+      if (gone.current) return;
+      update({ looking: false, offer, asking: offer !== null });
+    });
   }
 
   function advance(): void {
@@ -123,9 +142,11 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   }
 
   async function openNext(): Promise<void> {
-    if (comic.nextIssue === null || state.opening) return;
+    const { offer } = state;
+    if (offer === null || state.opening) return;
     update({ opening: true });
-    await window.reader.openIssue(comic.nextIssue);
+    if (offer.source === 'server') await window.reader.openIssue(offer.issue);
+    else await window.reader.readLocalFile(offer.location);
     // If it opened, this reader is gone; if it couldn't, the app has said why and the prompt stays.
     update({ opening: false });
   }
@@ -416,7 +437,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           <div class={`rd-zone previous${state.page === 0 ? ' is-end' : ''}`}>
             <span><ChevronLeft size={22} /></span>
           </div>
-          <div class={`rd-zone next${state.page === last && comic.nextIssue === null ? ' is-end' : ''}`}>
+          <div class={`rd-zone next${state.page === last && !mayContinue ? ' is-end' : ''}`}>
             <span><ChevronRight size={22} /></span>
           </div>
         </div>
@@ -446,7 +467,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           <button class="rd-icon" style={{ width: '36px' }} aria-label="Previous page" disabled={state.page === 0} onClick={() => goTo(state.page - 1)}>
             <ChevronLeft />
           </button>
-          <button class="rd-icon" style={{ width: '36px' }} aria-label="Next page" disabled={state.page === last && comic.nextIssue === null} onClick={advance}>
+          <button class="rd-icon" style={{ width: '36px' }} aria-label="Next page" disabled={state.page === last && !mayContinue} onClick={advance}>
             <ChevronRight />
           </button>
           <input
@@ -519,8 +540,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
         </div>
       )}
 
-      {state.asking && comic.nextIssue !== null && (
-        <NextPrompt issue={comic.nextIssue} busy={state.opening} onStay={() => update({ asking: false })} onNext={() => void openNext()} />
+      {state.asking && state.offer !== null && (
+        <NextPrompt offer={state.offer} busy={state.opening} onStay={() => update({ asking: false })} onNext={() => void openNext()} />
       )}
 
       <div class="rd-progress" style={{ width: `${((state.page + 1) / comic.pageCount) * 100}%` }} />

@@ -254,7 +254,33 @@ export class DeviceStore {
       const setIssue = this.#db.prepare('INSERT OR REPLACE INTO server_issues (issue_id, details) VALUES (?, ?)');
       for (const [id, details] of issues) setIssue.run(id, details);
       this.#run('DELETE FROM server_issues WHERE issue_id NOT IN (SELECT issue_id FROM file_matches WHERE issue_id IS NOT NULL)');
+      this.#run("DELETE FROM match_state WHERE key LIKE 'checked:%' AND CAST(substr(key, 9) AS INTEGER) NOT IN (SELECT issue_id FROM server_issues)");
     });
+  }
+
+  /** Notes that the server said these issues' details at [at] (ms since 1970). Kept apart from the details, which only change when the server's answer does. */
+  markChecked(issues: Iterable<number>, at: number): void {
+    this.#transaction(() => {
+      const set = this.#db.prepare('INSERT OR REPLACE INTO match_state (key, value) VALUES (?, ?)');
+      for (const issue of issues) set.run(`checked:${issue}`, String(at));
+    });
+  }
+
+  /** When the server last said each issue's details (ms since 1970), by issue id. */
+  checkedTimes(): Map<number, number> {
+    const times = new Map<number, number>();
+    for (const row of this.#all("SELECT key, value FROM match_state WHERE key LIKE 'checked:%'")) {
+      const at = Number(text(row.value));
+      if (Number.isFinite(at)) times.set(Number(text(row.key).slice('checked:'.length)), at);
+    }
+    return times;
+  }
+
+  /** When the server last said issue [id]'s details, or null. */
+  checkedAt(id: number): number | null {
+    const row = this.#all('SELECT value FROM match_state WHERE key = ?', `checked:${id}`)[0];
+    const at = row ? Number(text(row.value)) : NaN;
+    return Number.isFinite(at) ? at : null;
   }
 
   /** Forgets every answer: they came from a server that is no longer the one. */
@@ -262,6 +288,7 @@ export class DeviceStore {
     this.#transaction(() => {
       this.#run('DELETE FROM file_matches');
       this.#run('DELETE FROM server_issues');
+      this.#run("DELETE FROM match_state WHERE key LIKE 'checked:%'");
     });
   }
 

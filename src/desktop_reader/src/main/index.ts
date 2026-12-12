@@ -12,7 +12,8 @@ import type { DeviceComic } from './library/device-store.ts';
 import { FileDetailsReader } from './library/file-details.ts';
 import { FolderService } from './library/folder-service.ts';
 import { LocalLibrary } from './library/local-library.ts';
-import { MatchService } from './library/matching.ts';
+import { MatchService, parseSavedComic } from './library/matching.ts';
+import { findNextIssue } from './library/next-issue.ts';
 import { SyncQueue } from './progress/sync-queue.ts';
 import { canonicalPath, comicEnding } from './library/location.ts';
 import { openPlace, savePage } from './library/places.ts';
@@ -124,6 +125,7 @@ function run(): void {
       },
       // Comics just read have fingerprints the server hasn't been asked about.
       afterPass: () => void matching?.checkNew(),
+      unreachable: () => matching?.unreachable ?? false,
     });
     // Which of this PC's comics the server has: asked at start-up, when the window is come back to, when the server changes, and
     // for what each details pass finds.
@@ -177,6 +179,12 @@ function run(): void {
     applyMenu();
   }
 
+  // Whether a comic on this PC could have a next issue: a server is set and hasn't said the file isn't one of its comics.
+  function mayHaveNext(place: DeviceComic | null): boolean {
+    if (!store || !place || !settings.get().server) return false;
+    return store.matchAnswer(place.fingerprint) !== null;
+  }
+
   // Opens the comic at [path] and hands it to the reader, or says plainly why it can't be. The comic is listed with the
   // others opened on their own, and opens at the page it was left on.
   async function openComic(path: string): Promise<void> {
@@ -208,6 +216,7 @@ function run(): void {
         pageCount: opened.pageCount,
         startPage,
         nextIssue: null,
+        askNext: mayHaveNext(place),
         notice,
       };
       window.webContents.send('comicOpened', comic);
@@ -437,6 +446,24 @@ function run(): void {
     const server = settings.get().server;
     if (!server || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
     return fetchIssue(server, id).then((info) => info.label, () => null);
+  });
+  // The issue after the comic being read from this PC: the server's if it answers in time, else the next copy here.
+  ipcMain.handle('findNextIssue', async () => {
+    const was = current;
+    const server = settings.get().server;
+    if (!store || !server || was?.kind !== 'local' || !was.place) return null;
+    const { fingerprint, location } = was.place;
+    const linked = store.matchServer() === server ? store.matchAnswer(fingerprint) : undefined;
+    const saved = typeof linked === 'number' ? store.serverIssue(linked) : null;
+    const details = saved ? parseSavedComic(saved) : null;
+    const offer = await findNextIssue({
+      server,
+      reading: typeof linked === 'number' ? { issueId: linked, location, series: details?.series ?? null, number: details?.number ?? null } : null,
+      copies: () => library?.copiesOnPc() ?? [],
+      fetchIssue,
+    });
+    // The reader moved on to another comic while the server was asked.
+    return current === was ? offer : null;
   });
   ipcMain.handle('setReaderMode', (_event, mode: unknown) => {
     readerMode = mode === 'scroll' ? 'scroll' : 'page';

@@ -3,7 +3,8 @@
 import { useState } from 'preact/hooks';
 import type { LocalFile } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
-import { placePercent, placeState, placeWords, sizeWords, statusNote } from './localfiles.ts';
+import { asOfWords, placePercent, placeState, placeWords, serverRows, sizeWords, statusNote } from './localfiles.ts';
+import { Heart, ServerIcon, Stars } from './marks.tsx';
 
 interface Props {
   file: LocalFile;
@@ -15,6 +16,34 @@ interface Props {
   onCheck(): void;
   onManageFolders(): void;
   onClose(): void;
+}
+
+/** What the server last said about this comic (board 31). Read-only: favourite, rating and queue are changed on the server, the web or the tablet. */
+function FromYourServer({ from }: { from: NonNullable<LocalFile['fromServer']> }) {
+  const asOf = asOfWords(from.checkedAt);
+  return (
+    <section class="server-box" aria-label="From your server">
+      <h3><ServerIcon /><span>From your server</span></h3>
+      <dl>
+        {serverRows(from).map((row) => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd class={row.kind === 'muted' ? 'muted' : undefined}>
+              {row.kind === 'heart' && <Heart size={14} />}
+              {row.kind === 'stars' ? <Stars rating={Number(row.value)} /> : row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {asOf && <div class="as-of">{asOf}</div>}
+      {from.stale && (
+        <div class="stale" role="status">
+          <Icon size={14}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5v.01" /></Icon>
+          <span>The server can’t be reached, so this may be out of date.</span>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function DetailsPanel({ file, server, onRead, onMark, onShowInFolder, onRemove, onCheck, onManageFolders, onClose }: Props) {
@@ -59,6 +88,7 @@ export function DetailsPanel({ file, server, onRead, onMark, onShowInFolder, onR
       <div class={`panel-note ${note.tone}`}>
         <b>{note.title}</b> {note.text}
       </div>
+      {server && file.fromServer && <FromYourServer from={file.fromServer} />}
       <button type="button" class="pill primary wide" disabled={!file.supported || file.missing} onClick={() => onRead(file)}>Read</button>
       <button type="button" class="pill outline wide" disabled={busy || file.fingerprint === null || !file.supported} onClick={() => void mark()}>
         {state === 'read' ? 'Mark as unread' : 'Mark as read'}

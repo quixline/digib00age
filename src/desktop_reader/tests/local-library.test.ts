@@ -108,7 +108,7 @@ test('a file opened on its own that a watched folder also lists shows once, as t
   );
 });
 
-const lookups = (over: Partial<Parameters<typeof buildCard>[1]> = {}) => ({ details: () => null, comic: () => null, match: () => undefined, issue: () => null, unreadable: () => undefined, missing: () => false, ...over });
+const lookups = (over: Partial<Parameters<typeof buildCard>[1]> = {}) => ({ details: () => null, comic: () => null, match: () => undefined, issue: () => null, checkedAt: () => null, unreachable: () => false, unreadable: () => undefined, missing: () => false, ...over });
 const entry = (name: string, over = {}) => ({ location: `/c/${name}`, name, folder: '/c', path: '', size: 10, modified: 5, opened: false, ...over });
 const cover = (fp: string) => `dgb-local://covers/${fp}`;
 

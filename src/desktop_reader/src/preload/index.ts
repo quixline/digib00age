@@ -20,6 +20,7 @@ const api: ReaderApi = {
   openIssue: (id) => ipcRenderer.invoke('openIssue', id),
   pageChanged: (page) => ipcRenderer.invoke('pageChanged', page),
   getIssueLabel: (id) => ipcRenderer.invoke('getIssueLabel', id),
+  findNextIssue: () => ipcRenderer.invoke('findNextIssue'),
   onComicOpened: (callback) => listen<OpenComic>('comicOpened', callback),
   onMenuAction: (callback) => listen<ReaderAction>('menuAction', callback),
   setReaderMode: (mode) => ipcRenderer.invoke('setReaderMode', mode),

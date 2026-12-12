@@ -2,7 +2,7 @@
 // for it and what was read from it. Ported from local_files.dart, less the downloads (the desktop app has none) and the
 // server's answers (v2.12 Item 7): a comic that can be read is `notChecked` until the server has said whether it has it.
 import { basename } from 'node:path';
-import type { LocalFile, LocalStatus, ServerComic, UnreadableNotice } from '../../shared/types.ts';
+import type { FromServer, LocalFile, LocalStatus, ServerComic, UnreadableNotice } from '../../shared/types.ts';
 import { titleOfFile, whereIsFile } from '../pages/comic-info.ts';
 import type { AddedFolder, DeviceComic, FileDetails, FoundFile, OpenedFile } from './device-store.ts';
 import { comicEnding, comparable } from './location.ts';
@@ -30,6 +30,10 @@ export interface Lookups {
   match(fingerprint: string): number | null | undefined;
   /** The server's details for an issue a file matched. */
   issue(id: number): ServerComic | null;
+  /** When the server last said an issue's details (ms since 1970), or null. */
+  checkedAt(id: number): number | null;
+  /** The server couldn't be reached at the last try, so what it said may be out of date. */
+  unreachable(): boolean;
   unreadable(location: string): Unreadable | undefined;
   missing(location: string): boolean;
 }
@@ -84,6 +88,21 @@ function standing(fingerprint: string | null, lookups: Lookups): { status: Local
   return issue ? { status: 'serverAndDevice', issue } : { status: 'notChecked', issue: null };
 }
 
+/** What the details panel and the heart on a card say the server said. */
+export function fromServer(issue: ServerComic, lookups: Lookups): FromServer {
+  return {
+    series: issue.series,
+    number: issue.number,
+    publisher: issue.publisher,
+    year: issue.year,
+    favourite: issue.favourite,
+    rating: issue.rating,
+    queued: issue.queued,
+    checkedAt: lookups.checkedAt(issue.issueId),
+    stale: lookups.unreachable(),
+  };
+}
+
 /** A comic as the page shows it. [coverUrl] says where the picture for a fingerprint is served from. */
 export function buildCard(entry: Entry, lookups: Lookups, coverUrl: (fingerprint: string) => string): LocalFile {
   const details = currentDetails(entry, lookups.details(entry.location));
@@ -104,6 +123,7 @@ export function buildCard(entry: Entry, lookups: Lookups, coverUrl: (fingerprint
     where: whereIsFile(entry.location),
     status: server?.status ?? null,
     issueId: server?.issue?.issueId ?? null,
+    fromServer: server?.issue ? fromServer(server.issue, lookups) : null,
     folder: entry.folder,
     path: entry.path,
     opened: entry.opened,

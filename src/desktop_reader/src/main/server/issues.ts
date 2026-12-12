@@ -21,9 +21,9 @@ export function issueLabel(series: unknown, number: unknown, title: unknown, id:
   return num ? `${base} #${num}` : base;
 }
 
-/** The server's answer for an issue. Throws a [ShownError] fit to show as it is. */
-export async function fetchIssue(server: string, id: number): Promise<IssueInfo> {
-  const response = await serverRequest(server, `/api/issue/${id}`, AbortSignal.timeout(TIMEOUT_MS), "The server couldn't find that comic.");
+/** The server's answer for an issue, waiting at most [timeoutMs]. Throws a [ShownError] fit to show as it is. */
+export async function fetchIssue(server: string, id: number, timeoutMs = TIMEOUT_MS): Promise<IssueInfo> {
+  const response = await serverRequest(server, `/api/issue/${id}`, AbortSignal.timeout(timeoutMs), "The server couldn't find that comic.");
   const data: Record<string, unknown> | null = await response.json().catch(() => null);
   if (!data || typeof data !== 'object') throw new ShownError(`The server at ${server} gave an answer this app can't read.`);
   const page = data.current_page;
