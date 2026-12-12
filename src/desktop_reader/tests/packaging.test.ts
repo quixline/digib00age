@@ -58,6 +58,16 @@ test('Linux gets a .deb and nothing that would run without the sandbox', () => {
   assert.deepEqual(targetNames(build.linux?.target), ['deb']);
 });
 
+// Reading a .cbr needs the system's bsdtar (DECISIONS.md, v2.12 Item 9). Naming `depends` replaces electron-builder's own
+// list, so its defaults (from app-builder-lib's FpmTarget.getDefaultDepends) have to be kept beside the new one.
+test('the .deb depends on bsdtar, and still on what Electron needs', () => {
+  const depends: string[] = build.deb?.depends ?? [];
+  assert.ok(depends.includes('libarchive-tools'));
+  for (const needed of ['libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0']) {
+    assert.ok(depends.includes(needed), needed);
+  }
+});
+
 test('only the built app goes into the package, and the icons exist', () => {
   assert.ok(build.files.includes('out/**'));
   assert.ok(!build.files.some((f: string) => /^(src|tests)\b/.test(f)));
