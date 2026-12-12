@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { commandFor } from '../src/renderer/src/reader/keys.ts';
 import type { KeyPress } from '../src/renderer/src/reader/keys.ts';
 import {
+  anchorAt,
   baseScale,
   clampZoom,
   drawnSize,
   panBy,
   place,
   roomToMove,
+  scrollFor,
   startAt,
   zoneOf,
   zoomAround,
@@ -153,6 +155,54 @@ test('a key held with Ctrl, Alt or the system key is the menu\'s, and other keys
   assert.equal(commandFor(key('ArrowRight', { metaKey: true })), null);
   assert.equal(commandFor(key('x')), null);
   assert.equal(commandFor(key('Enter')), null);
+});
+
+// --- scroll mode keeps its place as "this page, this far down it" (BUG-082) ---
+
+// Pages stacked from 0 with a 4px gap: tops and heights of a column of three pages.
+const column = (heights: number[]) => {
+  const tops: number[] = [];
+  let y = 0;
+  for (const h of heights) {
+    tops.push(y);
+    y += h + 4;
+  }
+  return { tops, heights };
+};
+
+test('a scroll position is the page at the top of the window and how far down it the window is', () => {
+  const { tops, heights } = column([1000, 800, 1200]);
+  assert.deepEqual(anchorAt(tops, heights, 0), { page: 0, within: 0 });
+  assert.deepEqual(anchorAt(tops, heights, 500), { page: 0, within: 0.5 });
+  assert.deepEqual(anchorAt(tops, heights, 1004), { page: 1, within: 0 }); // exactly at the top of page 2
+  near(anchorAt(tops, heights, 1404).within, 0.5);
+  assert.equal(anchorAt(tops, heights, 1404).page, 1);
+  // In the gap between pages the window is at the end of the page above.
+  assert.deepEqual(anchorAt(tops, heights, 1002), { page: 0, within: 1 });
+});
+
+test('the same place is found again when every page changes height', () => {
+  const before = column([1000, 800, 1200]);
+  const place = anchorAt(before.tops, before.heights, 1404); // half way down page 2
+  // The window got wider: every page is 1.5 times as tall (the pages above change too).
+  const after = column([1500, 1200, 1800]);
+  const top = scrollFor(place, after.tops[place.page], after.heights[place.page]);
+  assert.equal(top, after.tops[1] + 600);
+  assert.deepEqual(anchorAt(after.tops, after.heights, top), { page: 1, within: 0.5 });
+});
+
+test('a page whose size was guessed keeps the window where it was when the real size arrives', () => {
+  // Opened at page 3 while every page was guessed at 1127 tall; the pages then turn out to be 1878 tall.
+  const guessed = column([1127, 1127, 1127, 1127]);
+  const place = { page: 2, within: 0 };
+  assert.equal(scrollFor(place, guessed.tops[2], guessed.heights[2]), guessed.tops[2]);
+  const real = column([1878, 1878, 1878, 1878]);
+  assert.equal(scrollFor(place, real.tops[2], real.heights[2]), real.tops[2]); // still the top of page 3, not page 2
+});
+
+test('an empty column has no place to keep', () => {
+  assert.deepEqual(anchorAt([], [], 100), { page: 0, within: 0 });
+  assert.equal(scrollFor({ page: 0, within: 0.5 }, 0, 0), 0);
 });
 
 // --- what the title bar says ---

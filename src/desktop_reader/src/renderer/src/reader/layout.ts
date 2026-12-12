@@ -102,3 +102,31 @@ export function zoneOf(x: number, width: number): 'previous' | 'middle' | 'next'
   const share = x / width;
   return share < 0.25 ? 'previous' : share >= 0.75 ? 'next' : 'middle';
 }
+
+// --- scroll mode's place ---
+// The scrolling column remembers where it is as a page and how far down that page, never as a number of pixels: the height
+// of every page changes with the window's width, and a page not seen yet is drawn at a guessed height that changes as pages
+// load, so the same number of pixels is a different page a moment later (BUG-082).
+
+/** A place in the column: a page (from 0) and how far down it the top of the window is (0 to 1). */
+export interface Anchor {
+  page: number;
+  within: number;
+}
+
+/** The place the top of the window is at, given where each page starts and how tall it is. */
+export function anchorAt(tops: number[], heights: number[], scrollTop: number): Anchor {
+  let page = 0;
+  for (let i = 0; i < tops.length; i++) {
+    if (tops[i] <= scrollTop) page = i;
+    else break;
+  }
+  const height = heights[page] ?? 0;
+  const within = height > 0 ? (scrollTop - (tops[page] ?? 0)) / height : 0;
+  return { page, within: Math.min(1, Math.max(0, within)) };
+}
+
+/** How far the column is scrolled to put the window at [anchor], given where that page starts now and how tall it is now. */
+export function scrollFor(anchor: Anchor, top: number, height: number): number {
+  return top + anchor.within * height;
+}

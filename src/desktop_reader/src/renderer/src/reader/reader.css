@@ -182,7 +182,8 @@
 
 /* Scroll mode: every page in one column, in a window that scrolls. */
 .rd { color-scheme: dark; }
-.rd-scroll { position: absolute; inset: 0; overflow: auto; overflow-anchor: auto; }
+/* The column keeps its own place (ScrollView `restore`); the browser's anchoring would move it a second time. */
+.rd-scroll { position: absolute; inset: 0; overflow: auto; overflow-anchor: none; }
 .rd-scroll.can-pan { cursor: grab; }
 .rd-scroll.is-panning { cursor: grabbing; }
 .rd-scroll::-webkit-scrollbar { width: 12px; height: 12px; }

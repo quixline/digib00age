@@ -6,7 +6,8 @@
 // as decoded pictures would not fit in memory. Once a page has been seen its size is remembered.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { OpenComic } from '../../../shared/types.ts';
-import type { Point } from './layout.ts';
+import { anchorAt, scrollFor } from './layout.ts';
+import type { Anchor, Point } from './layout.ts';
 import { pageUrl } from './pageUrl.ts';
 
 /** What the reader can ask of the scrolling column. */
@@ -60,6 +61,12 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
   const width = useRef(0);
   const jumpedTo = useRef<number | null>(null);
   const reported = useRef(-1);
+  // Where the window is, as a page and how far down it (not pixels: see `anchorAt`), and the scroll position that was set
+  // or seen last, to tell the reader's own scrolling from a change of layout.
+  const place = useRef<Anchor>({ page: start, within: 0 });
+  const lastTop = useRef(0);
+  // The window's width has changed and the pages are about to be redrawn to it.
+  const resizing = useRef(false);
   const waitingToStart = useRef<number | null>(start);
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const lastZoom = useRef(zoom);
@@ -90,12 +97,44 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
     props.current.onPage(page);
   }
 
+  // Notes where the top of the window is, in the layout as it is now.
+  function capture(): void {
+    const el = box.current;
+    if (!el) return;
+    const tops: number[] = [];
+    const heights: number[] = [];
+    for (const wrap of wraps.current) {
+      tops.push(wrap?.offsetTop ?? 0);
+      heights.push(wrap?.offsetHeight ?? 0);
+    }
+    place.current = anchorAt(tops, heights, el.scrollTop);
+    lastTop.current = el.scrollTop;
+  }
+
+  // Puts the window back at the noted place after the layout changed under it: a page's real size arriving, or a new width.
+  function restore(): void {
+    const el = box.current;
+    const wrap = wraps.current[place.current.page];
+    if (!el || !wrap || waitingToStart.current !== null) return;
+    if (!resizing.current && Math.abs(el.scrollTop - lastTop.current) > 1) {
+      capture(); // the reader scrolled since: that is the place now
+      return;
+    }
+    resizing.current = false;
+    const top = scrollFor(place.current, wrap.offsetTop, wrap.offsetHeight);
+    if (Math.abs(el.scrollTop - top) > 0.5) el.scrollTop = top;
+    lastTop.current = el.scrollTop;
+  }
+
   function toPage(page: number): void {
     const el = box.current;
     const wrap = wraps.current[page];
     if (!el || !wrap) return;
     jumpedTo.current = page;
+    resizing.current = false;
+    place.current = { page, within: 0 };
     el.scrollTop = wrap.offsetTop;
+    lastTop.current = el.scrollTop;
     report(page);
   }
 
@@ -142,6 +181,7 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        if (!resizing.current) capture();
         // After a jump the page asked for is the one being read, even if it can't reach the reading line.
         if (jumpedTo.current === null) report(readingPage());
       });
@@ -149,6 +189,9 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
     el.addEventListener('scroll', onScroll, { passive: true });
     const resize = new ResizeObserver(() => {
       if (Math.abs(el.clientWidth - width.current) < 1) return;
+      // Every page changes height with the width: note the place first, and put the window back at it once they are drawn.
+      if (!resizing.current && waitingToStart.current === null) capture();
+      resizing.current = true;
       width.current = el.clientWidth;
       // Drawn on the next frame, so the change of size is not part of the one being measured.
       requestAnimationFrame(() => redraw((n) => n + 1));
@@ -201,7 +244,11 @@ export function ScrollView({ comic, zoom, focal, start, apiRef, onPage, onZoomBy
     el.scrollTop = (el.scrollTop + at.y) * ratio - at.y;
     el.scrollLeft = (el.scrollLeft + at.x) * ratio - at.x;
     focal.current = null;
+    capture();
   }, [zoom]);
+
+  // After every drawing: if a page's size or the window's width changed the layout, the window goes back to where it was.
+  useLayoutEffect(() => restore());
 
   function onPointerDown(event: PointerEvent): void {
     const el = event.currentTarget as HTMLDivElement;
