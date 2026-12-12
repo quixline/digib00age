@@ -40,7 +40,8 @@ test('the tables hold what the mobile app keeps (checked on a real file)', (t) =
   new DeviceStore(file).close();
   const db = new DatabaseSync(file);
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
-  assert.deepEqual(tables, ['comics', 'file_details', 'file_matches', 'folder_files', 'folders', 'opened_files', 'server_issues']);
+  assert.deepEqual(tables, ['comics', 'file_details', 'file_matches', 'folder_files', 'folders', 'match_state', 'opened_files', 'server_issues']);
+  // match_state is this app's own (which server the answers came from); the other seven are the mobile app's.
   const columns = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((r) => r.name);
   assert.deepEqual(columns('comics'), ['fingerprint', 'name', 'location', 'page_count', 'current_page', 'status', 'last_read_at']);
   assert.deepEqual(columns('folder_files'), ['location', 'tree', 'name', 'path', 'size', 'modified']);

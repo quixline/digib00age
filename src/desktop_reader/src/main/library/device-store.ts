@@ -2,8 +2,8 @@
 // the fingerprint of a comic's pages, so a place follows a file that is renamed or moved; the listing of each
 // watched folder and what was read from each file are kept so that the page can show at once.
 //
-// The same seven tables as the mobile app's schema 4 (device_library.dart). The two answer tables are for matching
-// to server issues (v2.12 Item 7) and stay empty until then. Built on Node's own `node:sqlite`, and nothing else
+// The same seven tables as the mobile app's schema 4 (device_library.dart). The two answer tables hold what the server
+// said about the files (v2.12 Item 7); `match_state` (this app's own, no schema bump) says which server said it. Built on Node's own `node:sqlite`, and nothing else
 // in the app touches it, so it can be swapped for another engine in this one file.
 import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue } from 'node:sqlite';
@@ -124,6 +124,10 @@ const SCHEMA = `
     issue_id INTEGER PRIMARY KEY,
     details TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS match_state (
+    key TEXT PRIMARY KEY,
+    value TEXT
+  );
 `;
 
 export class DeviceStore {
@@ -211,6 +215,64 @@ export class DeviceStore {
       comic.status,
       comic.lastReadAt,
     );
+  }
+
+  // --- what the server said about the files (v2.12 Item 7) ---
+
+  /** The server's answer for each fingerprint asked about: an issue id, or null for "not in the library". No row: not asked, or not answered. */
+  matchAnswers(): Map<string, number | null> {
+    return new Map(this.#all('SELECT fingerprint, issue_id FROM file_matches').map((row) => [text(row.fingerprint), maybeNum(row.issue_id)]));
+  }
+
+  /** One answer: an issue id, null, or undefined if there is none. */
+  matchAnswer(fingerprint: string): number | null | undefined {
+    const row = this.#all('SELECT issue_id FROM file_matches WHERE fingerprint = ?', fingerprint)[0];
+    return row ? maybeNum(row.issue_id) : undefined;
+  }
+
+  /** One issue's saved details (JSON text), or null. */
+  serverIssue(id: number): string | null {
+    const row = this.#all('SELECT details FROM server_issues WHERE issue_id = ?', id)[0];
+    return row ? text(row.details) : null;
+  }
+
+  /** The server's details for the issues the files matched, as saved (JSON text), by issue id. */
+  serverIssues(): Map<number, string> {
+    return new Map(this.#all('SELECT issue_id, details FROM server_issues').map((row) => [num(row.issue_id), text(row.details)]));
+  }
+
+  /**
+   * Keeps one reply: [answers] are set, [unanswered] lose any answer they had (the server hasn't looked at everything yet),
+   * [issues] are set, and details no answer points at any more are dropped.
+   */
+  saveMatches(answers: ReadonlyMap<string, number | null>, unanswered: readonly string[], issues: ReadonlyMap<number, string>): void {
+    this.#transaction(() => {
+      const setAnswer = this.#db.prepare('INSERT OR REPLACE INTO file_matches (fingerprint, issue_id) VALUES (?, ?)');
+      for (const [fingerprint, issue] of answers) setAnswer.run(fingerprint, issue);
+      const drop = this.#db.prepare('DELETE FROM file_matches WHERE fingerprint = ?');
+      for (const fingerprint of unanswered) drop.run(fingerprint);
+      const setIssue = this.#db.prepare('INSERT OR REPLACE INTO server_issues (issue_id, details) VALUES (?, ?)');
+      for (const [id, details] of issues) setIssue.run(id, details);
+      this.#run('DELETE FROM server_issues WHERE issue_id NOT IN (SELECT issue_id FROM file_matches WHERE issue_id IS NOT NULL)');
+    });
+  }
+
+  /** Forgets every answer: they came from a server that is no longer the one. */
+  forgetMatches(): void {
+    this.#transaction(() => {
+      this.#run('DELETE FROM file_matches');
+      this.#run('DELETE FROM server_issues');
+    });
+  }
+
+  /** The server (its address) the saved answers came from, or null. */
+  matchServer(): string | null {
+    const row = this.#all("SELECT value FROM match_state WHERE key = 'server'")[0];
+    return row && row.value !== null ? text(row.value) : null;
+  }
+
+  setMatchServer(server: string | null): void {
+    this.#run("INSERT OR REPLACE INTO match_state (key, value) VALUES ('server', ?)", server);
   }
 
   // --- files opened one at a time ---

@@ -101,8 +101,29 @@ export interface ReaderApi {
   onShowManageFolders(callback: () => void): () => void;
 }
 
-/** Whether a listed comic is also on the server. Matching is v2.12 Item 7; until then everything is `notChecked`. */
+/** Whether a listed comic is also on the server (v2.12 Item 7). `notChecked` until the server has answered for it. */
 export type LocalStatus = 'serverAndDevice' | 'deviceOnly' | 'notChecked';
+
+/** What the server says about a comic on this PC that is also in its library (the `issues` of `POST /api/match`). */
+export interface ServerComic {
+  issueId: number;
+  series: string | null;
+  number: string | null;
+  title: string | null;
+  publisher: string | null;
+  year: number | null;
+  pageCount: number | null;
+  favourite: boolean;
+  /** 1 to 5, or null. */
+  rating: number | null;
+  queued: boolean;
+  flagged: boolean;
+  readStatus: ReadStatus;
+  /** Counting from 0. */
+  currentPage: number;
+  /** When it was last read, as the server dates it (ISO, UTC), or null. */
+  lastReadAt: string | null;
+}
 
 /** Why a comic can't be read, in the words a card and the details panel say. */
 export interface UnreadableNotice {
@@ -122,6 +143,8 @@ export interface LocalFile {
   where: string;
   /** Null for a comic that can't be read, or one that hasn't been read yet. */
   status: LocalStatus | null;
+  /** The server's issue this comic is, when `status` is `serverAndDevice`. */
+  issueId: number | null;
   /** The watched folder it is in (its path), or null for a comic opened on its own. */
   folder: string | null;
   /** The folders between the watched folder and the file, joined by "/". */

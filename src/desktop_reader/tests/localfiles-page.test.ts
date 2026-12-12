@@ -8,7 +8,7 @@ import {
 import type { LocalChange, LocalFile, LocalFolder, LocalSnapshot } from '../src/shared/types.ts';
 
 const file = (name: string, over: Partial<LocalFile> = {}): LocalFile => ({
-  location: `D:\\Comics\\${name}`, title: name.replace(/\.cb[rz]$/, ''), fileName: name, where: 'On this PC · D:\\Comics', status: 'notChecked', folder: 'D:\\Comics', path: '',
+  location: `D:\\Comics\\${name}`, title: name.replace(/\.cb[rz]$/, ''), fileName: name, where: 'On this PC · D:\\Comics', status: 'notChecked', issueId: null, folder: 'D:\\Comics', path: '',
   opened: false, size: 50_000_000, pageCount: 24, cover: `dgb-local://covers/${'a'.repeat(64)}`, fingerprint: 'f'.repeat(64), currentPage: 0, readState: 'unread', lastReadAt: null,
   supported: true, checking: false, missing: false, unreadable: null, ...over,
 });

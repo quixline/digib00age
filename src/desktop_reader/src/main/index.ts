@@ -12,6 +12,7 @@ import type { DeviceComic } from './library/device-store.ts';
 import { FileDetailsReader } from './library/file-details.ts';
 import { FolderService } from './library/folder-service.ts';
 import { LocalLibrary } from './library/local-library.ts';
+import { MatchService } from './library/matching.ts';
 import { canonicalPath, comicEnding } from './library/location.ts';
 import { openPlace, savePage } from './library/places.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
@@ -34,6 +35,8 @@ import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './se
 const TITLE = 'digib00age Reader';
 // Folders are listed again when the window gains focus, unless they were listed this recently.
 const FOCUS_SCAN_EVERY_MS = 15_000;
+// Coming back to the window asks the server about every comic again no more often than this; new ones are asked about at once.
+const MATCH_ALL_EVERY_MS = 5 * 60_000;
 const webPreferences = {
   preload: join(import.meta.dirname, '../preload/index.cjs'),
   contextIsolation: true,
@@ -91,6 +94,7 @@ function run(): void {
   });
   let folderService: FolderService | null = null;
   let library: LocalLibrary | null = null;
+  let matching: MatchService | null = null;
   if (store) {
     const opened = store;
     folderService = new FolderService(opened, { onChange: () => library?.foldersChanged(!folderService?.busy) });
@@ -98,6 +102,16 @@ function run(): void {
       onChange: (change) => {
         if (window && !window.isDestroyed()) window.webContents.send('localChanged', change);
       },
+      // Comics just read have fingerprints the server hasn't been asked about.
+      afterPass: () => void matching?.checkNew(),
+    });
+    // Which of this PC's comics the server has: asked at start-up, when the window is come back to, when the server changes, and
+    // for what each details pass finds.
+    matching = new MatchService({
+      store: opened,
+      getServer: () => settings.get().server,
+      listed: () => library?.matchable() ?? [],
+      onChanged: () => library?.matchesChanged(),
     });
   }
   // The window says when it is listening; a comic named on the command line waits until then.
@@ -276,10 +290,13 @@ function run(): void {
 
   ipcMain.handle('getSettings', () => ({ settings: settings.get(), damaged: settings.damaged() }));
   ipcMain.handle('updateSettings', (_event, patch: unknown) => {
+    const serverBefore = settings.get().server;
     const result = applySettingsPatch(settings, patch);
     if (result.ok) {
       nativeTheme.themeSource = nativeThemeSource(result.settings.theme);
       applyMenu(); // Welcome in the Help menu depends on whether a server is set
+      // A different server has other answers; with none set the old ones are dropped.
+      if (result.settings.server !== serverBefore) void matching?.checkAll();
       for (const open of BrowserWindow.getAllWindows()) open.webContents.send('settings', result.settings);
     }
     return result;
@@ -513,9 +530,13 @@ function run(): void {
     createWindow();
     applyMenu();
     // Coming back to the window finds what changed in the watched folders while it was away.
-    window.on('focus', () => void folderService?.scanIfStale(FOCUS_SCAN_EVERY_MS));
+    window.on('focus', () => {
+      void folderService?.scanIfStale(FOCUS_SCAN_EVERY_MS);
+      void matching?.checkAllIfStale(MATCH_ALL_EVERY_MS);
+    });
     void folderService?.scan();
     library?.startPass();
+    void matching?.checkAll();
   });
 }
 

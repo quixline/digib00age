@@ -1,8 +1,8 @@
 // The comics on this PC as one list: those in watched folders and those opened on their own, each with the place saved
 // for it and what was read from it. Ported from local_files.dart, less the downloads (the desktop app has none) and the
-// server's answers, which v2.12 Item 7 adds: until then a comic that can be read is `notChecked`.
+// server's answers (v2.12 Item 7): a comic that can be read is `notChecked` until the server has said whether it has it.
 import { basename } from 'node:path';
-import type { LocalFile, UnreadableNotice } from '../../shared/types.ts';
+import type { LocalFile, LocalStatus, ServerComic, UnreadableNotice } from '../../shared/types.ts';
 import { titleOfFile, whereIsFile } from '../pages/comic-info.ts';
 import type { AddedFolder, DeviceComic, FileDetails, FoundFile, OpenedFile } from './device-store.ts';
 import { comicEnding, comparable } from './location.ts';
@@ -26,6 +26,10 @@ export interface Entry {
 export interface Lookups {
   details(location: string): FileDetails | null;
   comic(fingerprint: string): DeviceComic | null;
+  /** What the server said for a fingerprint: an issue id, null for "not in its library", undefined if it hasn't said. */
+  match(fingerprint: string): number | null | undefined;
+  /** The server's details for an issue a file matched. */
+  issue(id: number): ServerComic | null;
   unreadable(location: string): Unreadable | undefined;
   missing(location: string): boolean;
 }
@@ -64,6 +68,22 @@ const noticeOf = (reason: Unreadable): UnreadableNotice => {
   return { short, sentence, hint: hint ?? null };
 };
 
+/** What a matched comic is called: the server's series and number, as the web names it. Null if the server gives it neither. */
+export function matchedTitle(issue: ServerComic): string | null {
+  const series = issue.series?.trim();
+  if (series) return issue.number ? `${series} #${issue.number}` : series;
+  return issue.title?.trim() || null;
+}
+
+/** Where a readable comic stands with the server, and the issue it is. */
+function standing(fingerprint: string | null, lookups: Lookups): { status: LocalStatus; issue: ServerComic | null } {
+  const answer = fingerprint ? lookups.match(fingerprint) : undefined;
+  if (answer === null) return { status: 'deviceOnly', issue: null };
+  const issue = answer === undefined ? null : lookups.issue(answer);
+  // An answer without its details is no answer yet.
+  return issue ? { status: 'serverAndDevice', issue } : { status: 'notChecked', issue: null };
+}
+
 /** A comic as the page shows it. [coverUrl] says where the picture for a fingerprint is served from. */
 export function buildCard(entry: Entry, lookups: Lookups, coverUrl: (fingerprint: string) => string): LocalFile {
   const details = currentDetails(entry, lookups.details(entry.location));
@@ -75,13 +95,15 @@ export function buildCard(entry: Entry, lookups: Lookups, coverUrl: (fingerprint
   const supported = missing ? false : details ? true : !verdict && !isCbr;
   const comic = details?.fingerprint ? lookups.comic(details.fingerprint) : null;
   const checking = !details && !verdict && !missing;
+  // Nothing is known of a file that can't be read, and nothing is asked of the server about it.
+  const server = details && !missing ? standing(details.fingerprint, lookups) : null;
   return {
     location: entry.location,
-    title: titleOfFile(entry.name),
+    title: (server?.issue && matchedTitle(server.issue)) || titleOfFile(entry.name),
     fileName: entry.name || basename(entry.location),
     where: whereIsFile(entry.location),
-    // Nothing is known of a file that can't be read, and nothing is asked of the server about it.
-    status: details && !missing ? 'notChecked' : null,
+    status: server?.status ?? null,
+    issueId: server?.issue?.issueId ?? null,
     folder: entry.folder,
     path: entry.path,
     opened: entry.opened,

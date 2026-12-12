@@ -10,10 +10,13 @@ import type { FolderService } from './folder-service.ts';
 import { buildCard, byLastRead, currentDetails, gatherEntries } from './local-files.ts';
 import type { Entry, Lookups } from './local-files.ts';
 import { canonicalPath, comicEnding } from './location.ts';
+import { parseSavedComic } from './matching.ts';
 import { markPlace } from './places.ts';
 
 /** How often cards that were read are reported while a pass runs. */
 const REPORT_EVERY_MS = 250;
+
+const parseIssue = (json: string | undefined) => (json === undefined ? null : parseSavedComic(json));
 
 /** Where a cover is served from. */
 export const coverUrl = (fingerprint: string): string => `dgb-local://covers/${fingerprint}`;
@@ -22,6 +25,8 @@ export interface LocalLibraryOptions {
   /** Told when something on the page changed. */
   onChange: (change: LocalChange) => void;
   now?: () => Date;
+  /** Told when a pass that read details has ended: there may be new fingerprints to ask the server about. */
+  afterPass?: () => void;
 }
 
 export class LocalLibrary {
@@ -30,6 +35,7 @@ export class LocalLibrary {
   readonly #details: FileDetailsReader;
   readonly #onChange: LocalLibraryOptions['onChange'];
   readonly #now: () => Date;
+  readonly #afterPass: () => void;
   // Files tried and found unreadable, by the stamp and size they had: they are tried again only if the file changes.
   readonly #tried = new Map<string, string>();
   #passRunning = false;
@@ -44,6 +50,7 @@ export class LocalLibrary {
     this.#details = details;
     this.#onChange = options.onChange;
     this.#now = options.now ?? (() => new Date());
+    this.#afterPass = options.afterPass ?? (() => {});
   }
 
   #entries(): Entry[] {
@@ -54,14 +61,18 @@ export class LocalLibrary {
   #bulkLookups(): Lookups {
     const details = this.#store.allDetails();
     const comics = this.#store.allComics();
+    const answers = this.#store.matchAnswers();
+    const issues = this.#store.serverIssues();
     return this.#lookups(
       (location) => details.get(location) ?? null,
       (fingerprint) => comics.get(fingerprint) ?? null,
+      (fingerprint) => answers.get(fingerprint),
+      (id) => parseIssue(issues.get(id)),
     );
   }
 
-  #lookups(details: (location: string) => FileDetails | null, comic: Lookups['comic']): Lookups {
-    return { details, comic, unreadable: (l) => this.#details.unreadable(l), missing: (l) => this.#details.isMissing(l) };
+  #lookups(details: (location: string) => FileDetails | null, comic: Lookups['comic'], match: Lookups['match'], issue: Lookups['issue']): Lookups {
+    return { details, comic, match, issue, unreadable: (l) => this.#details.unreadable(l), missing: (l) => this.#details.isMissing(l) };
   }
 
   /** Every comic listed, in the order shown. */
@@ -101,9 +112,23 @@ export class LocalLibrary {
       this.#lookups(
         (l) => this.#store.details(l),
         (fp) => this.#store.findComic(fp),
+        (fp) => this.#store.matchAnswer(fp),
+        (id) => parseIssue(this.#store.serverIssue(id) ?? undefined),
       ),
       coverUrl,
     );
+  }
+
+  /** The fingerprints of the comics that can be asked about: readable, there, and with pages to tell apart. */
+  matchable(): string[] {
+    return this.files()
+      .filter((file) => file.fingerprint && file.supported && !file.missing && file.pageCount !== 0)
+      .map((file) => file.fingerprint as string);
+  }
+
+  /** What the server said about the files changed: the page asks for the list again. */
+  matchesChanged(): void {
+    this.#changed(true);
   }
 
   /** Whether the library lists the file at [location]: the only files the window can ask the app to act on. */
@@ -181,6 +206,7 @@ export class LocalLibrary {
       this.#passRunning = false;
       this.#pending = 0;
       this.#flushReports(true);
+      this.#afterPass();
       if (this.#passAgain) {
         this.#passAgain = false;
         this.startPass();
