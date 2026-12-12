@@ -59,6 +59,8 @@ function run(): void {
   // The server is read from the saved settings at every request, so a change of address applies at once.
   const serverPages = new ServerPages({ getServer: () => settings.get().server });
   const localComics = new LocalComics();
+  // Pages a solid .cbr had unpacked when the app last stopped are no use to anyone.
+  void LocalComics.deleteLeftovers();
   // The side menu's Libraries tabs, kept between runs so their names still show when the server can't be reached.
   const navigation = new NavigationService({
     getServer: () => settings.get().server,

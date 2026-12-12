@@ -85,8 +85,8 @@ export function Welcome({ onConnect, onFolderAdded }: Props) {
             </button>
           </Card>
         </div>
-        <div class="welcome-drop"><ChevronDown size={16} />Or drop a .cbz comic anywhere in this window</div>
-        <p class="welcome-foot">.cbr files can’t be opened yet — support is coming. Everything here is also in the File and Options menus.</p>
+        <div class="welcome-drop"><ChevronDown size={16} />Or drop a .cbz or .cbr comic anywhere in this window</div>
+        <p class="welcome-foot">Everything here is also in the File and Options menus.</p>
       </div>
     </div>
   );

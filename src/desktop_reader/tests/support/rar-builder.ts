@@ -143,6 +143,8 @@ export interface Rar4FileOptions {
   attributes?: number;
   data?: number[];
   badCrc?: boolean;
+  /** Method "store": the data after the header is the file itself, which a real unpacker can read back. */
+  stored?: boolean;
 }
 
 /** One file. [name] is encoded as UTF-8 unless [rawName] is given. */
@@ -167,7 +169,7 @@ export function rar4File(name: string, o: Rar4FileOptions = {}): number[] {
       ...le32(crc),
       ...le32(0),
       29,
-      0x33,
+      o.stored ? 0x30 : 0x33,
       ...le16(nameBytes.length),
       ...le32(attributes),
       ...(large ? [...le32(0), ...le32(Math.floor(size / 2 ** 32))] : []),
@@ -179,3 +181,14 @@ export function rar4File(name: string, o: Rar4FileOptions = {}): number[] {
 }
 
 export const rar4Archive = (blocks: number[][]): Uint8Array => Uint8Array.from([...rar4Signature, ...blocks.flat()]);
+
+// ---------------------------------------------------------------- files with real contents
+
+/** A file with its contents stored as they are, which a real unpacker can read back. [crc] is for a test of a wrong one. */
+export function rar4Stored(name: string, content: Uint8Array, crc = crc32(content)): number[] {
+  return rar4File(name, { size: content.length, crc, data: [...content], stored: true });
+}
+
+export function rar5Stored(name: string, content: Uint8Array, crc = crc32(content)): number[] {
+  return rar5File(name, { size: content.length, crc, data: [...content] });
+}
