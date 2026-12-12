@@ -1,8 +1,10 @@
 // The Electron part: the windows, the menu and the wiring. Behaviour lives in modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, session, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
 import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic, ReadingMode } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
@@ -56,6 +58,10 @@ function lockDown(window: BrowserWindow): void {
 function run(): void {
   // The window reads pages through these two schemes only; they have to be named before the app is ready.
   registerPageSchemes(protocol);
+  // Only the app's own page may send a message to this process, and no page is given a permission.
+  const pageRules = { pageFolderUrl: pathToFileURL(join(import.meta.dirname, '../renderer')).href + '/' };
+  guardIpc(ipcMain, (event) => senderIsOwnPage(event, pageRules));
+  app.on('web-contents-created', (_event, contents) => contents.on('will-attach-webview', (event) => event.preventDefault()));
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
   // The server is read from the saved settings at every request, so a change of address applies at once.
   const serverPages = new ServerPages({ getServer: () => settings.get().server });
@@ -586,6 +592,7 @@ function run(): void {
   });
 
   void app.whenReady().then(() => {
+    denyAllPermissions(session.defaultSession);
     // Electron's own fetch trusts the certificates the system does.
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     // The window, its menu and the native dialogs all take the saved theme from the start.

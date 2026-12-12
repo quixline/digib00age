@@ -22,7 +22,12 @@ export interface HandlerDeps {
   /** Removes a comic this Read downloaded that was never opened (never one kept from an earlier Read). */
   discard(file: string): Promise<void>;
   report(status: Status): void;
+  /** The time in milliseconds; only a test sets it. */
+  now?(): number;
 }
+
+/** A download reports every chunk; the window needs to hear about progress only this often. */
+const PROGRESS_EVERY_MS = 100;
 
 /** Makes a settings change; if it can't be saved, says why and leaves the settings as they were. */
 export function changeSettings(
@@ -85,9 +90,14 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     // Links behind this one, counted as each report goes out.
     const queued = () => (waiting.size > 1 ? { queued: waiting.size - 1 } : {});
     deps.report({ kind: 'working', text, ...queued() });
-    const { file, reused } = await deps.download(server, issueId, issue, (received, total) =>
-      deps.report({ kind: 'working', text, received, ...(total !== null && { total }), ...queued() }),
-    );
+    // The first report and the one that completes the file always go out; those between are passed on at most every 100 ms.
+    let lastReported = Number.NEGATIVE_INFINITY;
+    const { file, reused } = await deps.download(server, issueId, issue, (received, total) => {
+      const now = (deps.now ?? Date.now)();
+      if (now - lastReported < PROGRESS_EVERY_MS && received !== total) return;
+      lastReported = now;
+      deps.report({ kind: 'working', text, received, ...(total !== null && { total }), ...queued() });
+    });
     try {
       await deps.openExternal(program, file);
     } catch (error) {

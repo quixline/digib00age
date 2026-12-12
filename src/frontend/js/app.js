@@ -3143,7 +3143,13 @@ function launchWebReader(issueId) {
 // (DESKTOP_READER_SPEC.md) when the server is set to it. A page can't tell
 // whether a link opened anything, so the web reader stays on offer.
 function launchReader(issueId) {
-  if (resolveReaderChoice(serverReaderChoice, navigator.userAgent) !== 'desktop') {
+  // Android's Chrome in "Desktop site" mode sends a desktop user agent, so the device is asked too.
+  const device = {
+    coarsePointer: window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : undefined,
+    maxTouchPoints: navigator.maxTouchPoints,
+    platform: navigator.userAgentData && navigator.userAgentData.platform,
+  };
+  if (resolveReaderChoice(serverReaderChoice, navigator.userAgent, device) !== 'desktop') {
     launchWebReader(issueId);
     return;
   }

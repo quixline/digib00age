@@ -1,8 +1,10 @@
 // The Electron part: the window, the link scheme and the wiring. The behaviour
 // itself is in the modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, session } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { pingServer, useFetch } from '../../../electron_shared/server-request.ts';
 import { findLinkInArgv } from '../shared/link.ts';
 import type { Status } from '../shared/types.ts';
@@ -11,12 +13,23 @@ import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDo
 import { addServer, changeSettings, createLinkHandler } from './handler.ts';
 import { openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
+import { protocolRegistration, rendererTarget } from './startup.ts';
 
 const TITLE = 'digib00age Reader Launcher';
 // Long enough to read, and for the reader's own window to come up first.
 const MINIMISE_AFTER_MS = 1500;
 
 function run(): void {
+  // Only the app's own page may send a message to this process, and no page is given a permission.
+  const pagesFolder = join(import.meta.dirname, '../renderer');
+  const target = rendererTarget({ packaged: app.isPackaged, devUrl: process.env['ELECTRON_RENDERER_URL'], pagesFolder });
+  const pageRules = {
+    pageFolderUrl: pathToFileURL(pagesFolder).href + '/',
+    ...(target.kind === 'url' && { devOrigin: new URL(target.url).origin }),
+  };
+  guardIpc(ipcMain, (event) => senderIsOwnPage(event, pageRules));
+  app.on('web-contents-created', (_event, contents) => contents.on('will-attach-webview', (event) => event.preventDefault()));
+
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
   const downloads = downloadsFolder({
     platform: process.platform,
@@ -107,7 +120,8 @@ function run(): void {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.once('ready-to-show', () => window.show());
-    window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+    if (target.kind === 'url') void window.loadURL(target.url);
+    else void window.loadFile(target.file);
   }
 
   ipcMain.handle('getState', () => ({ settings: settings.get(), status }));
@@ -143,9 +157,12 @@ function run(): void {
   app.on('window-all-closed', () => app.quit());
 
   void app.whenReady().then(async () => {
-    // Until the installer exists, the link points back at this code folder.
-    if (app.isPackaged) app.setAsDefaultProtocolClient('digib00age');
-    else app.setAsDefaultProtocolClient('digib00age', process.execPath, [app.getAppPath()]);
+    denyAllPermissions(session.defaultSession);
+    // The installed app registers the link as itself; a code folder run points it back at the folder (Windows) or leaves
+    // it to the dev script (Linux).
+    const registration = protocolRegistration(app.isPackaged, process.platform);
+    if (registration === 'plain') app.setAsDefaultProtocolClient('digib00age');
+    else if (registration === 'with-code-folder') app.setAsDefaultProtocolClient('digib00age', process.execPath, [app.getAppPath()]);
 
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     Menu.setApplicationMenu(null);

@@ -116,11 +116,14 @@ test('an issue with no number is named by its series alone', async () => {
 });
 
 test('reports the download as it goes and ends as done', async () => {
+  let time = 0;
   const { handle, statuses } = setup(
     {},
     {
+      now: () => time,
       download: async (_server, _id, _issue, onProgress) => {
         onProgress(10, 40);
+        time += 200;
         onProgress(20, null);
         return { file: '/tmp/7.cbz', reused: false };
       },
@@ -222,6 +225,49 @@ test('a download is removed when the reader program cannot be started', async ()
   await handle(link(1));
   assert.ok(calls.includes('discard /tmp/1.cbz'), calls.join(', '));
   assert.deepEqual(statuses.at(-1), { kind: 'error', text: 'Could not start it.' });
+});
+
+// Minor #7: the download reports every chunk, and each report was a message to the window.
+test('progress is passed on at most every 100 ms, the first and the last always', async () => {
+  let time = 1000;
+  const { handle, statuses } = setup(
+    {},
+    {
+      now: () => time,
+      download: async (_server, _id, _issue, onProgress) => {
+        for (let i = 1; i <= 49; i++) {
+          onProgress(i * 10, 500); // 49 chunks within one millisecond
+        }
+        time += 40;
+        onProgress(500, 500); // the last, still inside the same 100 ms
+        return { file: '/tmp/7.cbz', reused: false };
+      },
+    },
+  );
+  await handle(link(7));
+  const progress = statuses.filter((s) => s.kind === 'working' && 'received' in s);
+  assert.deepEqual(progress.map((s) => (s as { received: number }).received), [10, 500]);
+  assert.deepEqual(statuses.at(-1), { kind: 'done', text: 'Opened Alpha #12' });
+});
+
+test('progress that is spread out is all passed on', async () => {
+  let time = 1000;
+  const { handle, statuses } = setup(
+    {},
+    {
+      now: () => time,
+      download: async (_server, _id, _issue, onProgress) => {
+        for (const received of [100, 200, 300]) {
+          time += 150;
+          onProgress(received, null);
+        }
+        return { file: '/tmp/7.cbz', reused: false };
+      },
+    },
+  );
+  await handle(link(7));
+  const got = statuses.filter((s) => s.kind === 'working' && 'received' in s).map((s) => (s as { received: number }).received);
+  assert.deepEqual(got, [100, 200, 300]);
 });
 
 test('a copy kept from an earlier Read is not removed when the reader program cannot be started', async () => {

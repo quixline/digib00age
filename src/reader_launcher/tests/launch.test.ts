@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -23,6 +23,8 @@ writeFileSync(process.argv[1] + '.opened', String(process.argv.length));`);
 
   for (let i = 0; i < 100 && !existsSync(`${file}.opened`); i++) await wait(50);
   assert.equal(existsSync(`${file}.opened`), true);
+  // node's own argv is [node, the script]: 2 means the file was the only argument, with nothing added after it (minor #11)
+  assert.equal(readFileSync(`${file}.opened`, 'utf8'), '2');
 });
 
 test('names the program when it cannot be started', async (t) => {

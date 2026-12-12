@@ -91,3 +91,13 @@ test('uninstalling removes the digib00age link registration, but only our own', 
   assert.match(uninstallHook, /StrCmp \$0 '"\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}" "%1"'/);
   assert.match(uninstallHook, /DeleteRegKey HKCU "Software\\Classes\\digib00age"/);
 });
+
+// Extra hardening (review minor #13): shared with the Desktop Reader, whose test of the same kind is in its own packaging.test.ts.
+const main = readFileSync(new URL('src/main/index.ts', root), 'utf8');
+test("only the app's own page may message the main process, no permission is ever given, and no webview can be attached", () => {
+  assert.match(main, /guardIpc\(ipcMain, \(event\) => senderIsOwnPage\(event, pageRules\)\)/);
+  assert.match(main, /denyAllPermissions\(session\.defaultSession\)/);
+  assert.match(main, /'will-attach-webview', \(event\) => event\.preventDefault\(\)/);
+  // the guard goes in before the first handler is registered
+  assert.ok(main.indexOf('guardIpc(') < main.indexOf('ipcMain.handle('), 'guardIpc must come before the first ipcMain.handle');
+});
