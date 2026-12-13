@@ -5,12 +5,14 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { comicFolderName, downloadsFolder, safeFileName } from '../../reader_launcher/src/main/download.ts';
+import { comicFolderName, downloadIssue, downloadsFolder, safeFileName } from '../../reader_launcher/src/main/download.ts';
 import { DeviceStore } from '../src/main/library/device-store.ts';
 import { FileDetailsReader } from '../src/main/library/file-details.ts';
 import { FolderService } from '../src/main/library/folder-service.ts';
-import { isLauncherDownload } from '../src/main/library/launcher-downloads.ts';
+import { isLauncherDownload, launcherServer, serverToOffer } from '../src/main/library/launcher-downloads.ts';
 import { LocalLibrary } from '../src/main/library/local-library.ts';
 import { canonicalPath } from '../src/main/library/location.ts';
 import { openPlace, savePage } from '../src/main/library/places.ts';
@@ -88,4 +90,52 @@ test('Launcher downloads listed by an earlier version are taken off the list, an
 
   assert.deepEqual(store.opened().map((f) => f.location), [own]);
   assert.equal(store.findComic(identity.fingerprint)?.currentPage, 72);
+});
+
+// --- BUG-086: a reader that isn't connected to the server a download came from says so ---
+
+// A download made by the Launcher's own code from a stand-in server, so what it writes is what is read here.
+async function launcherDownload(t: TestContext) {
+  const bytes = Buffer.from('not really a zip');
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/vnd.comicbook+zip', 'Content-Length': String(bytes.length), ETag: '"1"' }).end(bytes);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const root = join(scratch(t), 'digib00age-reader');
+  const { file } = await downloadIssue(origin, 20, { series: 'The White Room', number: null, currentPage: 0 }, root, () => {});
+  return { origin, root, file };
+}
+
+test('the server a Launcher download came from is read from the record beside it', async (t) => {
+  const { origin, root, file } = await launcherDownload(t);
+  assert.equal(await launcherServer(file, root), origin);
+});
+
+test('only a file in the Launcher\'s own downloads folder, with a record naming a plain server address, counts', async (t) => {
+  const { root, file } = await launcherDownload(t);
+  // The same layout somewhere else (an archive someone unpacked) is not the Launcher's.
+  const elsewhere = comicAt(join(scratch(t), 'digib00age-reader', folder), name);
+  writeFileSync(join(elsewhere, '..', '.digib00age.json'), JSON.stringify({ server: 'http://elsewhere:9800' }));
+  assert.equal(await launcherServer(elsewhere, root), null);
+  assert.equal(await launcherServer(join(root, folder, 'no-record.cbz'), root), null);
+  for (const server of ['http://a:9800/path', 'ftp://a', 'http://user:pw@a:9800', 'a:9800', 7, undefined]) {
+    writeFileSync(join(file, '..', '.digib00age.json'), JSON.stringify({ server }));
+    assert.equal(await launcherServer(file, root), null, String(server));
+  }
+});
+
+test('connecting is offered with no server set, or with one set that does not have the comic', () => {
+  const from = 'http://192.168.0.190:9800';
+  assert.equal(serverToOffer(from, null, undefined), from);
+  assert.equal(serverToOffer(from, 'http://192.168.0.151:9800', null), from);
+  // The same server, or the same library under another address, or one that couldn't be asked: nothing to say.
+  assert.equal(serverToOffer(from, from, null), null);
+  assert.equal(serverToOffer(from, 'http://localhost:9800', 20), null);
+  assert.equal(serverToOffer(from, 'http://192.168.0.151:9800', undefined), null);
+  assert.equal(serverToOffer(null, null, undefined), null);
 });

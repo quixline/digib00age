@@ -215,6 +215,9 @@
 .rd-prompt-buttons .rd-prompt-next:hover:not(:disabled) { background: #2a73ff; }
 .rd-prompt-buttons .rd-prompt-next kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
 
+.rd-prompt-server b { font-weight: 600; color: var(--rd-text); overflow-wrap: anywhere; }
+.rd-prompt-buttons .rd-prompt-stay kbd { font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.1); }
+
 /* A short note over the page, such as "Couldn't load your saved place for this file." */
 .rd-notice {
   position: absolute;

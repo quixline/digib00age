@@ -10,6 +10,7 @@ import { clampZoom, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAr
 import type { Fit, Point, Size } from './layout.ts';
 import { pageUrl } from './pageUrl.ts';
 import { NextPrompt } from './NextPrompt.tsx';
+import { ServerPrompt } from './ServerPrompt.tsx';
 import { ScrollView } from './ScrollView.tsx';
 import type { ScrollApi } from './ScrollView.tsx';
 import './reader.css';
@@ -61,6 +62,10 @@ interface State {
   looking: boolean;
   /** The next issue is being opened. */
   opening: boolean;
+  /** The offer to connect to the server the comic came from is up. */
+  offering: boolean;
+  /** The reader is connecting and opening the comic again. */
+  connecting: boolean;
 }
 
 export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void }) {
@@ -93,6 +98,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     offer: comic.nextIssue === null ? null : { source: 'server', issue: comic.nextIssue, label: null },
     looking: false,
     opening: false,
+    offering: Boolean(comic.offerServer),
+    connecting: false,
   }).current;
   const update = (patch: Partial<State>) => {
     Object.assign(state, patch);
@@ -152,6 +159,14 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     else await window.reader.readLocalFile(offer.location);
     // If it opened, this reader is gone; if it couldn't, the app has said why and the prompt stays.
     update({ opening: false });
+  }
+
+  async function connect(): Promise<void> {
+    if (state.connecting) return;
+    update({ connecting: true });
+    await window.reader.connectOffered();
+    // If the comic opened again, this reader is gone; if it couldn't, the app has said why and the offer stays.
+    update({ connecting: false });
   }
 
   function setMode(mode: ReadingMode, save = true): void {
@@ -236,14 +251,24 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   }
 
   // The latest of these, for the listeners set up once below.
-  const live = useRef({ run, showBars, setFit, setMode, openNext });
-  live.current = { run, showBars, setFit, setMode, openNext };
+  const live = useRef({ run, showBars, setFit, setMode, openNext, connect });
+  live.current = { run, showBars, setFit, setMode, openNext, connect };
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       // A focused button or slider keeps the keys that work it.
       const on = event.target instanceof HTMLElement ? event.target.tagName : '';
       if (event.key === ' ' && (on === 'BUTTON' || on === 'INPUT')) return;
+      // While the offer to connect is up the keys are its own too: Enter connects, Esc leaves it.
+      if (state.offering) {
+        if (event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault();
+          if (event.repeat) return;
+          if (event.key === 'Enter') void live.current.connect();
+          else if (!state.connecting) update({ offering: false });
+        } else if (commandFor(event)) event.preventDefault(); // no page turns until it is answered
+        return;
+      }
       // While the prompt is up the keys are its own: Enter takes the next issue, Esc stays.
       if (state.asking) {
         if (event.key === 'Enter' || event.key === 'Escape') {
@@ -548,6 +573,16 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
         <div class="rd-notice" role="status">
           {notice}
         </div>
+      )}
+
+      {state.offering && comic.offerServer && (
+        <ServerPrompt
+          from={comic.offerServer}
+          connected={comic.connectedServer ?? null}
+          busy={state.connecting}
+          onLater={() => update({ offering: false })}
+          onConnect={() => void connect()}
+        />
       )}
 
       {state.asking && state.offer !== null && (

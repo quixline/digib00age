@@ -423,3 +423,26 @@ test('removes one download folder, and nothing that is not its own', async (t) =
   assert.equal(existsSync(mine), false);
   assert.equal(existsSync(other), true);
 });
+
+// --- BUG-086: the reader is told which server a download came from ---
+
+const recordOf = (file: string) => JSON.parse(readFileSync(join(dirname(file), '.digib00age.json'), 'utf8')) as { server?: string };
+
+test('the record beside a download says which server it came from', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const { file } = await downloadIssue(server, 7, alpha, scratch(t), ignore);
+  assert.equal(recordOf(file).server, server);
+});
+
+test('a copy kept from before the server was noted has it added when it is read again', async (t) => {
+  const { server } = await countingServer(t, () => v1);
+  const dir = scratch(t);
+  const { file } = await downloadIssue(server, 7, alpha, dir, ignore);
+  const { server: _, ...old } = recordOf(file);
+  writeFileSync(join(dirname(file), '.digib00age.json'), JSON.stringify(old));
+
+  const again = await downloadIssue(server, 7, alpha, dir, ignore);
+
+  assert.equal(again.reused, true);
+  assert.equal(recordOf(file).server, server);
+});

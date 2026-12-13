@@ -31,6 +31,8 @@ export interface ReaderApi {
   getIssueLabel(id: number): Promise<string | null>;
   /** The next issue after the comic being read (a comic on this PC that the server has), or null if there is none to offer. Never rejects. */
   findNextIssue(): Promise<NextOffer | null>;
+  /** Saves the server offered with the comic being read and opens the comic again, at that server's place. */
+  connectOffered(): Promise<void>;
   /** Called when a comic has been opened, by the File menu or [openFile]. */
   onComicOpened(callback: (comic: OpenComic) => void): () => void;
   /** Called when the View menu asks the reader to do something. */
@@ -285,6 +287,10 @@ export interface OpenComic {
   askNext?: boolean;
   /** Something to say once the comic is open (its place couldn't be loaded, so nothing will be saved), or null. */
   notice?: string | null;
+  /** The server a Reader Launcher download came from, when the reader isn't connected to it: connecting is offered. */
+  offerServer?: string | null;
+  /** With [offerServer], the server the reader is connected to instead, or null for none. */
+  connectedServer?: string | null;
 }
 
 /** What is offered at the end of a comic read from this PC: the next issue from the server, or the next copy on this PC when the server can't be reached. */

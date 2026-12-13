@@ -6,6 +6,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'n
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers';
+import { downloadsFolder, LAUNCHER_RECORD as RECORD } from '../../../electron_shared/launcher-downloads.ts';
 import { serverRequest, ShownError } from '../../../electron_shared/server-request.ts';
 import type { IssueInfo } from '../shared/types.ts';
 
@@ -13,8 +14,6 @@ const MAX_BYTES = 4 * 1024 ** 3;
 const IDLE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FOLDER_PREFIX = 'comic-';
-/** What a download folder remembers about the copy in it: enough to tell later whether the server's comic has changed. */
-const RECORD = '.digib00age.json';
 /** How many folders of one comic may be beside each other (a copy a reader holds open stays where it is). */
 const MAX_COPIES = 20;
 const TYPES: Record<string, '.cbz' | '.cbr'> = {
@@ -22,20 +21,7 @@ const TYPES: Record<string, '.cbz' | '.cbr'> = {
   'application/x-cbr': '.cbr',
 };
 
-/**
- * Where downloads go. On Linux the temp folder is shared between people and may
- * live in memory, so a per-user cache folder is used there instead.
- */
-export function downloadsFolder(where: {
-  platform: string;
-  temp: string;
-  home: string;
-  env: Record<string, string | undefined>;
-}): string {
-  if (where.platform !== 'linux') return join(where.temp, 'digib00age-reader');
-  const cache = where.env.XDG_CACHE_HOME || join(where.home, '.cache');
-  return join(cache, 'digib00age-reader');
-}
+export { downloadsFolder };
 
 const stopped = () => new ShownError('The download stopped before it finished.');
 const tooLarge = () => new ShownError('That comic is larger than the 4 GB limit.');
@@ -90,6 +76,8 @@ interface KeptRecord {
   lastModified: string | null;
   size: number;
   name: string;
+  /** The server it came from, so a reader that isn't connected to it can say so (BUG-086). Older records have none. */
+  server?: string;
 }
 
 /** What the server says about the file it is about to send. */
@@ -124,6 +112,16 @@ async function findKept(baseDir: string, base: string, now: Validators): Promise
     }
   }
   return null;
+}
+
+/** Adds the server to the record of a copy kept from before it was noted there. */
+async function noteServer(folder: string, server: string): Promise<void> {
+  try {
+    const record = JSON.parse(await readFile(join(folder, RECORD), 'utf8')) as KeptRecord;
+    if (record.server !== server) await writeFile(join(folder, RECORD), JSON.stringify({ ...record, server }));
+  } catch {
+    // The reader just isn't told where this copy came from.
+  }
 }
 
 /**
@@ -167,6 +165,7 @@ export async function downloadIssue(
     if (kept) {
       // Using it counts, so the daily tidy leaves it.
       const now = new Date();
+      await noteServer(dirname(kept), server);
       await utimes(dirname(kept), now, now).catch(() => {});
       return { file: kept, reused: true };
     }
@@ -224,7 +223,7 @@ export async function downloadIssue(
     part = null;
 
     // What a later Read compares the server's comic with; without it the copy is simply never reused.
-    const record: KeptRecord = { etag: validators.etag, lastModified: validators.lastModified, size: received, name };
+    const record: KeptRecord = { etag: validators.etag, lastModified: validators.lastModified, size: received, name, server };
     await writeFile(join(folder, RECORD), JSON.stringify(record)).catch(() => {});
     // Anything else in the folder is a copy of an earlier version, or of a name the comic had.
     for (const other of await readdir(folder).catch(() => [] as string[])) {

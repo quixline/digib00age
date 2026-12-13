@@ -5,6 +5,7 @@ import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
+import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
 import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic, ReadingMode } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
@@ -13,6 +14,7 @@ import { DeviceStore } from './library/device-store.ts';
 import type { DeviceComic } from './library/device-store.ts';
 import { FileDetailsReader } from './library/file-details.ts';
 import { FolderService } from './library/folder-service.ts';
+import { launcherServer, serverToOffer } from './library/launcher-downloads.ts';
 import { LocalLibrary } from './library/local-library.ts';
 import { MatchService, parseSavedComic } from './library/matching.ts';
 import { findNextIssue } from './library/next-issue.ts';
@@ -108,7 +110,12 @@ function run(): void {
     file: join(app.getPath('userData'), 'progress-queue.json'),
   });
   // The comic being read, if any: a local one by its token (and its saved place, if the library can keep one), a server one by its issue.
-  let current: { kind: 'local'; token: string; place: DeviceComic | null } | { kind: 'server'; issue: number; pageCount: number } | null = null;
+  let current:
+    | { kind: 'local'; token: string; place: DeviceComic | null; path: string; offer: string | null }
+    | { kind: 'server'; issue: number; pageCount: number }
+    | null = null;
+  // Where the Reader Launcher puts what it hands over.
+  const launcherRoot = downloadsFolder({ platform: process.platform, temp: app.getPath('temp'), home: app.getPath('home'), env: process.env });
 
   // The device library: this PC's comics and where the reader was in each. If its database can't be opened the app still
   // reads comics, only without a place saved for them.
@@ -225,9 +232,13 @@ function run(): void {
         // Read from the first page, and nothing is saved.
         notice = "Couldn't load your saved place for this file.";
       }
+      // A comic the Launcher downloaded from a server the reader isn't connected to: offer to (BUG-086).
+      const connected = settings.get().server;
+      const answer = store && place && connected && store.matchServer() === connected ? store.matchAnswer(place.fingerprint) : undefined;
+      const offer = serverToOffer(await launcherServer(path, launcherRoot), connected, answer);
       if (moves !== mine) return localComics.close(opened.token);
       await closeComic();
-      current = { kind: 'local', token: opened.token, place };
+      current = { kind: 'local', token: opened.token, place, path, offer };
       const comic: OpenComic = {
         kind: 'local',
         key: opened.token,
@@ -238,6 +249,8 @@ function run(): void {
         nextIssue: null,
         askNext: mayHaveNext(place),
         notice,
+        offerServer: offer,
+        connectedServer: connected,
       };
       window.webContents.send('comicOpened', comic);
       applyMenu();
@@ -346,7 +359,7 @@ function run(): void {
   }
 
   ipcMain.handle('getSettings', () => ({ settings: settings.get(), damaged: settings.damaged() }));
-  ipcMain.handle('updateSettings', (_event, patch: unknown) => {
+  function changeSettings(patch: unknown) {
     const serverBefore = settings.get().server;
     const result = applySettingsPatch(settings, patch);
     if (result.ok) {
@@ -357,6 +370,13 @@ function run(): void {
       for (const open of BrowserWindow.getAllWindows()) open.webContents.send('settings', result.settings);
     }
     return result;
+  }
+  ipcMain.handle('updateSettings', (_event, patch: unknown) => changeSettings(patch));
+  // The window only says yes: the address is the one this process read and offered.
+  ipcMain.handle('connectOffered', async () => {
+    const was = current;
+    if (was?.kind !== 'local' || !was.offer) return;
+    if (changeSettings({ server: was.offer }).ok) await openComic(was.path);
   });
   ipcMain.handle('getNavigation', () => navigation.get());
   ipcMain.handle('getLibrary', async (_event, scope: unknown) => {
