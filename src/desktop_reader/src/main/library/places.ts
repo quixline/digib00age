@@ -31,6 +31,42 @@ export function openPlace(store: DeviceStore, identity: ComicIdentity, now: Date
   return { comic, startPage: Math.min(Math.max(comic.currentPage, 0), Math.max(identity.pageCount - 1, 0)) };
 }
 
+/** The server, as far as opening a comic needs it. */
+export interface PlaceServer {
+  /** Sends the places waiting to go, giving up after [ms]. */
+  send(ms: number): Promise<void>;
+  /** Asks about this comic and keeps what comes back. */
+  ask(identity: ComicIdentity): Promise<void>;
+}
+
+/** How long opening a comic waits for the server before using the place saved on this PC. */
+export const SERVER_WAIT_MS = 2000;
+
+/**
+ * As [openPlace], but the place is brought up to date with the server's first, so a comic read elsewhere opens where it was
+ * left (BUG-084). Places waiting on this PC are sent before asking, and one found to be newer than the server's afterwards,
+ * so the newest reading is the one opened. A server that is slow or away costs [limitMs] at most.
+ */
+export async function openPlaceFromServer(
+  store: DeviceStore,
+  identity: ComicIdentity,
+  now: Date,
+  server: PlaceServer | null,
+  limitMs = SERVER_WAIT_MS,
+): Promise<OpenedPlace> {
+  const here = openPlace(store, identity, now);
+  if (!server) return here;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const caughtUp = (async () => {
+    await server.send(limitMs);
+    await server.ask(identity);
+    await server.send(limitMs);
+  })().catch(() => {}); // the place on this PC will do
+  await Promise.race([caughtUp, new Promise<void>((resolve) => (timer = setTimeout(resolve, limitMs)))]);
+  clearTimeout(timer);
+  return openPlace(store, identity, now);
+}
+
 /** The comic's place after the reader reached [page]; kept, and returned. Throws if the database can't be written. */
 export function savePage(store: DeviceStore, comic: DeviceComic, page: number, now: Date): DeviceComic {
   const next = turnedTo(comic, page, now);

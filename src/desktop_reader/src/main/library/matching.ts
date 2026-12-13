@@ -88,6 +88,27 @@ export class MatchService {
     this.#now = options.now ?? Date.now;
   }
 
+  /**
+   * Asks about one file now, linked or not, and settles its place, so that it can be opened where the server has it. Its place
+   * is already saved on this PC. Never throws.
+   */
+  async refresh(comic: ListedComic): Promise<void> {
+    try {
+      const server = this.#getServer();
+      let changed = this.#forgetIfServerChanged(server);
+      if (server !== null) {
+        const askedAt = this.#now();
+        const reply = await this.#ask(server, [comic.fingerprint]);
+        if (this.#getServer() !== server) return;
+        changed = this.#setUnreachable(false) || changed;
+        if (reply) changed = this.#keep(server, reply, [comic.fingerprint], askedAt) || changed;
+      }
+      if (changed) this.#onChanged();
+    } catch {
+      if (this.#setUnreachable(true)) this.#onChanged();
+    }
+  }
+
   /** Asks about every listed comic. True if what is saved changed. Never throws. */
   checkAll(): Promise<boolean> {
     return this.#check(true);

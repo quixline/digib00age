@@ -18,7 +18,7 @@ import { MatchService, parseSavedComic } from './library/matching.ts';
 import { findNextIssue } from './library/next-issue.ts';
 import { SyncQueue } from './progress/sync-queue.ts';
 import { canonicalPath, comicEnding } from './library/location.ts';
-import { openPlace, savePage } from './library/places.ts';
+import { openPlaceFromServer, savePage } from './library/places.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
 import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
 import { rememberingFinder } from './archive/rar-unpacker.ts';
@@ -173,8 +173,12 @@ function run(): void {
     window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
   }
 
+  // Counts the comics opened and closed, so one overtaken while the server was being asked for its place is let go.
+  let moves = 0;
+
   // Lets go of the comic being read. A server comic's place is sent first, so Back never loses a page.
   async function closeComic(): Promise<void> {
+    moves++;
     const was = current;
     current = null;
     if (was?.kind === 'local') {
@@ -197,7 +201,7 @@ function run(): void {
   }
 
   // Opens the comic at [path] and hands it to the reader, or says plainly why it can't be. The comic is listed with the
-  // others opened on their own, and opens at the page it was left on.
+  // others opened on their own, and opens at the page it was left on, here or (if the server has it) anywhere else.
   async function openComic(path: string): Promise<void> {
     try {
       if (library && comicEnding(path) && (await stat(path).then((info) => info.isFile(), () => false))) {
@@ -205,19 +209,24 @@ function run(): void {
         applyMenu();
       }
       const opened = await localComics.open(path);
-      await closeComic();
+      // The comic on screen stays as it is until the server has been asked for this one's place.
+      const mine = ++moves;
       let place: DeviceComic | null = null;
       let startPage = 0;
       let notice: string | null = null;
       try {
         if (!store) throw new Error('No library.');
-        const kept = openPlace(store, { fingerprint: opened.fingerprint, name: opened.fileName, location: await canonicalPath(path), pageCount: opened.pageCount }, new Date());
+        const identity = { fingerprint: opened.fingerprint, name: opened.fileName, location: await canonicalPath(path), pageCount: opened.pageCount };
+        const server = matching && settings.get().server ? matching : null;
+        const kept = await openPlaceFromServer(store, identity, new Date(), server && { send: (ms) => syncQueue.flush(ms), ask: (comic) => server.refresh(comic) });
         place = kept.comic;
         startPage = kept.startPage;
       } catch {
         // Read from the first page, and nothing is saved.
         notice = "Couldn't load your saved place for this file.";
       }
+      if (moves !== mine) return localComics.close(opened.token);
+      await closeComic();
       current = { kind: 'local', token: opened.token, place };
       const comic: OpenComic = {
         kind: 'local',
