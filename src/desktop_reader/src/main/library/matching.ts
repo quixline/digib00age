@@ -184,6 +184,11 @@ export class MatchService {
       // Two copies of a comic share a fingerprint, so each is asked once.
       const byPrint = new Map<string, ListedComic>();
       for (const comic of this.#listed()) if (!byPrint.has(comic.fingerprint)) byPrint.set(comic.fingerprint, comic);
+      // A place saved for a comic that isn't listed (a Reader Launcher download) has to reach the server too, so it is asked
+      // about until it has an answer (BUG-087).
+      for (const comic of this.#store.allComics().values()) {
+        if (comic.lastReadAt && comic.pageCount && !saved.has(comic.fingerprint) && !byPrint.has(comic.fingerprint)) byPrint.set(comic.fingerprint, comic);
+      }
       this.#listedNow = byPrint;
       const wanted = [...byPrint.keys()].filter((fingerprint) => all || !saved.has(fingerprint));
       if (all) this.#lastAll = this.#now();

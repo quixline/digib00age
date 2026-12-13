@@ -417,3 +417,32 @@ test('a link broken by the server saying there is no such issue is asked about a
   ctx.service.breakLink({ server: 'http://s:9800', issue: 5, fingerprint: print(1), page: 0, status: 'unread', updatedAt: '2026-12-01T10:00:00.000Z' });
   assert.equal(ctx.store.matchAnswer(print(1)), undefined);
 });
+
+// A Reader Launcher download is never listed, but a place read in one still has to reach the server (BUG-087).
+const unlisted = (fingerprint: string, lastReadAt: string | null): DeviceComic => ({
+  fingerprint, name: 'u.cbz', location: '/cache/u.cbz', pageCount: 26, currentPage: 12, status: 'reading', lastReadAt,
+});
+
+test('a place saved for a comic that is not listed is asked about, and sent once the server says it has it', async () => {
+  const { store, service, asked, queued } = setup({ listed: [] });
+  store.saveComic(unlisted(print(1), '2026-12-13T14:08:01.072Z'));
+  await service.checkAll();
+  assert.deepEqual(asked, [[print(1)]]);
+  assert.deepEqual(queued.map((q) => [q.comic.fingerprint, q.comic.currentPage, q.issue]), [[print(1), 12, 5]]);
+});
+
+test('once it has an answer, or with nothing read in it, an unlisted comic is not asked about again', async () => {
+  const { store, service, asked } = setup({ listed: [] });
+  store.saveComic(unlisted(print(1), '2026-12-13T14:08:01.072Z'));
+  store.saveComic(unlisted(print(2), null));
+  await service.checkAll();
+  await service.checkAll();
+  assert.deepEqual(asked, [[print(1)]]);
+});
+
+test('a comic both listed and saved is asked about once', async () => {
+  const { store, service, asked } = setup({ listed: listed(print(1)) });
+  store.saveComic(unlisted(print(1), '2026-12-13T14:08:01.072Z'));
+  await service.checkAll();
+  assert.deepEqual(asked, [[print(1)]]);
+});
