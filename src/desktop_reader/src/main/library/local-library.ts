@@ -4,6 +4,7 @@
 import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { LocalChange, LocalFile, LocalFolder, LocalSnapshot } from '../../shared/types.ts';
+import { isLauncherDownload } from './launcher-downloads.ts';
 import type { DeviceStore, FileDetails } from './device-store.ts';
 import type { FileDetailsReader } from './file-details.ts';
 import type { FolderService } from './folder-service.ts';
@@ -57,6 +58,8 @@ export class LocalLibrary {
     this.#now = options.now ?? (() => new Date());
     this.#afterPass = options.afterPass ?? (() => {});
     this.#unreachable = options.unreachable ?? (() => false);
+    // An earlier version listed what the Reader Launcher handed over.
+    for (const { location } of store.opened()) if (isLauncherDownload(location)) store.removeOpened(location);
   }
 
   #entries(): Entry[] {
@@ -158,7 +161,10 @@ export class LocalLibrary {
     return this.#store.knowsLocation(location);
   }
 
-  /** Lists comics opened on their own (opening, dropping or adding them), newest last in [paths]. Returns how many were newly listed, and how many weren't comics. */
+  /**
+   * Lists comics opened on their own (opening, dropping or adding them), newest last in [paths]. Returns how many were newly listed, and
+   * how many weren't comics. A Reader Launcher download is temporary, so it isn't listed.
+   */
   async listOpened(paths: readonly string[]): Promise<{ added: number; already: number; refused: number; locations: string[] }> {
     let added = 0;
     let already = 0;
@@ -170,6 +176,7 @@ export class LocalLibrary {
         continue;
       }
       const location = await canonicalPath(path);
+      if (isLauncherDownload(location)) continue;
       const inFolder = this.#store.allFolderFiles().some((f) => f.file.location === location);
       const known = inFolder || this.#store.opened().some((f) => f.location === location);
       if (known) already++;
