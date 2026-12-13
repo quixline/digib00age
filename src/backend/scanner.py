@@ -406,6 +406,19 @@ def _resolve_pending_thumbnails(pending: list[tuple[Future, Issue]]):
 # Single-file scan (called for new files and changed files)
 # ---------------------------------------------------------------------------
 
+def _count_pages(file_path: str) -> Optional[int]:
+    """How many pictures the archive holds, or None if it can't be opened."""
+    try:
+        with archive_formats._opener(file_path) as archive:
+            return sum(
+                1 for n in archive.namelist()
+                if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif"))
+                and not archive_formats.is_macos_junk_entry(n)
+            )
+    except Exception:
+        return None
+
+
 def _parse_cbz(file_path: str) -> tuple[dict, str]:
     """
     Open a CBZ or CBR and parse its ComicInfo.xml (SPEC.md §6.1 — CBR added
@@ -467,7 +480,7 @@ def _parse_cbz(file_path: str) -> tuple[dict, str]:
             "age_rating": None,
             "language": None,
             "black_and_white": False,
-            "page_count": None,
+            "page_count": _count_pages(file_path),
             "count": None,
             "genres": [],
             "credits": {role: [] for role in _CREDIT_TAGS},
@@ -475,16 +488,7 @@ def _parse_cbz(file_path: str) -> tuple[dict, str]:
 
     # --- Full XML parse ---
     # Verify actual image count vs XML page_count
-    actual_page_count = None
-    try:
-        with archive_formats._opener(file_path) as archive:
-            actual_page_count = sum(
-                1 for n in archive.namelist()
-                if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif"))
-                and not archive_formats.is_macos_junk_entry(n)
-            )
-    except Exception:
-        pass
+    actual_page_count = _count_pages(file_path)
 
     xml_page_count = _int(root_el, "PageCount")
     page_count = actual_page_count if actual_page_count is not None else xml_page_count
@@ -709,6 +713,16 @@ def scan_single_file(file_path: str, db: Session, details: dict | None = None,
                 fingerprint = _fingerprint_for(file_path)
                 if fingerprint is not None:
                     existing.page_fingerprint = fingerprint
+                    if commit:
+                        db.commit()
+                    else:
+                        db.flush()
+            # Comics without ComicInfo.xml scanned before they had their
+            # pages counted (BUG-088).
+            if existing.page_count is None:
+                pages = _count_pages(file_path)
+                if pages is not None:
+                    existing.page_count = pages
                     if commit:
                         db.commit()
                     else:
