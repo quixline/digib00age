@@ -253,19 +253,27 @@ def get_library(
 
     result = []
     for series_name, issues in sorted(series_map.items(), key=lambda x: title_sort_key(x[0])):
-        # BUG-034: a partially-queued series (some but not all of its issues
-        # queued) has no scoped series-page destination to send the user to —
-        # the series page always shows the whole series — so each queued
-        # issue gets its own direct-to-issue card instead of one misleading
-        # aggregate card that would silently fall back to the full series.
-        # A fully-queued series (every issue in it queued) still gets the
-        # normal aggregate series card below, since in that case the series
-        # page and the queue show the same issues anyway.
-        if reading_queue_scoped and len(issues) < series_totals.get(series_name, len(issues)):
-            issues_sorted = sorted(
-                issues,
-                key=lambda i: (float(i.number) if i.number and _is_numeric(i.number) else 9999, i.id)
-            )
+        issues_sorted = sorted(
+            issues,
+            key=lambda i: (float(i.number) if i.number and _is_numeric(i.number) else 9999, i.id)
+        )
+        cover_issue = issues_sorted[0]
+
+        # Some groups get a direct-to-issue card for each issue instead of one
+        # aggregate card:
+        # - BUG-034: a partially-queued series (some but not all of its issues
+        #   queued) has no scoped series-page destination to send the user to —
+        #   the series page always shows the whole series — so an aggregate
+        #   card would silently fall back to the full series. A fully-queued
+        #   series still gets the aggregate card, since the series page and
+        #   the queue show the same issues anyway.
+        # - BUG-089: clients treat a Singles card as one comic, so two that
+        #   share a name (two copies of a file, say) need a card each. Judged
+        #   on the whole group, so a search that leaves one of them doesn't
+        #   bring the other back as "up next".
+        part_queued = reading_queue_scoped and len(issues) < series_totals.get(series_name, len(issues))
+        separate_singles = cover_issue.format_group == "Singles" and len(full_series_issues[series_name]) > 1
+        if part_queued or separate_singles:
             for issue in issues_sorted:
                 status = read_map.get(issue.id, "unread")
                 result.append({
@@ -309,11 +317,6 @@ def get_library(
                     "latest_month": issue.month,
                 })
             continue
-
-        cover_issue = sorted(
-            issues,
-            key=lambda i: (float(i.number) if i.number and _is_numeric(i.number) else 9999, i.id)
-        )[0]
 
         unread_count = sum(
             1 for i in issues if read_map.get(i.id, "unread") == "unread"
