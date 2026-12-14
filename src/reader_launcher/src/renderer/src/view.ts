@@ -1,5 +1,5 @@
 // The words on the status card.
-import type { Status } from '../../shared/types.ts';
+import type { Settings, Status } from '../../shared/types.ts';
 
 export interface StatusView {
   error: boolean;
@@ -13,6 +13,12 @@ export interface StatusView {
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1024 ** 2)} MB`;
 const programName = (path: string) => path.split(/[\\/]/).pop()!.replace(/\.exe$/i, '');
+
+/** The Reader program box. Clear is only for a program the person chose; the default one can't be cleared. */
+export const readerField = ({ externalReader, defaultReader }: Settings) => ({
+  text: externalReader ?? 'None chosen',
+  canClear: !!externalReader && !defaultReader,
+});
 
 export function describeStatus(status: Status, readerPath: string | null): StatusView {
   const view = { error: false, detail: '', progress: null, offerChoose: false, waiting: '' };
@@ -28,7 +34,7 @@ export function describeStatus(status: Status, readerPath: string | null): Statu
     }
     case 'done': {
       const where = readerPath ? `In ${programName(readerPath)}. ` : '';
-      return { ...view, heading: status.text, detail: `${where}This window then minimises.` };
+      return { ...view, heading: status.text, detail: `${where}This window then goes to the tray.` };
     }
     case 'error':
       return { ...view, error: true, heading: "Couldn't open that comic", detail: status.text };

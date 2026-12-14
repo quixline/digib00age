@@ -10,7 +10,8 @@ export interface SettingsStore {
   remove(origin: string): Settings;
 }
 
-export function createSettingsStore(file: string): SettingsStore {
+/** `defaultReader` is the program to use while none has been chosen. It is looked for each time and never saved. */
+export function createSettingsStore(file: string, defaultReader: () => string | null = () => null): SettingsStore {
   const stored = createJsonFile<Settings>(file, (data) => {
     const reader = data?.externalReader;
     const servers = data?.trustedServers;
@@ -19,20 +20,24 @@ export function createSettingsStore(file: string): SettingsStore {
       trustedServers: Array.isArray(servers) ? servers.filter((s): s is string => typeof s === 'string') : [],
     };
   });
-  const get = stored.read;
+  const withDefault = (settings: Settings): Settings => {
+    const fallback = settings.externalReader ? null : defaultReader();
+    return fallback ? { ...settings, externalReader: fallback, defaultReader: true } : settings;
+  };
+  const save = (settings: Settings) => withDefault(stored.write(settings));
 
   return {
-    get,
+    get: () => withDefault(stored.read()),
     damaged: stored.damaged,
-    setExternalReader: (path) => stored.write({ ...get(), externalReader: path }),
+    setExternalReader: (path) => save({ ...stored.read(), externalReader: path }),
     trust(origin) {
-      const settings = get();
-      if (settings.trustedServers.includes(origin)) return settings;
-      return stored.write({ ...settings, trustedServers: [...settings.trustedServers, origin] });
+      const settings = stored.read();
+      if (settings.trustedServers.includes(origin)) return withDefault(settings);
+      return save({ ...settings, trustedServers: [...settings.trustedServers, origin] });
     },
     remove(origin) {
-      const settings = get();
-      return stored.write({ ...settings, trustedServers: settings.trustedServers.filter((s) => s !== origin) });
+      const settings = stored.read();
+      return save({ ...settings, trustedServers: settings.trustedServers.filter((s) => s !== origin) });
     },
   };
 }

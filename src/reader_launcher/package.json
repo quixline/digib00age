@@ -36,7 +36,9 @@
       "buildResources": "assets"
     },
     "files": [
-      "out/**"
+      "out/**",
+      "assets/icon.ico",
+      "assets/icon.png"
     ],
     "protocols": [
       {

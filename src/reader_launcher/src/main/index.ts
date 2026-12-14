@@ -1,6 +1,6 @@
 // The Electron part: the window, the link scheme and the wiring. The behaviour
 // itself is in the modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, session, Tray } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,13 +11,17 @@ import type { Status } from '../shared/types.ts';
 import { watchForAttention, type AttentionDeps } from './attention.ts';
 import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload } from './download.ts';
 import { addServer, changeSettings, createLinkHandler } from './handler.ts';
-import { openExternal, programExists } from './launch.ts';
+import { defaultReader, openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
 import { protocolRegistration, rendererTarget } from './startup.ts';
+import { comesOutOfTray, keepInTray, trayMenu } from './tray.ts';
 
 const TITLE = 'digib00age Reader Launcher';
 // Long enough to read, and for the reader's own window to come up first.
-const MINIMISE_AFTER_MS = 1500;
+const HIDE_AFTER_MS = 1500;
+
+// Held here: a tray icon nothing refers to is removed.
+let tray: Tray | undefined;
 
 function run(): void {
   // Only the app's own page may send a message to this process, and no page is given a permission.
@@ -30,7 +34,9 @@ function run(): void {
   guardIpc(ipcMain, (event) => senderIsOwnPage(event, pageRules));
   app.on('web-contents-created', (_event, contents) => contents.on('will-attach-webview', (event) => event.preventDefault()));
 
-  const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
+  const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'), () =>
+    defaultReader(process.platform, programExists),
+  );
   const downloads = downloadsFolder({
     platform: process.platform,
     temp: app.getPath('temp'),
@@ -40,18 +46,21 @@ function run(): void {
 
   let window: BrowserWindow;
   let status: Status = { kind: 'idle' };
-  let minimising: NodeJS.Timeout | undefined;
+  let hiding: NodeJS.Timeout | undefined;
+  let inTray = false;
+  let quitting = false;
 
   function report(next: Status): void {
     status = next;
-    clearTimeout(minimising);
+    clearTimeout(hiding);
     if (window.isDestroyed()) return;
     window.webContents.send('status', next);
-    if (next.kind === 'done') minimising = setTimeout(() => window.minimize(), MINIMISE_AFTER_MS);
+    if (next.kind === 'done') hiding = setTimeout(() => window.hide(), HIDE_AFTER_MS);
+    else if (inTray && comesOutOfTray(next.kind)) bringForward();
   }
 
   function bringForward(): void {
-    clearTimeout(minimising);
+    clearTimeout(hiding);
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
@@ -120,8 +129,21 @@ function run(): void {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.once('ready-to-show', () => window.show());
+    keepInTray(window, () => quitting);
+    window.on('hide', () => (inTray = true));
+    window.on('show', () => (inTray = false));
     if (target.kind === 'url') void window.loadURL(target.url);
     else void window.loadFile(target.file);
+  }
+
+  function createTray(): void {
+    const icon = join(import.meta.dirname, '../../assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+    const picture = nativeImage.createFromPath(icon);
+    // The .ico holds its own small sizes; a Linux panel is given one it doesn't have to shrink.
+    tray = new Tray(process.platform === 'win32' ? picture : picture.resize({ width: 24, height: 24 }));
+    tray.setToolTip(TITLE);
+    tray.setContextMenu(Menu.buildFromTemplate(trayMenu(bringForward, () => app.quit())));
+    tray.on('click', bringForward);
   }
 
   ipcMain.handle('getState', () => ({ settings: settings.get(), status }));
@@ -154,6 +176,7 @@ function run(): void {
     const link = findLinkInArgv(argv);
     if (link) void handle(link);
   });
+  app.on('before-quit', () => (quitting = true));
   app.on('window-all-closed', () => app.quit());
 
   void app.whenReady().then(async () => {
@@ -167,6 +190,7 @@ function run(): void {
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     Menu.setApplicationMenu(null);
     createWindow();
+    createTray();
     if (settings.get() && settings.damaged()) {
       report({
         kind: 'error',

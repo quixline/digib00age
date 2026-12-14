@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
-import { openExternal, startFailureText } from '../src/main/launch.ts';
+import { defaultReader, openExternal, startFailureText } from '../src/main/launch.ts';
 
 function scratch(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'db00-launch-'));
@@ -67,4 +67,17 @@ test('a file that is not really a program says so, not that it is missing', asyn
     assert.doesNotMatch(error.message, /still there/);
     return true;
   });
+});
+
+// The Desktop Reader's .deb installs it here, so it is the reader to use when none has been chosen.
+const readerPackage = JSON.parse(readFileSync(new URL('../../desktop_reader/package.json', import.meta.url), 'utf8'));
+const installed = `/usr/bin/${readerPackage.build.linux.executableName}`;
+
+test("on Linux the installed Desktop Reader is the default reader program", () => {
+  assert.equal(defaultReader('linux', (path) => path === installed), installed);
+});
+
+test('there is no default reader on Linux without it, or on Windows', () => {
+  assert.equal(defaultReader('linux', () => false), null);
+  assert.equal(defaultReader('win32', () => true), null);
 });

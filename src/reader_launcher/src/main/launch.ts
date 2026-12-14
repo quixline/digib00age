@@ -12,6 +12,14 @@ export function programExists(program: string): boolean {
   }
 }
 
+/** Where the Desktop Reader's .deb puts it. */
+const LINUX_READER = '/usr/bin/digib00age-reader';
+
+/** The reader to use when none has been chosen: the installed Desktop Reader, on Linux, where its path is fixed. */
+export function defaultReader(platform: NodeJS.Platform, exists: (program: string) => boolean): string | null {
+  return platform === 'linux' && exists(LINUX_READER) ? LINUX_READER : null;
+}
+
 /** What to tell the person when the reader program wouldn't start, by the kind of failure. */
 export function startFailureText(program: string, code: string | undefined): string {
   const start = `Couldn't start ${program}.`;

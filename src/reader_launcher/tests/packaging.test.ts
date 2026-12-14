@@ -101,3 +101,7 @@ test("only the app's own page may message the main process, no permission is eve
   // the guard goes in before the first handler is registered
   assert.ok(main.indexOf('guardIpc(') < main.indexOf('ipcMain.handle('), 'guardIpc must come before the first ipcMain.handle');
 });
+
+test('the pictures the tray icon is made from go into the package', () => {
+  for (const icon of ['assets/icon.ico', 'assets/icon.png']) assert.ok(build.files.includes(icon), icon);
+});

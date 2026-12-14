@@ -90,3 +90,29 @@ test('a settings file that cannot be written says so plainly', (t) => {
   const store = createSettingsStore(join(blocker, 'settings.json'));
   assert.throws(() => store.trust('http://a'), /Couldn't save your settings/);
 });
+
+const DEFAULT = '/usr/bin/digib00age-reader';
+
+test('with no reader chosen the default one is used, and marked as the default', (t) => {
+  const store = createSettingsStore(settingsFile(t), () => DEFAULT);
+  assert.deepEqual(store.get(), { externalReader: DEFAULT, trustedServers: [], defaultReader: true });
+});
+
+test('a chosen reader wins over the default, and clearing goes back to it', (t) => {
+  const store = createSettingsStore(settingsFile(t), () => DEFAULT);
+  assert.deepEqual(store.setExternalReader('/usr/bin/CDisplayEx'), { externalReader: '/usr/bin/CDisplayEx', trustedServers: [] });
+  assert.deepEqual(store.setExternalReader(null), { externalReader: DEFAULT, trustedServers: [], defaultReader: true });
+});
+
+test('the default is never saved as a choice, so it follows what is installed', (t) => {
+  const file = settingsFile(t);
+  let there: string | null = DEFAULT;
+  const store = createSettingsStore(file, () => there);
+  assert.equal(store.trust('http://a').externalReader, DEFAULT);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).externalReader, null);
+  assert.equal(store.remove('http://a').externalReader, DEFAULT);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).externalReader, null);
+
+  there = null; // uninstalled
+  assert.deepEqual(store.get(), empty);
+});

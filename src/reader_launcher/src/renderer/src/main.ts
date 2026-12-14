@@ -1,5 +1,5 @@
 import type { ReaderApi, Settings, Status } from '../../shared/types.ts';
-import { describeStatus } from './view.ts';
+import { describeStatus, readerField } from './view.ts';
 import './style.css';
 
 declare global {
@@ -45,8 +45,9 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
 }
 
 function showSettings(): void {
-  element('program').textContent = settings.externalReader ?? 'None chosen';
-  element<HTMLButtonElement>('clear').disabled = !settings.externalReader;
+  const field = readerField(settings);
+  element('program').textContent = field.text;
+  element<HTMLButtonElement>('clear').disabled = !field.canClear;
   element('no-servers').hidden = settings.trustedServers.length > 0;
   addForm.classList.toggle('divided', settings.trustedServers.length > 0);
 

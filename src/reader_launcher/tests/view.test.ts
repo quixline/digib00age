@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeStatus } from '../src/renderer/src/view.ts';
+import { describeStatus, readerField } from '../src/renderer/src/view.ts';
 
 const MB = 1024 ** 2;
 
@@ -37,7 +37,7 @@ for (const path of ['C:\\Program Files\\CDisplayEx\\CDisplayEx.exe', '/usr/bin/C
   test(`handed over names the program: ${path}`, () => {
     const view = describeStatus({ kind: 'done', text: 'Opened Alpha #1' }, path);
     assert.equal(view.heading, 'Opened Alpha #1');
-    assert.equal(view.detail, 'In CDisplayEx. This window then minimises.');
+    assert.equal(view.detail, 'In CDisplayEx. This window then goes to the tray.');
   });
 }
 
@@ -64,4 +64,13 @@ test('links waiting behind a download are counted, apart from the progress so th
   assert.equal(two.waiting, '2 more waiting');
   const none = describeStatus({ kind: 'working', text: 'Downloading Alpha #1', received: 3 * MB }, null);
   assert.equal(none.waiting, '');
+});
+
+test('the reader program box says where the program is, and Clear is for a chosen one', () => {
+  assert.deepEqual(readerField({ externalReader: null, trustedServers: [] }), { text: 'None chosen', canClear: false });
+  assert.deepEqual(readerField({ externalReader: '/opt/reader', trustedServers: [] }), { text: '/opt/reader', canClear: true });
+  assert.deepEqual(
+    readerField({ externalReader: '/usr/bin/digib00age-reader', trustedServers: [], defaultReader: true }),
+    { text: '/usr/bin/digib00age-reader', canClear: false },
+  );
 });

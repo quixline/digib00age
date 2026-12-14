@@ -171,3 +171,27 @@ test('the licence texts shown in About are the real licences', () => {
 test('small fonts and images are never turned into data: URLs, which the page policy would refuse', () => {
   assert.match(readFileSync(new URL('electron.vite.config.ts', root), 'utf8'), /assetsInlineLimit: 0/);
 });
+
+// BUG-090: electron-builder writes the file types, but not the entries Windows' Default apps page lists apps from.
+const hookUrl = new URL('assets/installer.nsh', root);
+const hook = existsSync(hookUrl) ? readFileSync(hookUrl, 'utf8') : '';
+const macroBody = (name: string): string => hook.match(new RegExp(`!macro ${name}\\r?\\n([\\s\\S]*?)!macroend`))?.[1] ?? '';
+const OURS = 'Software\\digib00age Reader';
+
+test('the installer lists the reader in Windows Default apps, for both comic types', () => {
+  const install = macroBody('customInstall');
+  assert.ok(install.includes(`WriteRegStr HKCU "Software\\RegisteredApplications" "digib00age Reader" "${OURS}\\Capabilities"`));
+  assert.ok(install.includes(`WriteRegStr HKCU "${OURS}\\Capabilities" "ApplicationName" "digib00age Reader"`));
+  assert.ok(install.includes(`WriteRegStr HKCU "${OURS}\\Capabilities" "ApplicationDescription"`));
+  // Each extension points at the file type electron-builder registers, which it names after the association.
+  for (const a of build.fileAssociations) {
+    assert.ok(install.includes(`WriteRegStr HKCU "${OURS}\\Capabilities\\FileAssociations" ".${a.ext}" "${a.name}"`), a.ext);
+  }
+});
+
+test('uninstalling takes the reader off that list again', () => {
+  const uninstall = macroBody('customUnInstall');
+  assert.ok(uninstall.includes('DeleteRegValue HKCU "Software\\RegisteredApplications" "digib00age Reader"'));
+  assert.ok(uninstall.includes(`DeleteRegKey HKCU "${OURS}\\Capabilities"`));
+  assert.ok(uninstall.includes(`DeleteRegKey /ifempty HKCU "${OURS}"`));
+});

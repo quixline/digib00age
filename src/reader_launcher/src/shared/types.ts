@@ -8,6 +8,8 @@ export type LinkResult = { ok: true; link: DesktopLink } | { ok: false; reason: 
 export interface Settings {
   externalReader: string | null;
   trustedServers: string[];
+  /** Set when nothing has been chosen and externalReader is the reader found where its installer puts it. */
+  defaultReader?: true;
 }
 
 export interface IssueInfo {
