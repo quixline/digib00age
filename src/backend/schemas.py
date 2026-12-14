@@ -207,6 +207,8 @@ class SeriesCardOut(BaseModel):
     unread_count: int
     read_count: int
     reading_count: int
+    # 0-100 through the card's issues, part-read ones counted by their pages.
+    progress_percent: int = 0
     cover_issue_id: int
     cover_path: str
     publisher: str | None

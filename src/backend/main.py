@@ -5,6 +5,7 @@ All paths come from config.json — nothing is hardcoded here.
 """
 
 import hashlib
+import re
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -174,9 +175,8 @@ if FRONTEND_DIR.exists():
     # BUG-032: browsers apply heuristic freshness caching to responses with no
     # explicit Cache-Control, and can silently reuse a stale cached page/asset
     # on normal navigation even after the underlying file changed. no-cache
-    # forces revalidation via the Last-Modified/ETag FileResponse/StaticFiles
-    # already send — a 304 still comes back for genuinely unchanged content,
-    # so this isn't a full cache-disable, just a correctness fix.
+    # forces revalidation: static files still answer 304 when unchanged, and
+    # pages (rebuilt per request, below) are simply sent again.
     class NoCacheStaticFiles(StaticFiles):
         def file_response(self, *args, **kwargs):
             response = super().file_response(*args, **kwargs)
@@ -187,66 +187,87 @@ if FRONTEND_DIR.exists():
     app.mount("/static", NoCacheStaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
     # Serve the HTML pages at their short URLs
-    from fastapi.responses import FileResponse, Response
+    from fastapi.responses import HTMLResponse, Response
     from fastapi import Request
 
     _NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
 
+    # The address a page asks for a script or stylesheet by also names which
+    # copy of the file it means. Back loads a page from the browser's cache
+    # without asking this server, so a plain address let a page from before an
+    # update run scripts from after it, and draw nothing.
+    _ASSET_REFERENCE = re.compile(r"""(["'])(/static/[^"'?]+\.(?:js|css))\1""")
+
+    def _versioned_assets(text: str) -> str:
+        def stamp(match):
+            quote, url = match.groups()
+            try:
+                stat = (FRONTEND_DIR / url.removeprefix("/static/")).stat()
+            except OSError:
+                return match.group(0)
+            return f"{quote}{url}?v={stat.st_mtime_ns:x}-{stat.st_size:x}{quote}"
+
+        return _ASSET_REFERENCE.sub(stamp, text)
+
+    def _page(filename: str) -> HTMLResponse:
+        text = (FRONTEND_DIR / filename).read_text(encoding="utf-8")
+        return HTMLResponse(_versioned_assets(text), headers=_NO_CACHE_HEADERS)
+
     @app.get("/", include_in_schema=False)
     async def home():
-        return FileResponse(str(FRONTEND_DIR / "index.html"), headers=_NO_CACHE_HEADERS)
+        return _page("index.html")
 
     @app.get("/series/{issue_id}", include_in_schema=False)
     async def series_page(issue_id: int):
-        return FileResponse(str(FRONTEND_DIR / "series.html"), headers=_NO_CACHE_HEADERS)
+        return _page("series.html")
 
     @app.get("/issue/{issue_id}", include_in_schema=False)
     async def issue_page(issue_id: int):
-        return FileResponse(str(FRONTEND_DIR / "issue.html"), headers=_NO_CACHE_HEADERS)
+        return _page("issue.html")
 
     @app.get("/reader/{issue_id}", include_in_schema=False)
     async def reader_page(issue_id: int):
-        return FileResponse(str(FRONTEND_DIR / "reader.html"), headers=_NO_CACHE_HEADERS)
+        return _page("reader.html")
 
     @app.get("/admin", include_in_schema=False)
     async def admin_page():
-        return FileResponse(str(FRONTEND_DIR / "admin.html"), headers=_NO_CACHE_HEADERS)
+        return _page("admin.html")
 
     @app.get("/guide", include_in_schema=False)
     async def guide_page():
-        return FileResponse(str(FRONTEND_DIR / "guide.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide.html")
 
     @app.get("/guide/installing", include_in_schema=False)
     async def guide_installing_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-installing.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-installing.html")
 
     @app.get("/guide/library", include_in_schema=False)
     async def guide_library_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-library.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-library.html")
 
     @app.get("/guide/admin", include_in_schema=False)
     async def guide_admin_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-admin.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-admin.html")
 
     @app.get("/guide/editor", include_in_schema=False)
     async def guide_editor_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-editor.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-editor.html")
 
     @app.get("/guide/editor-basic", include_in_schema=False)
     async def guide_editor_basic_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-editor-basic.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-editor-basic.html")
 
     @app.get("/guide/editor-full", include_in_schema=False)
     async def guide_editor_full_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-editor-full.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-editor-full.html")
 
     @app.get("/guide/editor-mobile", include_in_schema=False)
     async def guide_editor_mobile_page():
-        return FileResponse(str(FRONTEND_DIR / "guide-editor-mobile.html"), headers=_NO_CACHE_HEADERS)
+        return _page("guide-editor-mobile.html")
 
     @app.get("/editor", include_in_schema=False)
     async def editor_full_page():
-        return FileResponse(str(FRONTEND_DIR / "editor_full.html"), headers=_NO_CACHE_HEADERS)
+        return _page("editor_full.html")
 
     def _frontend_asset_version() -> str:
         # Hash of every file under frontend/ (path + size + mtime) — changes
@@ -307,6 +328,8 @@ self.addEventListener('activate', (event) => {
         else:
             sw_source = (FRONTEND_DIR / "sw.js").read_text(encoding="utf-8")
             sw_source = sw_source.replace("ASSET_VERSION_TOKEN", _frontend_asset_version())
+            # The offline copy is matched by full address, so store the same ones.
+            sw_source = _versioned_assets(sw_source)
         return Response(
             content=sw_source,
             media_type="application/javascript",

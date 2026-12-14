@@ -11,6 +11,15 @@ function coverPercent(state, done, total) {
   return Math.min(100, Math.round(((done || 0) / total) * 100));
 }
 
+/** A library card's bar. `linksToIssue` cards stand for one issue and go by its pages; a
+    series uses the server's figure, or its finished issues if the server has none. */
+function cardPercent(card, state, linksToIssue) {
+  if (state !== 'state-part-read') return coverPercent(state);
+  if (linksToIssue && card.page_count > 0) return coverPercent(state, card.current_page, card.page_count);
+  if (!linksToIssue && card.progress_percent != null) return card.progress_percent;
+  return coverPercent(state, card.read_count, card.issue_count);
+}
+
 const COVER_MARKS = {
   fav:  { icon: 'star', label: 'Favourite' },
   flag: { icon: 'flag', label: 'Flagged for review' },
@@ -53,4 +62,4 @@ function addCoverMarks(box, { favourite, flagged, percent }) {
   setCoverBar(box, percent);
 }
 
-if (typeof module !== 'undefined') module.exports = { coverPercent };
+if (typeof module !== 'undefined') module.exports = { cardPercent, coverPercent };

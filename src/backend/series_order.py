@@ -72,3 +72,24 @@ def series_status_flags(*, issue_count: int, unread_count: int, read_count: int,
         "match_reading": reading_count > 0 or up_next_issue_id is not None,
         "match_read": read_count > 0,
     }
+
+
+def series_progress_percent(issues, status_by_issue_id, page_by_issue_id) -> int:
+    """How far through a card's issues the reader is, 0 to 100, for its cover's
+    bar. A read issue counts as one; a part-read one as the share of its pages
+    reached. Anything started shows at least 1, and only all-read shows 100.
+    Decided here so the three apps can't work it out differently."""
+    done = 0.0
+    finished = 0
+    for issue in issues:
+        status = status_by_issue_id.get(issue.id, "unread")
+        if status == "read":
+            done += 1
+            finished += 1
+        elif status == "reading" and issue.page_count:
+            done += min(page_by_issue_id.get(issue.id, 0) / issue.page_count, 1)
+    if not done:
+        return 0
+    if finished == len(issues):
+        return 100
+    return min(99, max(1, round(done / len(issues) * 100)))

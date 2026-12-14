@@ -13,7 +13,8 @@
   line-height: 1;
 }
 .dg-mark[hidden] { display: none; }
-.dg-mark svg { display: block; width: 13px; height: 13px; }
+/* The drawings leave their own gap, so they are given the whole disc. */
+.dg-mark svg { display: block; width: 100%; height: 100%; }
 .dg-fav { top: 6px; right: 6px; background: var(--dg-disc-dark); color: var(--dg-star); }
 /* Clear of the progress bar. */
 .dg-flag { right: 6px; bottom: 9px; background: var(--dg-disc-light); color: var(--dg-flag); }

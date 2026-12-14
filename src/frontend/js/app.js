@@ -1929,13 +1929,7 @@ function buildCoverCard(s) {
   img.onerror = () => { img.replaceWith(el('div', 'cover-placeholder', '📖')); };
   wrap.appendChild(img);
   wrap.appendChild(buildSelectDot(s.series_anchor_id, selectKind));
-  // Singles cards use real page-level progress (current_page/page_count):
-  // read_count/issue_count can only ever be 0% or 100% for a single issue.
-  // Series cards keep the issue-count aggregate.
-  const byPage = linksToIssue && s.page_count > 0;
-  const percent = coverPercent(state,
-    byPage ? s.current_page : s.read_count,
-    byPage ? s.page_count   : s.issue_count);
+  const percent = cardPercent(s, state, linksToIssue);
   addCoverMarks(wrap, { favourite: s.favorites, flagged: s.flagged_for_review, percent });
 
   const info = el('div', 'cover-info');

@@ -64,6 +64,7 @@ function card(over: Partial<LibraryCard> = {}): LibraryCard {
     summary: null,
     pageCount: null,
     currentPage: 0,
+    seriesPercent: null,
     linkAsIssue: false,
     number: null,
     latestYear: null,
@@ -232,6 +233,9 @@ test('read state and progress follow the web card', () => {
   assert.equal(progressPercent(card({ formatGroup: 'Singles', issueCount: 1, pageCount: 40, currentPage: 10 })), 25);
   assert.equal(progressPercent(card({ linkAsIssue: true, issueCount: 3, pageCount: 20, currentPage: 40 })), 100);
   assert.equal(progressPercent(card({ issueCount: 0 })), 0);
+  // The server's figure counts part-read issues; a single issue still goes by its own pages.
+  assert.equal(progressPercent(card({ issueCount: 4, readCount: 1, seriesPercent: 38 })), 38);
+  assert.equal(progressPercent(card({ formatGroup: 'Singles', pageCount: 40, currentPage: 10, seriesPercent: 38 })), 25);
 });
 
 test('the bar at the foot of a cover is full when read, as far as it has got when part-read, and absent when unread', () => {

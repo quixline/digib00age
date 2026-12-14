@@ -59,4 +59,28 @@ void main() {
       expect(someRead.matchRead, isTrue);
     });
   });
+
+  group('Series progress', () {
+    test('is the server figure, which counts part-read issues', () {
+      final s = Series.fromJson(card(issueCount: 4, read: 1, unread: 2, reading: 1,
+          extra: {'progress_percent': 38}));
+      expect(s.progressPercent, 38);
+    });
+
+    test('older server without the figure: finished issues only', () {
+      final s = Series.fromJson(card(issueCount: 4, read: 1, unread: 3));
+      expect(s.progressPercent, 25);
+    });
+
+    test('a single issue still goes by its own pages', () {
+      final s = Series.fromJson(card(issueCount: 1, read: 0, unread: 0, reading: 1,
+          extra: {
+            'format_group': 'Singles',
+            'page_count': 40,
+            'current_page': 10,
+            'progress_percent': 38,
+          }));
+      expect(s.progressPercent, 25);
+    });
+  });
 }

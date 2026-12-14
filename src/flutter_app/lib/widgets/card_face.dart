@@ -97,7 +97,8 @@ class _Mark extends StatelessWidget {
           height: AppMarks.size,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: disc, shape: BoxShape.circle),
-          child: DigIcon(icon, size: 13, color: colour),
+          // The drawings leave their own gap, so they are given the whole disc.
+          child: DigIcon(icon, size: AppMarks.size, color: colour),
         ),
       );
 }

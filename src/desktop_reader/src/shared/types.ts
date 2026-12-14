@@ -493,6 +493,8 @@ export interface LibraryCard {
   /** A Single's page count, and where the reader is in it. */
   pageCount: number | null;
   currentPage: number;
+  /** The server's 0 to 100 for a series, part-read issues included; null from an older server. */
+  seriesPercent: number | null;
   /** A card for one issue standing in a queue rather than a series: its number. */
   linkAsIssue: boolean;
   number: string | null;

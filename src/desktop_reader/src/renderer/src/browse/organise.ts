@@ -251,12 +251,12 @@ export function readState(c: LibraryCard): ReadState {
   return 'unread';
 }
 
-/** How far through, 0 to 100: a Single or a queued issue by its pages, a series by its issues. */
+/** How far through, 0 to 100: a Single or a queued issue by its pages, a series by the server's figure (or its finished issues). */
 export function progressPercent(c: LibraryCard): number {
   if ((c.formatGroup === 'Singles' || c.linkAsIssue) && c.pageCount && c.pageCount > 0) {
     return Math.min(100, Math.round((c.currentPage / c.pageCount) * 100));
   }
-  return c.issueCount === 0 ? 0 : Math.round((c.readCount / c.issueCount) * 100);
+  return c.seriesPercent ?? (c.issueCount === 0 ? 0 : Math.round((c.readCount / c.issueCount) * 100));
 }
 
 /** The bar at the foot of a cover: a percentage, or null for no bar. */
@@ -336,6 +336,7 @@ export function issueAsCard(issue: SeriesIssue, series: string): LibraryCard {
     summary: issue.summary,
     pageCount: issue.pageCount,
     currentPage: issue.currentPage,
+    seriesPercent: null,
     linkAsIssue: true,
     number: issue.number,
     latestYear: issue.year,

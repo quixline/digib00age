@@ -60,6 +60,7 @@ export function toCard(raw: unknown): LibraryCard | null {
     summary: text(raw.summary),
     pageCount: whole(raw.page_count),
     currentPage: count(raw.current_page),
+    seriesPercent: typeof raw.progress_percent === 'number' ? Math.min(100, count(raw.progress_percent)) : null,
     linkAsIssue: flag(raw.link_as_issue),
     number: text(raw.number),
     latestYear: whole(raw.latest_year) ?? whole(raw.year),

@@ -8,6 +8,10 @@ class Series {
   final int unreadCount;
   final int readCount;
   final int readingCount;
+
+  /// The server's 0 to 100 for a series, part-read issues included; null from
+  /// an older server.
+  final int? seriesPercent;
   // Which of the nav rail's Unread / Reading / Read lists this series belongs
   // to — decided once, server-side (backend/series_order.py
   // series_status_flags, returned on every GET /library card), so this app and
@@ -52,6 +56,7 @@ class Series {
     required this.writers,
     this.linkAsIssue = false,
     this.number,
+    this.seriesPercent,
   });
 
   factory Series.fromJson(Map<String, dynamic> json) {
@@ -85,6 +90,7 @@ class Series {
       writers: List<String>.from(json['writers'] as List? ?? []),
       linkAsIssue: json['link_as_issue'] as bool? ?? false,
       number: json['number'] as String?,
+      seriesPercent: json['progress_percent'] as int?,
     );
   }
 
@@ -96,14 +102,14 @@ class Series {
     return 'unread';
   }
 
-  // Mirrors frontend/js/app.js:1812-1821 — a Singles card's read_count/
-  // issue_count can only ever be 0% or 100% (there's only one issue), so it
-  // uses real page-level progress instead. Series cards keep the
-  // issue-count aggregate.
+  // Mirrors cardPercent() in frontend/js/coverMarks.js: a Singles card goes by
+  // its pages; a series by the server's figure, or its finished issues if the
+  // server has none.
   int get progressPercent {
     if (formatGroup == 'Singles' && pageCount != null && pageCount! > 0) {
       return ((currentPage / pageCount!) * 100).round().clamp(0, 100);
     }
-    return issueCount == 0 ? 0 : ((readCount / issueCount) * 100).round();
+    return seriesPercent ??
+        (issueCount == 0 ? 0 : ((readCount / issueCount) * 100).round());
   }
 }

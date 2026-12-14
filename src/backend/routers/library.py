@@ -32,7 +32,7 @@ from backend.database import get_db
 from backend.models import CustomTab, Issue, IssueCredit, IssueGenre, Person, ReadingProgress
 from backend.path_utils import cover_url, is_under, matches_field, matches_search, normalize_path, number_sort_key, title_sort_key
 from backend.routers.progress import _get_or_create_progress
-from backend.series_order import compute_up_next, series_status_flags
+from backend.series_order import compute_up_next, series_progress_percent, series_status_flags
 from backend.schemas import (
     ContinueReadingOut, DecadeCount, FormatCount, FuzzyMatchOut, GenreCount,
     IssueDetailOut, PersonCount, PublisherCount, RatingCount, SearchOut,
@@ -284,6 +284,7 @@ def get_library(
                     "unread_count": 1 if status == "unread" else 0,
                     "read_count": 1 if status == "read" else 0,
                     "reading_count": 1 if status == "reading" else 0,
+                    "progress_percent": series_progress_percent([issue], read_map, page_map),
                     "cover_issue_id": issue.id,
                     "cover_path": cover_url(issue),
                     "publisher": issue.publisher,
@@ -344,6 +345,7 @@ def get_library(
             "unread_count": unread_count,
             "read_count": read_count,
             "reading_count": reading_count,
+            "progress_percent": series_progress_percent(issues, read_map, page_map),
             "cover_issue_id": cover_issue.id,
             "cover_path": cover_url(cover_issue),
             "publisher": cover_issue.publisher,
