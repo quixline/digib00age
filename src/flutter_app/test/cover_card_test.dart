@@ -19,6 +19,7 @@ CoverCardData data({
   String state = 'unread',
   int percent = 0,
   bool favourite = false,
+  bool flagged = false,
   int? rating,
   List<String> genres = const ['Fiction', 'Horror'],
   VoidCallback? onTap,
@@ -31,6 +32,7 @@ CoverCardData data({
       state: state,
       progressPercent: percent,
       favourite: favourite,
+      flagged: flagged,
       rating: rating,
       genres: genres,
       onTap: onTap ?? () {},
@@ -65,6 +67,19 @@ BoxDecoration face(WidgetTester tester) => tester
 Color ribbonLine(WidgetTester tester) {
   final box = tester.widget<Container>(find.byKey(const Key('genre-ribbon')));
   return ((box.decoration! as BoxDecoration).border! as Border).bottom.color;
+}
+
+/// The cover's box: the Stack the marks and the bar sit in.
+Rect coverRect(WidgetTester tester) => tester.getRect(find.descendant(
+    of: find.byType(CardFace), matching: find.byType(AspectRatio)));
+
+void expectFlushBar(WidgetTester tester, Rect cover, double full) {
+  final track = tester.getRect(find.byKey(const Key('progress-track')));
+  final fill = tester.getRect(find.byKey(const Key('progress-fill')));
+  expect([track.left, track.right, track.bottom],
+      [cover.left, cover.right, cover.bottom]);
+  expect(track.height, AppMarks.barHeight);
+  expect(fill.width, closeTo(track.width * full, 0.01));
 }
 
 void expectFlushCover(WidgetTester tester) {
@@ -151,34 +166,49 @@ void main() {
       await pump(tester, CoverCard(data: data()));
 
       expect(ribbonLine(tester), AppColors.dark.accent);
-      expect(find.byKey(const Key('read-mark')), findsNothing);
-      expect(find.byKey(const Key('progress-fill')), findsNothing);
+      expect(find.byKey(const Key('progress-track')), findsNothing);
     });
 
-    testWidgets('part-read has a bar as full as the place reached',
+    testWidgets('part-read has a flush bar as full as the place reached',
         (tester) async {
       await pump(
           tester, CoverCard(data: data(state: 'progress', percent: 25)));
 
-      final track = tester.getSize(find.byKey(const Key('progress-track')));
-      final fill = tester.getSize(find.byKey(const Key('progress-fill')));
-      expect(fill.width, closeTo(track.width * 0.25, 0.01));
+      expectFlushBar(tester, coverRect(tester), 0.25);
       expect(find.bySemanticsLabel('25% Read'), findsOneWidget);
       expect(find.text('25% Read'), findsNothing);
       expect(ribbonLine(tester), AppColors.dark.readGreen);
     });
 
-    testWidgets('read has the dot and a green underline', (tester) async {
+    testWidgets('read has a full bar and a green underline', (tester) async {
       await pump(tester, CoverCard(data: data(state: 'read')));
 
-      expect(find.byKey(const Key('read-mark')), findsOneWidget);
+      expectFlushBar(tester, coverRect(tester), 1);
+      expect(find.bySemanticsLabel('Read'), findsOneWidget);
       expect(ribbonLine(tester), AppColors.dark.readGreen);
     });
 
-    testWidgets('marks a favourite', (tester) async {
+    testWidgets('marks a favourite with a star at the top right',
+        (tester) async {
       await pump(tester, CoverCard(data: data(favourite: true)));
 
       expect(find.bySemanticsLabel('Favourite'), findsOneWidget);
+      final cover = coverRect(tester);
+      final star = tester.getRect(find.byKey(const Key('favourite-mark')));
+      expect([cover.right - star.right, star.top - cover.top, star.width],
+          [6, 6, AppMarks.size]);
+      expect(find.byKey(const Key('flag-mark')), findsNothing);
+    });
+
+    testWidgets('marks a comic flagged for review at the bottom right',
+        (tester) async {
+      await pump(tester, CoverCard(data: data(flagged: true)));
+
+      expect(find.bySemanticsLabel('Flagged for review'), findsOneWidget);
+      final cover = coverRect(tester);
+      final flag = tester.getRect(find.byKey(const Key('flag-mark')));
+      expect([cover.right - flag.right, cover.bottom - flag.bottom, flag.width],
+          [6, 9, AppMarks.size]);
     });
 
     for (final width in [150.0, 160.0, 188.0]) {
@@ -229,6 +259,13 @@ void main() {
       expect(find.text('Fiction · Horror'), findsOneWidget);
       expect(find.text('25% Read'), findsOneWidget);
     });
+
+    testWidgets('has the bar at the foot of its cover', (tester) async {
+      await row(tester, data(state: 'progress', percent: 25));
+
+      expectFlushBar(
+          tester, tester.getRect(find.byKey(const Key('list-cover'))), 0.25);
+    });
   });
 
   group('device cards', () {
@@ -239,6 +276,7 @@ void main() {
 
       expect(face(tester).border, isNull);
       expectFlushCover(tester);
+      expectFlushBar(tester, coverRect(tester), 0.5);
       expect(find.bySemanticsLabel('50% Read'), findsOneWidget);
       expect(find.text('50% Read'), findsNothing);
       for (final words in ['Moons', 'Moons.cbz', 'Download']) {
@@ -311,6 +349,11 @@ void main() {
           libraryCount(series(
               {'issue_count': 1, 'link_as_issue': true, 'number': '4'})),
           '#4');
+    });
+
+    test('a title flagged for review says so', () {
+      expect(series({'flagged_for_review': true}).flagged, isTrue);
+      expect(series({}).flagged, isFalse);
     });
 
     test('a home strip card gives pages for a single, else the number', () {

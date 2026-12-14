@@ -150,7 +150,7 @@
 .rd-slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--rd-accent) var(--share), var(--rd-sunken) var(--share));
+  background: linear-gradient(90deg, var(--dg-progress) var(--share), var(--rd-sunken) var(--share));
 }
 .rd-slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; }
 
@@ -180,7 +180,7 @@
 .rd-menu .name { flex: 1; }
 .rd-menu .rd-key { min-width: 20px; text-align: center; font-size: 12px; background: var(--rd-canvas); color: var(--rd-text-2); }
 
-.rd-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--rd-accent); }
+.rd-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--dg-progress); }
 
 /* Scroll mode: every page in one column, in a window that scrolls. */
 .rd { color-scheme: dark; }

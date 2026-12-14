@@ -97,6 +97,7 @@ class _FolderScreenState extends State<FolderScreen> {
       state: issue.readStatus == 'read' ? 'read' : (isProgress ? 'progress' : 'unread'),
       progressPercent: progressPercent,
       favourite: issue.favorites,
+      flagged: issue.flagged,
       onTap: () => Navigator.of(context).pushNamed('/issue', arguments: issue.id),
     );
   }

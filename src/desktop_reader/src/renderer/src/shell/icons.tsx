@@ -12,4 +12,6 @@ export const CloseIcon = ({ size = 14 }: { size?: number }) => <Icon size={size}
 export const FileIcon = ({ size = 20 }: { size?: number }) => <Icon size={size}><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5" /></Icon>;
 export const FolderIcon = ({ size = 20 }: { size?: number }) => <Icon size={size}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Icon>;
 export const ServerIcon = ({ size = 20 }: { size?: number }) => <Icon size={size}><rect x="3" y="4" width="18" height="7" rx="1.5" /><rect x="3" y="13" width="18" height="7" rx="1.5" /><path d="M7 7.5h.01M7 16.5h.01" /></Icon>;
+export const StarIcon = ({ size = 13 }: { size?: number }) => <Icon size={size} fill><path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17l-5.6 3.2 1.2-6.3L3 9.6l6.3-.8z" /></Icon>;
+export const FlagIcon = ({ size = 13 }: { size?: number }) => <Icon size={size} width={2} fill><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></Icon>;
 // end tokens

@@ -102,19 +102,11 @@ class LocalFileCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     LocalCover(file.coverPath),
-                    if (file.favorite)
-                      const Positioned(
-                          left: 6, top: 6, child: FavouriteMark()),
-                    if (file.readState == 'reading')
-                      Positioned(
-                        left: 28,
-                        // Clear of the status badge, where there is one.
-                        right: file.status == null ? 28 : 38,
-                        bottom: 9,
-                        child: CardProgress(file.progressPercent),
-                      ),
-                    if (file.readState == 'read')
-                      const Positioned(right: 6, top: 6, child: ReadMark()),
+                    // No flag: the status badge has that corner.
+                    ...coverMarks(
+                        favourite: file.favorite,
+                        percent: barPercent(
+                            file.readState, file.progressPercent)),
                     if (file.status case final status?)
                       Positioned(
                           right: 6, bottom: 6, child: StatusBadge(status)),
@@ -168,7 +160,19 @@ class LocalFileRow extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                    width: 56, height: 84, child: LocalCover(file.coverPath)),
+                  width: 56,
+                  height: 84,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      LocalCover(file.coverPath),
+                      ...coverMarks(
+                          favourite: file.favorite,
+                          percent: barPercent(
+                              file.readState, file.progressPercent)),
+                    ],
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -197,13 +201,7 @@ class LocalFileRow extends StatelessWidget {
                 Text(file.supported ? progressWords(file) : unreadableLine(file),
                     style: text.label(size: 12, color: colors.cardTitle)),
                 const SizedBox(width: 16),
-                // The mark's and the badge's room is kept, so that the words
-                // line up.
-                SizedBox(
-                    width: 26,
-                    child: file.favorite
-                        ? const Center(child: FavouriteMark())
-                        : null),
+                // The badge's room is kept, so that the words line up.
                 switch (file.status) {
                   final status? => StatusBadge(status),
                   null => const SizedBox(width: 26),

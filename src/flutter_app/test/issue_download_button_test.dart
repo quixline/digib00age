@@ -23,6 +23,9 @@ import 'support/fakes.dart';
 
 class _PageApi extends FakeApi {
   String formatGroup = 'Series';
+  bool favourite = false;
+  bool flagged = false;
+  String readStatus = 'unread';
 
   @override
   Future<Issue> getIssue(int id) async => Issue.fromJson({
@@ -31,7 +34,9 @@ class _PageApi extends FakeApi {
         'number': '1',
         'title': 'Pilot',
         'format_group': formatGroup,
-        'favorites': false,
+        'favorites': favourite,
+        'flagged_for_review': flagged,
+        'read_status': readStatus,
       });
 
   @override
@@ -248,6 +253,30 @@ void main() {
 
     expect(find.text('foundry.cbz'), findsOneWidget);
     expect(find.text('✓ On this device'), findsOneWidget);
+  });
+
+  testWidgets('the cover carries the star, the flag and the bar',
+      (tester) async {
+    api
+      ..favourite = true
+      ..flagged = true
+      ..readStatus = 'read';
+    await hostIssue(tester);
+
+    expect(find.byKey(const Key('favourite-mark')), findsOneWidget);
+    expect(find.byKey(const Key('flag-mark')), findsOneWidget);
+    expect(find.byKey(const Key('progress-track')), findsOneWidget);
+    final words = tester.widget<Text>(find.text('★ In Favourites'));
+    expect(words.style!.color, AppColors.dark.favouriteText);
+  });
+
+  testWidgets('an unread comic has a cover with nothing on it',
+      (tester) async {
+    await hostIssue(tester);
+
+    expect(find.byKey(const Key('favourite-mark')), findsNothing);
+    expect(find.byKey(const Key('flag-mark')), findsNothing);
+    expect(find.byKey(const Key('progress-track')), findsNothing);
   });
 
   testWidgets('sits under Add to Favourites', (tester) async {

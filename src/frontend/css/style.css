@@ -889,13 +889,6 @@ select.filter-select:focus,
   object-position: center top;
 }
 
-/* List View drops the thumbnail progress-bar overlay entirely — the
-   list-progress-text line below (~line 969) is the only reading-progress
-   tracker in this view. */
-.cover-grid.list-view .card-progress-track {
-  display: none;
-}
-
 .cover-grid.list-view .cover-info {
   flex: 1;
   flex-direction: column;
@@ -1018,69 +1011,6 @@ select.filter-select:focus,
 
 .cover-card.selected {
   transform: translateY(-3px);
-}
-
-/* Favorite badge — small heart, opposite corner from the unread badge.
-   Red heart on white bg, 1px solid black border, for visibility against
-   light or busy cover images. */
-.cover-card.is-favorite .cover-img-wrap::before,
-.issue-row.is-favorite .issue-thumb::before {
-  content: '♥';
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 20px;
-  /* height+padding-top = 20px, matching the circle's original 20px envelope
-     (background/border always paint over the full padding box regardless of
-     box-sizing) — this nudges the flex-centered glyph down 2px inside the
-     box without moving the circle itself. */
-  height: 18px;
-  padding-top: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #e02424;
-  font-size: 18px;
-  border: 1px solid #000;
-  border-radius: 50%;
-  line-height: 1;
-  background: #fff;
-  z-index: 1;
-}
-
-.issue-row.is-favorite .issue-thumb {
-  position: relative;
-}
-
-/* Flag-for-review badge — mirrors the favourite heart, bottom-left corner
-   (the one free corner: favourite=top-left, unread=top-right,
-   rating=bottom-right, progress bar=bottom). */
-.cover-card.is-flagged-review .cover-img-wrap::after,
-.issue-row.is-flagged-review .issue-thumb::after {
-  content: '🏷';
-  position: absolute;
-  bottom: 6px;
-  left: 6px;
-  width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  border: 1px solid #000;
-  border-radius: 50%;
-  line-height: 1;
-  background: #fff;
-  z-index: 1;
-}
-
-.issue-row.is-flagged-review .issue-thumb {
-  position: relative;
-}
-
-.cover-card.is-flagged-review,
-.issue-row.is-flagged-review {
-  box-shadow: 0 0 0 1px var(--danger);
 }
 
 /* Read-state card colours */
@@ -1290,30 +1220,6 @@ select.filter-select:focus,
   color: var(--text-3);
 }
 
-.unread-badge {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 10px;
-  line-height: 1.5;
-}
-
-/* Part-read progress bar (overlaid at bottom of cover) */
-.card-progress-bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: var(--accent);
-  max-width: 100%;
-  pointer-events: none;
-}
-
 /* Selection circle — hover-reveal, single-click alternative to the
    existing long-press-to-select gesture (grid view only; matches
    Design's CoverCard.jsx `!isList` default). Stays visible once selected,
@@ -1357,26 +1263,6 @@ select.filter-select:focus,
 
 .cover-grid.list-view .select-dot {
   display: none;
-}
-
-/* Read-state badge — top-right corner (the corner the redesign's dropped
-   unread-count pill used to own, see buildCoverCard). Unlike .select-dot,
-   this is a status indicator, not a hover affordance: always visible once a
-   card is state-read, in both Grid and List view and on Home strips.
-   Same circle geometry as .select-dot for a consistent card vocabulary,
-   filled with --rc-progress — the same green already used for this card's
-   progress-bar fill and genre-ribbon border on read/part-read cards. */
-.card-read-badge {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.95);
-  background: var(--rc-progress);
-  z-index: 3;
-  pointer-events: none;
 }
 
 .cover-info {
@@ -1499,7 +1385,7 @@ select.filter-select:focus,
    redesign background: (1) the old black→green .cover-info gradient (this
    was the visible bug — a green wash showing under the title/meta text),
    and (2) the black cover-bottom "feather" pseudo-element, which sits at
-   the same bottom edge as .card-progress-bar and was painting over it. */
+   the foot of the cover and was painting over the progress there. */
 .cover-card.cover-card--redesign.state-part-read .cover-info,
 .cover-card.cover-card--redesign.state-read .cover-info {
   background: none;
@@ -1512,97 +1398,6 @@ select.filter-select:focus,
 /* No border/glow on the cover at rest (2026-09-15 simplification) — the
    favourite/flagged/queued state rings (~line 1102) now show through
    unobstructed instead of being masked by a uniform white ring here. */
-
-/* Progress bar — a floating pill overlay on the cover (2026-07-15
-   fine-tune), not a flush full-width line: inset from the edges and from
-   the select-dot (bottom-left) / flag-badge (bottom-right) corners, with
-   its own tinted track so it reads as a distinct element rather than a
-   border-adjacent stripe. */
-.card-progress-track {
-  position: absolute;
-  left: 28px;
-  right: 28px;
-  bottom: 9px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: rgba(0, 0, 0, 0.55);
-  overflow: hidden;
-}
-
-.card-progress-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--rc-progress);
-}
-
-/* Flag-for-review badge — real SVG flag icon (2026-07-15 fine-tune),
-   matching the nav bar's icon style (stroke="currentColor", stroke-width 2,
-   rounded caps/joins — see index.html's .app-sidebar-icon SVGs), replacing
-   the emoji-tag pseudo-element the base rule uses (style.css ~910,
-   suppressed below for redesigned cards). Bottom-right of the cover —
-   rating stars have moved off the cover into the info block, freeing that
-   corner. Soft circle background (no border), matching the favourite heart
-   badge's current treatment for visual consistency between the two. */
-.cover-card--redesign.is-flagged-review .cover-img-wrap::after {
-  content: none;
-}
-
-.card-flag-badge {
-  position: absolute;
-  bottom: 6px;
-  right: 6px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--danger);
-  z-index: 1;
-}
-
-.card-flag-badge svg {
-  display: block;
-}
-
-/* Favourite: no separate border treatment (2026-07-15 "rewind" fine-tune)
-   — the heart badge on the cover is the only favourite signal now, same
-   uniform border as every other card. */
-
-/* Heart badge circle — 60% white, no border (was solid #fff + 1px black
-   border). Scoped to the redesigned card only; Folder View/Series rows keep
-   the original badge (style.css ~1019) untouched.
-   14px circle box, matching `.card-read-badge`'s 14x14px circle exactly
-   (both `top: 6px`, both `height: 14px`) so the two opposite-corner badges
-   share one bottom edge.
-   2026-09-18 re-tune, superseding the earlier 22px/intentional-overflow
-   approach below this line's predecessor: digib00age supplied a GIMP-edited mockup
-   of the target look (an inset heart with visible margin on all sides, not
-   touching the circle edge) and it was measured directly (pixel bounding-
-   box scan of the mockup) rather than eyeballed — heart ≈ 68–70% of the
-   circle's diameter, and vertically off-centre with a ~3:1 top:bottom
-   margin ratio (the tip sits close to the circle's bottom edge, the lobes
-   sit well clear of the top — a heart's pointed bottom needs a smaller
-   margin than its rounded top to *read* as centred; flex `align-items:
-   center` alone centres the glyph's line box, not its ink, and landed the
-   opposite way round). `font-size: 17px` lands the fill ratio at ~71%
-   without overflowing the circle. `padding-top: 3px` / `padding-bottom: 0`
-   (border-box, so this shrinks the flex-centred content area from the top,
-   pushing the glyph down) lands the margin ratio at ~3:1 — both verified by
-   the same bounding-box measurement against a live-rendered, scaled-up
-   screenshot of the real badge (Hanken Grotesk / system-ui fallback stack,
-   `--font-sans`), not just by eye. */
-.cover-card--redesign.is-favorite .cover-img-wrap::before {
-  width: 14px;
-  height: 14px;
-  padding-top: 3px;
-  padding-bottom: 0;
-  background: rgba(255, 255, 255, 0.6);
-  border: none;
-  font-size: 17px;
-  line-height: 1;
-}
 
 /* Info block — genre ribbon + rating stars, moved off the cover image and
    paired onto their own rows (year+ribbon, count+stars) rather than a
@@ -2334,6 +2129,7 @@ select.filter-select:focus,
 /* Thumbnail — flush against the card edge; .issue-row's own overflow:hidden
    clips it to the card's corner radius, so no radius needed here. */
 .issue-thumb {
+  position: relative;
   width: 115px;
   aspect-ratio: 2 / 3;
   overflow: hidden;
@@ -2424,21 +2220,6 @@ select.filter-select:focus,
 .issue-row.state-reading .issue-genres,
 .issue-row.state-reading .issue-summary {
   color: rgba(255, 255, 255, 0.5);
-}
-
-.issue-progress-track {
-  height: 2px;
-  background: var(--surface-3);
-  border-radius: 2px;
-  margin-top: 6px;
-  overflow: hidden;
-}
-
-.issue-progress-fill {
-  height: 100%;
-  background: var(--green);
-  border-radius: 2px;
-  min-width: 3px;
 }
 
 .status-btn {
@@ -2749,54 +2530,12 @@ select.filter-select:focus,
   background: var(--surface-2);
 }
 
-/* Favourite badge overlaid on the art itself — hidden (2026-09-18): this
-   page already has an unambiguous "★ Favourited" pill among the action
-   buttons below the cover (buildFavoriteToggle), the same way read state
-   shows only via the "✓ Read" pill with no on-cover icon at all. The
-   on-cover heart was redundant with that pill. Element/JS (`buildIssueDetail`,
-   `buildFavoriteToggle`'s [hidden] toggle) left as-is — only suppressing the
-   visual here, not removing the underlying element. */
-.cc-favorite-badge {
-  display: none;
-}
-
-/* Flag-for-review badge overlaid on the art, bottom-right (top-left is the
-   Read state indicator's corner). Toggled via [hidden] from
-   buildFlagReviewToggle's sync(), not a CSS state class. */
-.cc-flag-badge {
-  position: absolute;
-  z-index: 2;
-  bottom: 8px;
-  right: 8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(60, 64, 72, 0.3);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  color: var(--danger);
-  pointer-events: none;
-}
-
-.cc-flag-badge svg {
-  display: block;
-}
-
-/* Progress bar — under the cover, not overlaid, with a visible track so a
-   partial fill still reads clearly at a glance. */
-.issue-cover-col .issue-progress-track {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-3);
-  overflow: hidden;
-}
-
-.issue-cover-col .issue-progress-fill {
-  height: 100%;
-  background: var(--green);
-  border-radius: var(--radius-pill);
+/* The bar at the foot of the big cover, inside the picture's 2px border. */
+.cc-cover-glow > .dg-bar {
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  border-radius: 0 0 4px 4px;
 }
 
 .issue-actions {
@@ -2877,21 +2616,8 @@ select.filter-select:focus,
 }
 
 .btn-favorite-toggle.is-favorite {
-  border-color: var(--favourite);
-  color: var(--favourite);
-}
-
-/* Light theme: gold text on the light surface reads low-contrast, so keep
-   the label at its normal (unfavourited) colour and let the border alone
-   carry the favourited state. */
-:root[data-theme="light"] .btn-favorite-toggle.is-favorite {
-  color: var(--text-2);
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .btn-favorite-toggle.is-favorite {
-    color: var(--text-2);
-  }
+  border-color: transparent;
+  color: var(--favourite-text);
 }
 
 .btn-queue-reading-toggle {
@@ -3474,7 +3200,7 @@ select.filter-select:focus,
 
 .scan-bar {
   height: 100%;
-  background: var(--accent);
+  background: var(--green);
   border-radius: 2px;
   width: 0%;
   transition: width 0.4s;
@@ -6119,6 +5845,12 @@ select.fe-genre-add:focus {
 
 .reader-slider {
   width: 100%;
+  accent-color: var(--green);
+}
+
+/* The browser's own bars (Admin's conversion runs). */
+progress {
+  accent-color: var(--green);
 }
 
 .reader-controls {

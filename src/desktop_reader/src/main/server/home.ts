@@ -31,6 +31,7 @@ export function toHomeCard(raw: unknown): HomeCard | null {
     pageCount: whole(raw.page_count),
     currentPage: current !== null && current > 0 ? current : 0,
     favourite: raw.favorites === true,
+    flagged: raw.flagged_for_review === true,
     rating: rating !== null && rating >= 1 && rating <= 5 ? rating : null,
   };
 }

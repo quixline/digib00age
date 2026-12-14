@@ -4,7 +4,10 @@ import { useState } from 'preact/hooks';
 import type { LocalFile } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
 import { asOfWords, placePercent, placeState, placeWords, serverRows, sizeWords, statusNote } from './localfiles.ts';
-import { Heart, ServerIcon, Stars } from './marks.tsx';
+import { ServerIcon, Stars } from './marks.tsx';
+import { CoverMarks } from '../browse/CoverMarks.tsx';
+import { barPercent } from '../browse/organise.ts';
+import { StarIcon } from '../shell/icons.tsx';
 
 interface Props {
   file: LocalFile;
@@ -29,7 +32,7 @@ function FromYourServer({ from }: { from: NonNullable<LocalFile['fromServer']> }
           <div key={row.label}>
             <dt>{row.label}</dt>
             <dd class={row.kind === 'muted' ? 'muted' : undefined}>
-              {row.kind === 'heart' && <Heart size={14} />}
+              {row.kind === 'favourite' && <span class="row-star"><StarIcon size={14} /></span>}
               {row.kind === 'stars' ? <Stars rating={Number(row.value)} /> : row.value}
             </dd>
           </div>
@@ -71,7 +74,7 @@ export function DetailsPanel({ file, server, onRead, onMark, onShowInFolder, onR
       <div class="panel-head">
         <div class={`cover${file.supported ? '' : ' cannot'}`}>
           {file.cover ? <img src={file.cover} alt="" draggable={false} /> : <span class="no-cover">{file.title}</span>}
-          {file.supported && percent > 0 && percent < 100 && <span class="progress"><span style={{ width: `${percent}%` }} /></span>}
+          <CoverMarks favourite={file.fromServer?.favourite} percent={file.supported ? barPercent(state, percent) : null} />
         </div>
         <div class="panel-name">
           <h2>{file.title}</h2>

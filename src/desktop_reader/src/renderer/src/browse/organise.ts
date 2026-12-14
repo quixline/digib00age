@@ -259,6 +259,12 @@ export function progressPercent(c: LibraryCard): number {
   return c.issueCount === 0 ? 0 : Math.round((c.readCount / c.issueCount) * 100);
 }
 
+/** The bar at the foot of a cover: a percentage, or null for no bar. */
+export function barPercent(state: ReadState, percent: number): number | null {
+  if (state === 'read') return 100;
+  return state === 'progress' ? percent : null;
+}
+
 /** The count under a card, as the web and mobile libraries word it: "12 issues", "24 pages" or "#4". */
 export function countWords(c: LibraryCard): string | null {
   if (c.formatGroup === 'Singles') return c.pageCount === null ? null : `${c.pageCount} pages`;

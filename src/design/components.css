@@ -1,0 +1,29 @@
+/* Cover marks and progress, shared by the web and the desktop reader (dev/docs/STYLE_SPEC.md).
+   The box they sit on is position: relative and clips its corners. */
+.dg-mark {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--dg-mark);
+  height: var(--dg-mark);
+  border-radius: 50%;
+  line-height: 1;
+}
+.dg-mark[hidden] { display: none; }
+.dg-mark svg { display: block; width: 13px; height: 13px; }
+.dg-fav { top: 6px; right: 6px; background: var(--dg-disc-dark); color: var(--dg-star); }
+/* Clear of the progress bar. */
+.dg-flag { right: 6px; bottom: 9px; background: var(--dg-disc-light); color: var(--dg-flag); }
+.dg-bar {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--dg-bar);
+  background: var(--dg-track);
+}
+.dg-bar[hidden] { display: none; }
+.dg-bar > span { display: block; height: 100%; background: var(--dg-progress); }

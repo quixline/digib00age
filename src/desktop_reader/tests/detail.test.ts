@@ -55,13 +55,14 @@ test('an issue page reads credits from the people lists, falling back to the pla
     id: 3, series: 'Neon Harbour', number: '3', title: 'Low Water', year: 2019, publisher: 'Tidewater', language: 'English', format: 'Series', format_group: 'Series',
     summary: 'S', writers: [{ person_id: 1, name: 'Maya Okafor' }, { person_id: 2, name: 'Pat' }], pencillers: [], penciller: 'Tomas Reyes', writer: 'ignored',
     genres: ['Noir'], age_rating: '12+', page_count: 30, cover_path: '/api/cover/3', read_status: 'read', current_page: 0, favorites: true,
-    personal_rating: 3, missing: false, prev_issue_id: 2, next_issue_id: null,
+    personal_rating: 3, missing: false, flagged_for_review: true, prev_issue_id: 2, next_issue_id: null,
   });
   assert.deepEqual(full?.writers, ['Maya Okafor', 'Pat']);
   assert.deepEqual(full?.pencillers, ['Tomas Reyes']);
   assert.equal(full?.prevIssueId, 2);
   assert.equal(full?.nextIssueId, null);
   assert.equal(full?.readStatus, 'read');
+  assert.equal(full?.flagged, true);
   assert.equal(parseIssueDetail({ id: 1 }), null);
   assert.equal(parseIssueDetail({ series: 'X' }), null);
   assert.deepEqual(parseIssueDetail({ id: 1, series: 'X', writer: 'Solo' })?.writers, ['Solo']);

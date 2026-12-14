@@ -129,7 +129,7 @@ export interface ServerComic {
   lastReadAt: string | null;
 }
 
-/** What the server last said about a comic on this PC that it has, for the "From your server" box and the heart on a card. */
+/** What the server last said about a comic on this PC that it has, for the "From your server" box and the star on a card. */
 export interface FromServer {
   series: string | null;
   number: string | null;
@@ -424,6 +424,7 @@ export interface IssueDetail {
   readStatus: ReadStatus;
   currentPage: number;
   favourite: boolean;
+  flagged: boolean;
   rating: number | null;
   missing: boolean;
   prevIssueId: number | null;
@@ -444,6 +445,7 @@ export interface HomeCard {
   pageCount: number | null;
   currentPage: number;
   favourite: boolean;
+  flagged: boolean;
   rating: number | null;
 }
 

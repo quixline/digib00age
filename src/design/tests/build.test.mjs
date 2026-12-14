@@ -9,6 +9,7 @@ import {
   findColours,
   iconDartFile,
   iconJsxLines,
+  iconWebFile,
   problems,
   pruneBaseline,
   replaceRegion,
@@ -140,4 +141,31 @@ test('the allow-list can shrink but never grow', () => {
 
 test('this repository has nothing out of date and no new typed colour', () => {
   assert.deepEqual(problems(fileURLToPath(new URL('../../../', import.meta.url))), []);
+});
+
+const marks = {
+  disc: { dark: 'rgba(0, 0, 0, 0.62)', web: '--dg-disc', mark: 'discDark' },
+  star: { dark: '#f0c419', desktop: ['--favourite-gold', '--dg-star'], mobile: 'favouriteGold', mark: 'star' },
+  size: { type: 'size', dark: '20px', web: '--dg-mark', mark: 'size' },
+};
+
+test('cover-mark values reach Dart as theme-neutral constants', () => {
+  assert.deepEqual(dartLines(marks, 'marks'), [
+    'static const discDark = Color(0x9E000000);',
+    'static const star = Color(0xFFF0C419);',
+    'static const size = 20.0;',
+  ]);
+  assert.deepEqual(dartLines(marks, 'dark'), ['favouriteGold: Color(0xFFF0C419),']);
+});
+
+test('one value can have two names in an app', () => {
+  assert.deepEqual(cssLines(marks, 'desktop', 'dark'), ['--favourite-gold: #f0c419;', '--dg-star: #f0c419;']);
+});
+
+const filled = { star: { body: '<path d="M3 3"/>', size: 13, fill: true, component: 'StarIcon', file: 'shell' } };
+
+test('a filled icon is filled in all three apps', () => {
+  assert.match(iconJsxLines(filled, 'shell')[0], /<Icon size=\{size\} fill>/);
+  assert.match(iconDartFile(filled), /fill="currentColor"/);
+  assert.match(iconWebFile(filled), /const DG_ICONS = \{\n  star: '<svg [^']*fill="currentColor"[^']*<path d="M3 3"\/><\/svg>',\n\};/);
 });

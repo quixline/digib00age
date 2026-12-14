@@ -11,7 +11,6 @@
 .strip-row::-webkit-scrollbar { display: none; }
 .strip-card { flex: none; width: 160px; transition: transform 0.12s ease; }
 .strip-card:hover { transform: translateY(-2px); }
-.strip-card .progress span { background: var(--read-green); }
 .strip-arrow {
   position: absolute;
   top: 96px;

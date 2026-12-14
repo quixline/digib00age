@@ -23,6 +23,7 @@ class AppColors extends ThemeExtension<AppColors> {
 
   final Color readGreen;
   final Color favouriteGold;
+  final Color favouriteText;
 
   // The library's card face (cover cards, folder tiles, list rows).
   final Color cardTop;
@@ -50,6 +51,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onAccent,
     required this.readGreen,
     required this.favouriteGold,
+    required this.favouriteText,
     required this.cardTop,
     required this.cardBottom,
     required this.cardTitle,
@@ -78,6 +80,7 @@ class AppColors extends ThemeExtension<AppColors> {
     onAccent: Color(0xFFFFFFFF),
     readGreen: Color(0xFF3FB877),
     favouriteGold: Color(0xFFF0C419),
+    favouriteText: Color(0xFFF0C419),
     cardTop: Color(0xFF1B2028),
     cardBottom: Color(0xFF12161D),
     cardTitle: Color(0xFFF3ECE0),
@@ -104,6 +107,7 @@ class AppColors extends ThemeExtension<AppColors> {
     onAccent: Color(0xFFFFFFFF),
     readGreen: Color(0xFF2E9E60),
     favouriteGold: Color(0xFFF0C419),
+    favouriteText: Color(0xFF7D6200),
     cardTop: Color(0xFFD8E3EF),
     cardBottom: Color(0xFFD8E3EF),
     cardTitle: Color(0xFF14161A),
@@ -133,6 +137,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onAccent,
     Color? readGreen,
     Color? favouriteGold,
+    Color? favouriteText,
     Color? cardTop,
     Color? cardBottom,
     Color? cardTitle,
@@ -156,6 +161,7 @@ class AppColors extends ThemeExtension<AppColors> {
       onAccent: onAccent ?? this.onAccent,
       readGreen: readGreen ?? this.readGreen,
       favouriteGold: favouriteGold ?? this.favouriteGold,
+      favouriteText: favouriteText ?? this.favouriteText,
       cardTop: cardTop ?? this.cardTop,
       cardBottom: cardBottom ?? this.cardBottom,
       cardTitle: cardTitle ?? this.cardTitle,
@@ -184,6 +190,7 @@ class AppColors extends ThemeExtension<AppColors> {
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       readGreen: Color.lerp(readGreen, other.readGreen, t)!,
       favouriteGold: Color.lerp(favouriteGold, other.favouriteGold, t)!,
+      favouriteText: Color.lerp(favouriteText, other.favouriteText, t)!,
       cardTop: Color.lerp(cardTop, other.cardTop, t)!,
       cardBottom: Color.lerp(cardBottom, other.cardBottom, t)!,
       cardTitle: Color.lerp(cardTitle, other.cardTitle, t)!,
@@ -208,6 +215,22 @@ class AppSpacing {
   static const cardMin = 188.0; // was 150 — widened so 4 cards fit a row instead of 5
   static const cardGap = 14.0;
   static const coverRatio = 2 / 3;
+}
+
+/// The marks and progress bar on a cover, the same in either theme.
+class AppMarks {
+  AppMarks._();
+
+  // tokens:marks
+  static const star = Color(0xFFF0C419);
+  static const flag = Color(0xFFFF000B);
+  static const discDark = Color(0x9E000000);
+  static const discLight = Color(0x99FFFFFF);
+  static const track = Color(0x8C000000);
+  static const progress = Color(0xFF3FB877);
+  static const size = 20.0;
+  static const barHeight = 4.0;
+  // end tokens
 }
 
 class AppMotion {
@@ -324,6 +347,13 @@ ThemeData _buildTheme(AppColors palette, Brightness brightness) {
     ),
     tabBarTheme: const TabBarThemeData(
       dividerColor: Colors.transparent,
+    ),
+    // Every progress indicator is green, the reader's slider with them.
+    progressIndicatorTheme:
+        const ProgressIndicatorThemeData(color: AppMarks.progress),
+    sliderTheme: const SliderThemeData(
+      activeTrackColor: AppMarks.progress,
+      thumbColor: AppMarks.progress,
     ),
     extensions: [palette],
   );

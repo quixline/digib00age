@@ -31,7 +31,16 @@
   --on-accent: #ffffff;
   --read-green: #3fb877;
   --favourite-gold: #f0c419;
+  --dg-star: #f0c419;
+  --favourite-text: #f0c419;
   --danger: #ff8a8a;
+  --dg-flag: #ff000b;
+  --dg-disc-dark: rgba(0, 0, 0, 0.62);
+  --dg-disc-light: rgba(255, 255, 255, 0.6);
+  --dg-track: rgba(0, 0, 0, 0.55);
+  --dg-progress: #3fb877;
+  --dg-mark: 20px;
+  --dg-bar: 4px;
   --card-top: #1b2028;
   --card-bottom: #12161d;
   --card-title: #f3ece0;
@@ -58,6 +67,7 @@
     --accent-press: #0039ab;
     --accent-text: #0048d6;
     --read-green: #2e9e60;
+    --favourite-text: #7d6200;
     --danger: #b3261e;
     --card-top: #d8e3ef;
     --card-bottom: #d8e3ef;

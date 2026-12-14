@@ -158,6 +158,7 @@ class _StripRow extends StatelessWidget {
       genres: List<String>.from(card['genres'] as List? ?? []),
       rating: card['personal_rating'] as int?,
       favourite: card['favorites'] as bool? ?? false,
+      flagged: card['flagged_for_review'] as bool? ?? false,
       coverUrl: '${api.baseUrl}$coverPath',
       state: state,
       progressPercent: progressPercent,

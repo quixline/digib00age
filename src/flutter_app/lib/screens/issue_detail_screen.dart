@@ -10,6 +10,7 @@ import '../services/download_service.dart';
 import '../services/sync_service.dart';
 import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
+import '../widgets/card_face.dart';
 import '../widgets/blurred_backdrop.dart';
 import 'browse_screen.dart' show BrowseFilter;
 import '../widgets/nav_rail.dart' show NavKind;
@@ -232,10 +233,23 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                       border: Border.all(color: colors.border),
                                       boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 60, offset: Offset(0, 20))],
                                     ),
-                                    child: CachedNetworkImage(
-                                      imageUrl: coverUrl,
-                                      fit: BoxFit.cover,
-                                      errorWidget: (_, _, _) => Container(color: colors.surfaceRaised),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        CachedNetworkImage(
+                                          imageUrl: coverUrl,
+                                          fit: BoxFit.cover,
+                                          errorWidget: (_, _, _) => Container(color: colors.surfaceRaised),
+                                        ),
+                                        ...coverMarks(
+                                            favourite: favourite,
+                                            flagged: issue.flagged,
+                                            percent: barPercent(
+                                                readStatus,
+                                                (issue.pageCount ?? 0) > 0
+                                                    ? (issue.currentPage * 100 / issue.pageCount!).round()
+                                                    : 0)),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -254,6 +268,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               const SizedBox(height: 8),
                               _SecondaryButton(
                                 label: favourite ? '★ In Favourites' : '★ Add to Favourites',
+                                gold: favourite,
                                 onTap: _toggleFavourite,
                               ),
                               const SizedBox(height: 8),
@@ -555,7 +570,10 @@ class _PrimaryButton extends StatelessWidget {
 class _SecondaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
-  const _SecondaryButton({required this.label, required this.onTap});
+  // In Favourites: gold words and no border.
+  final bool gold;
+  const _SecondaryButton(
+      {required this.label, required this.onTap, this.gold = false});
 
   @override
   Widget build(BuildContext context) {
@@ -571,10 +589,13 @@ class _SecondaryButton extends StatelessWidget {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            border: Border.all(color: colors.border),
+            border: gold ? null : Border.all(color: colors.border),
             borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           ),
-          child: Text(label, style: AppText.of(context).label(size: 13), textAlign: TextAlign.center),
+          child: Text(label,
+              style: AppText.of(context)
+                  .label(size: 13, color: gold ? colors.favouriteText : null),
+              textAlign: TextAlign.center),
         ),
       ),
     );

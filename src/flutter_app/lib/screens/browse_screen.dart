@@ -330,6 +330,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       state: s.readState,
       progressPercent: s.progressPercent,
       favourite: s.favorites,
+      flagged: s.flagged,
       unreadCount: isSingle ? 0 : s.unreadCount,
       summary: s.summary,
       genres: s.genres,

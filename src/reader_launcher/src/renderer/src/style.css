@@ -14,6 +14,7 @@
   --ok: #1b6e41;
   --err: #9e2a23;
   --warn: #8a4b00;
+  --progress: #2e9e60;
   /* end tokens */
 }
 @media (prefers-color-scheme: dark) {
@@ -28,6 +29,7 @@
     --ok: #3fb877;
     --err: #ff7a80;
     --warn: #ffb547;
+    --progress: #3fb877;
     /* end tokens */
   }
 }
@@ -67,7 +69,7 @@ p { margin: 0; }
 
 progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--field); }
-progress::-webkit-progress-value { background: var(--accent); }
+progress::-webkit-progress-value { background: var(--progress); }
 
 button {
   align-self: flex-start;

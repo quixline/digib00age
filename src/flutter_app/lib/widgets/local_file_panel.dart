@@ -128,7 +128,6 @@ class LocalFilePanel extends StatelessWidget {
                             const SizedBox(height: 4),
                             LinearProgressIndicator(
                               value: isRead ? 1 : file.progressPercent / 100,
-                              color: colors.accent,
                               backgroundColor: colors.surfaceSunken,
                             ),
                           ],
@@ -256,7 +255,8 @@ class _FromServer extends StatelessWidget {
         children: [
           Text('FROM YOUR SERVER', style: text.eyebrow()),
           const SizedBox(height: 8),
-          _Fact('Favourite', server.favorite ? '♥ Yes' : 'No', wide: true),
+          _Fact('Favourite', server.favorite ? '★ Yes' : 'No',
+              wide: true, colour: server.favorite ? _amber(context) : null),
           _Fact(
             'Your rating',
             rating == null

@@ -129,7 +129,7 @@ export function statusNote(file: LocalFile, server: boolean): { title: string; t
 export interface ServerRow {
   label: string;
   value: string;
-  kind: 'text' | 'heart' | 'stars' | 'muted';
+  kind: 'text' | 'favourite' | 'stars' | 'muted';
 }
 
 /** The lines of the box: what the server has no value for (no publisher, no year) is left out; favourite, rating and queue are always said. */
@@ -143,7 +143,7 @@ export function serverRows(from: FromServer): ServerRow[] {
   text('Issue', number !== '' ? `#${number}` : null);
   text('Publisher', from.publisher);
   text('Year', from.year !== null ? String(from.year) : null);
-  rows.push({ label: 'Favourite', value: from.favourite ? 'Yes' : 'No', kind: from.favourite ? 'heart' : 'text' });
+  rows.push({ label: 'Favourite', value: from.favourite ? 'Yes' : 'No', kind: from.favourite ? 'favourite' : 'text' });
   rows.push(from.rating ? { label: 'Your rating', value: String(from.rating), kind: 'stars' } : { label: 'Your rating', value: 'Not rated', kind: 'muted' });
   rows.push({ label: 'Reading queue', value: from.queued ? 'In your queue' : 'Not in your queue', kind: 'text' });
   return rows;

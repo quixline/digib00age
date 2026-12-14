@@ -30,7 +30,7 @@ const from = (over: Partial<FromServer> = {}): FromServer => ({
 test('the box says series, issue, publisher, year, favourite, rating and queue, in the words of board 31', () => {
   assert.deepEqual(serverRows(from()).map((r) => [r.label, r.value, r.kind]), [
     ['Series', 'Saltmarsh', 'text'], ['Issue', '#2', 'text'], ['Publisher', 'Fenwick Press', 'text'], ['Year', '2023', 'text'],
-    ['Favourite', 'Yes', 'heart'], ['Your rating', '4', 'stars'], ['Reading queue', 'In your queue', 'text'],
+    ['Favourite', 'Yes', 'favourite'], ['Your rating', '4', 'stars'], ['Reading queue', 'In your queue', 'text'],
   ]);
   assert.deepEqual(serverRows(from({ favourite: false, rating: null, queued: false })).slice(4).map((r) => [r.value, r.kind]), [
     ['No', 'text'], ['Not rated', 'muted'], ['Not in your queue', 'text'],

@@ -3,11 +3,9 @@
 // marks that sit on a cover.
 import 'package:flutter/material.dart';
 
+import '../theme/icons.g.dart';
 import '../theme/tokens.dart';
-
-/// The web card keeps these two the same in either theme.
-const cardProgressGreen = Color(0xFF3FB877);
-const cardStarGold = Color(0xFFF0C419);
+import 'dig_icon.dart';
 
 class CardFace extends StatelessWidget {
   const CardFace({super.key, required this.child, this.onTap});
@@ -58,77 +56,96 @@ SliverGridDelegate cardGridDelegate(
   );
 }
 
-/// The dot on a cover that has been read.
-class ReadMark extends StatelessWidget {
-  const ReadMark({super.key});
+/// The bar at the foot of a cover: a percentage, or null for no bar.
+int? barPercent(String state, int percent) => switch (state) {
+      'read' => 100,
+      'progress' || 'reading' => percent,
+      _ => null,
+    };
+
+/// What sits on a cover, for a Stack that fills it (dev/docs/STYLE_SPEC.md).
+List<Widget> coverMarks(
+        {bool favourite = false, bool flagged = false, int? percent}) =>
+    [
+      if (percent != null)
+        Positioned(left: 0, right: 0, bottom: 0, child: CardProgress(percent)),
+      if (favourite)
+        const Positioned(top: 6, right: 6, child: FavouriteMark()),
+      // Clear of the bar.
+      if (flagged) const Positioned(right: 6, bottom: 9, child: FlagMark()),
+    ];
+
+// An icon on its own disc, so that it reads over any cover.
+class _Mark extends StatelessWidget {
+  const _Mark(this.label,
+      {super.key,
+      required this.icon,
+      required this.colour,
+      required this.disc});
+
+  final String label;
+  final String icon;
+  final Color colour;
+  final Color disc;
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'Read',
+        label: label,
+        container: true,
         child: Container(
-          key: const Key('read-mark'),
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(
-            color: cardProgressGreen,
-            shape: BoxShape.circle,
-            border: Border.all(
-                color: Colors.white.withValues(alpha: 0.95), width: 2),
-          ),
+          width: AppMarks.size,
+          height: AppMarks.size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: disc, shape: BoxShape.circle),
+          child: DigIcon(icon, size: 13, color: colour),
         ),
       );
 }
 
-/// A favourite's heart, on its own fill so that it reads over any cover.
+/// A favourite's star.
 class FavouriteMark extends StatelessWidget {
   const FavouriteMark({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'Favourite',
-        container: true,
-        child: Container(
-          width: 14,
-          height: 14,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.6),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.favorite, size: 10, color: Color(0xFFE02424)),
-        ),
-      );
+  Widget build(BuildContext context) => const _Mark('Favourite',
+      key: Key('favourite-mark'),
+      icon: DigIcons.star,
+      colour: AppMarks.star,
+      disc: AppMarks.discDark);
 }
 
-/// How far through a part-read cover is.
+/// The flag of a comic flagged for review.
+class FlagMark extends StatelessWidget {
+  const FlagMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _Mark('Flagged for review',
+      key: Key('flag-mark'),
+      icon: DigIcons.flag,
+      colour: AppMarks.flag,
+      disc: AppMarks.discLight);
+}
+
+/// How far through a cover's comic is.
 class CardProgress extends StatelessWidget {
   const CardProgress(this.percent, {super.key});
 
   final int percent;
 
   @override
-  Widget build(BuildContext context) {
-    final pill = BorderRadius.circular(AppSpacing.radiusPill);
-    return Semantics(
-      label: '$percent% Read',
-      container: true,
-      child: ClipRRect(
-        borderRadius: pill,
+  Widget build(BuildContext context) => Semantics(
+        label: percent >= 100 ? 'Read' : '$percent% Read',
+        container: true,
         child: Container(
           key: const Key('progress-track'),
-          height: 5,
-          color: Colors.black.withValues(alpha: 0.55),
+          height: AppMarks.barHeight,
+          color: AppMarks.track,
           child: FractionallySizedBox(
             alignment: Alignment.centerLeft,
             widthFactor: (percent / 100).clamp(0.0, 1.0),
-            child: DecoratedBox(
-              key: const Key('progress-fill'),
-              decoration:
-                  BoxDecoration(color: cardProgressGreen, borderRadius: pill),
-            ),
+            child: const ColoredBox(
+                key: Key('progress-fill'), color: AppMarks.progress),
           ),
         ),
-      ),
-    );
-  }
+      );
 }

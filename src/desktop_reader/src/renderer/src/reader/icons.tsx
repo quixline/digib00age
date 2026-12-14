@@ -1,9 +1,9 @@
 // The reader's icons, drawn as in the approved mock-up: stroked lines, 24 px grid.
 import type { ComponentChildren } from 'preact';
 
-export function Icon({ size, children, width = 1.8 }: { size: number; children: ComponentChildren; width?: number }) {
+export function Icon({ size, children, width = 1.8, fill = false }: { size: number; children: ComponentChildren; width?: number; fill?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={width} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={width} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       {children}
     </svg>
   );

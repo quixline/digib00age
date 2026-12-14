@@ -29,6 +29,7 @@
       --accent-text: #0048d6;
       --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
       --green: #2e9e60;
+      --favourite-text: #7d6200;
       --danger: #d24a42;
       --read-overlay: #2a2e36;
       --blur-backdrop: 3px;
@@ -53,6 +54,7 @@
    --accent-text: #0048d6;
    --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
    --green: #2e9e60;
+   --favourite-text: #7d6200;
    --danger: #d24a42;
    --read-overlay: #2a2e36;
    --blur-backdrop: 3px;

@@ -51,6 +51,8 @@
 .pill-action:hover:not(:disabled) { background: var(--surface-sunken); }
 .pill-action.primary { height: 40px; border-color: var(--accent); border-radius: 20px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 700; }
 .pill-action.primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* In Favourites: gold words, no border. */
+.pill-action.favourite[aria-pressed="true"] { border-color: transparent; color: var(--favourite-text); }
 .star-row { display: flex; justify-content: center; margin-top: 2px; }
 .star { width: auto; height: 34px; padding: 0 4px; border: 0; background: transparent; color: var(--surface-sunken); font-size: 22px; line-height: 1; }
 .star:hover { background: transparent; }

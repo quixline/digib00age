@@ -3,11 +3,12 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { FieldScope, SeriesDetail, SeriesIssue } from '../../../shared/types.ts';
 import { GridCard } from './CoverCard.tsx';
+import { CoverMarks } from './CoverMarks.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
 import { StatusButton } from './StatusButton.tsx';
 import { Loading, Trouble } from './States.tsx';
-import { clearAll, filterOptions, groupCards, issueAsCard, organise, SERIES_DEFAULT, SERIES_SORTS } from './organise.ts';
+import { barPercent, clearAll, filterOptions, groupCards, issueAsCard, organise, SERIES_DEFAULT, SERIES_SORTS, stripProgress } from './organise.ts';
 import type { Organise } from './organise.ts';
 import { plainProblem } from './problem.ts';
 import { useRemote } from './useRemote.ts';
@@ -156,6 +157,7 @@ function IssueRow({ issue, series, onOpen, onToggle }: { issue: SeriesIssue; ser
       <span class="stripe" />
       <div class="cover small">
         {issue.cover ? <img src={issue.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="no-cover">{series}</span>}
+        <CoverMarks favourite={issue.favourite} flagged={issue.flagged} percent={barPercent(issue.readStatus === 'reading' ? 'progress' : issue.readStatus, stripProgress(issue))} />
       </div>
       <div class="issue-number">{issue.number ? `#${issue.number}` : ''}</div>
       <div class="issue-body">

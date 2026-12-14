@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { HomeCard, HomeStrip } from '../../../shared/types.ts';
 import { ChevronLeft, ChevronRight } from '../reader/icons.tsx';
 import { Loading, Trouble } from './States.tsx';
-import { stripCount, stripProgress } from './organise.ts';
+import { CoverMarks } from './CoverMarks.tsx';
+import { barPercent, stripCount, stripProgress } from './organise.ts';
 import { plainProblem } from './problem.ts';
 import './home.css';
 
@@ -126,7 +127,7 @@ function Strip({ strip, onOpen, onViewAll }: { strip: HomeStrip; onOpen(card: Ho
 }
 
 function StripCard({ card, onOpen }: { card: HomeCard; onOpen(card: HomeCard): void }) {
-  const progress = stripProgress(card);
+  const state = card.readStatus === 'reading' ? 'progress' : card.readStatus;
   const line = [stripCount(card), card.year].filter(Boolean).join(' · ');
   return (
     <div
@@ -143,12 +144,7 @@ function StripCard({ card, onOpen }: { card: HomeCard; onOpen(card: HomeCard): v
     >
       <div class="cover">
         {card.cover ? <img src={card.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="no-cover">{card.name}</span>}
-        {card.favourite && <span class="fav-mark" title="Favourite" aria-label="Favourite">★</span>}
-        {card.readStatus === 'read' && <span class="read-dot done" title="Read" aria-label="Read" />}
-        {card.readStatus === 'unread' && <span class="read-dot" title="Unread" aria-label="Unread" />}
-        {card.readStatus === 'reading' && progress > 0 && progress < 100 && (
-          <span class="progress" role="img" aria-label={`${progress}% read`}><span style={{ width: `${progress}%` }} /></span>
-        )}
+        <CoverMarks favourite={card.favourite} flagged={card.flagged} percent={barPercent(state, stripProgress(card))} />
       </div>
       <div class="card-title" title={card.name}>{card.name}</div>
       {line && <div class="card-meta">{line}</div>}

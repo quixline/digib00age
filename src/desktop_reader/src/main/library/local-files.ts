@@ -88,7 +88,7 @@ function standing(fingerprint: string | null, lookups: Lookups): { status: Local
   return issue ? { status: 'serverAndDevice', issue } : { status: 'notChecked', issue: null };
 }
 
-/** What the details panel and the heart on a card say the server said. */
+/** What the details panel and the star on a card say the server said. */
 export function fromServer(issue: ServerComic, lookups: Lookups): FromServer {
   return {
     series: issue.series,

@@ -2,7 +2,8 @@
 // the series or issue page (v2.12 Item 4, step 4); without it the card only shows.
 import type { FolderEntry, LibraryCard } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
-import { countWords, folderCountWords, progressPercent, readState } from './organise.ts';
+import { CoverMarks } from './CoverMarks.tsx';
+import { barPercent, countWords, folderCountWords, progressPercent, readState } from './organise.ts';
 
 function Stars({ rating }: { rating: number | null }) {
   if (!rating) return null;
@@ -10,17 +11,10 @@ function Stars({ rating }: { rating: number | null }) {
 }
 
 function Cover({ card, large }: { card: LibraryCard; large?: boolean }) {
-  const state = readState(card);
-  const progress = progressPercent(card);
   return (
     <div class={`cover${large ? ' large' : ''}`}>
       {card.cover ? <img src={card.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="no-cover">{card.name}</span>}
-      {card.favourite && <span class="fav-mark" title="Favourite" aria-label="Favourite">★</span>}
-      {state === 'read' && <span class="read-dot done" title="Read" aria-label="Read" />}
-      {state === 'unread' && <span class="read-dot" title="Unread" aria-label="Unread" />}
-      {state === 'progress' && progress > 0 && progress < 100 && (
-        <span class="progress" role="img" aria-label={`${progress}% read`}><span style={{ width: `${progress}%` }} /></span>
-      )}
+      <CoverMarks favourite={card.favourite} flagged={card.flagged} percent={barPercent(readState(card), progressPercent(card))} />
     </div>
   );
 }
@@ -129,7 +123,7 @@ export function FolderCard({ folder, onOpen }: FolderProps) {
     <div class="card openable folder-card" {...openingFolder(folder, onOpen)}>
       <div class="cover">
         {folder.cover ? <img src={folder.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="folder-mark"><FolderIcon size={56} /></span>}
-        {folder.hasFavourite && <span class="fav-mark" title="Has a favourite" aria-label="Has a favourite">★</span>}
+        <CoverMarks favourite={folder.hasFavourite} favouriteLabel="Has a favourite" />
       </div>
       <div class="card-title" title={folder.name}>{folder.name}</div>
       <div class="card-meta">{folderCountWords(folder)}</div>

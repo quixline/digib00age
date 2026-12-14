@@ -32,6 +32,7 @@ class Issue {
   final int? nextIssueId;
   final int? prevIssueId;
   final bool favorites;
+  final bool flagged; // for review
   final int? personalRating;
 
   const Issue({
@@ -68,6 +69,7 @@ class Issue {
     this.nextIssueId,
     this.prevIssueId,
     required this.favorites,
+    this.flagged = false,
     this.personalRating,
   });
 
@@ -106,6 +108,7 @@ class Issue {
       nextIssueId: json['next_issue_id'] as int?,
       prevIssueId: json['prev_issue_id'] as int?,
       favorites: json['favorites'] as bool? ?? false,
+      flagged: json['flagged_for_review'] as bool? ?? false,
       personalRating: json['personal_rating'] as int?,
     );
   }

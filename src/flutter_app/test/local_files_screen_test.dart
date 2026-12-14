@@ -450,7 +450,7 @@ void main() {
       for (final words in [
         'FROM YOUR SERVER',
         'Favourite',
-        '♥ Yes',
+        '★ Yes',
         'Your rating',
         '★★★★☆',
         'Reading queue',
@@ -686,18 +686,18 @@ void main() {
   testWidgets('marking as read changes the card', (tester) async {
     final page = await show(tester,
         openedFiles: [(_link, 'Moons.cbz')], details: [moons]);
-    expect(find.byKey(const Key('read-mark')), findsNothing);
+    expect(find.bySemanticsLabel('Read'), findsNothing);
 
     await tap(tester, find.text('Moons'));
     await tap(tester, find.text('Mark as read'));
 
-    expect(find.byKey(const Key('read-mark')), findsOneWidget);
+    expect(find.bySemanticsLabel('Read'), findsOneWidget);
     expect(page.library.comics['abc']!.status, 'read');
 
     await tap(tester, find.text('Moons'));
     expect(find.text('Read again'), findsOneWidget);
     await tap(tester, find.text('Mark as unread'));
-    expect(find.byKey(const Key('read-mark')), findsNothing);
+    expect(find.bySemanticsLabel('Read'), findsNothing);
   });
 
   testWidgets('a part-read download says so and can be continued',

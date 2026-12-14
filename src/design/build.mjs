@@ -4,8 +4,8 @@
 //
 //   node src/design/build.mjs           write the outputs, and drop allow-list entries that have gone
 //   node src/design/build.mjs --check   change nothing; fail if out of date or a colour was typed in
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { argv, exit } from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -30,10 +30,18 @@ export function cssLines(tokens, app, block) {
   return lines;
 }
 
+const byte = (n) => Math.round(n).toString(16).padStart(2, '0');
+
 function dartColour(value) {
-  let hex = value.slice(1);
-  if (hex.length === 3) hex = [...hex].map((c) => c + c).join('');
-  return `Color(0xFF${hex.toUpperCase()})`;
+  let argb;
+  if (value.startsWith('rgba')) {
+    const [r, g, b, a] = value.slice(value.indexOf('(') + 1, -1).split(',').map(Number);
+    argb = [a * 255, r, g, b].map(byte).join('');
+  } else {
+    const hex = value.slice(1);
+    argb = `ff${hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex}`;
+  }
+  return `Color(0x${argb.toUpperCase()})`;
 }
 
 const DART = {
@@ -43,8 +51,16 @@ const DART = {
   lift: (v) => `${Math.abs(Number.parseFloat(v.slice(v.indexOf('(') + 1))).toFixed(1)}`,
 };
 
-/** Dart lines: a palette ('dark' or 'light'), or the 'radius' or 'motion' constants. */
+/** Dart lines: a palette ('dark' or 'light'), or the 'radius', 'motion' or cover 'marks' constants. */
 export function dartLines(tokens, block) {
+  if (block === 'marks') {
+    return Object.values(tokens)
+      .filter((token) => token.mark)
+      .map((token) => {
+        const value = token.type === 'size' ? Number.parseFloat(token.dark).toFixed(1) : dartColour(token.dark);
+        return `static const ${token.mark} = ${value};`;
+      });
+  }
   const groups = { radius: ['radius'], motion: ['duration', 'curve', 'lift'] };
   return Object.values(tokens)
     .filter((token) => token.mobile)
@@ -61,14 +77,26 @@ export function iconJsxLines(icons, file) {
     .filter((icon) => icon.file === file)
     .map((icon) => {
       const width = icon.width ? ` width={${icon.width}}` : '';
-      return `export const ${icon.component} = ({ size = ${icon.size} }: { size?: number }) => <Icon size={size}${width}>${icon.body}</Icon>;`;
+      const fill = icon.fill ? ' fill' : '';
+      return `export const ${icon.component} = ({ size = ${icon.size} }: { size?: number }) => <Icon size={size}${width}${fill}>${icon.body}</Icon>;`;
     });
 }
 
+const picture = (icon, extra = '') =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${extra} fill="${icon.fill ? 'currentColor' : 'none'}" stroke="currentColor" ` +
+  `stroke-width="${icon.width ?? 1.8}" stroke-linecap="round" stroke-linejoin="round">${icon.body}</svg>`;
+
+export function iconWebFile(icons) {
+  return [
+    "// Generated from src/design/icons.json by src/design/build.mjs. Don't edit.",
+    'const DG_ICONS = {',
+    ...Object.entries(icons).map(([name, icon]) => `  ${name}: '${picture(icon, ' aria-hidden="true"')}',`),
+    '};',
+    '',
+  ].join('\n');
+}
+
 export function iconDartFile(icons) {
-  const picture = (icon) =>
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-    `stroke-width="${icon.width ?? 1.8}" stroke-linecap="round" stroke-linejoin="round">${icon.body}</svg>`;
   const names = Object.keys(icons);
   return [
     '// Generated from src/design/icons.json by src/design/build.mjs. Don\'t edit.',
@@ -179,7 +207,12 @@ export function pruneBaseline(baseline, found) {
 const DESKTOP = 'src/desktop_reader/src/renderer/src';
 const BASELINE = 'src/design/colour-baseline.json';
 const ICONS_DART = 'src/flutter_app/lib/theme/icons.g.dart';
+const ICONS_WEB = 'src/frontend/js/shared/icons.js';
+// Shared by the web and the desktop reader. The desktop imports the source; the web serves this copy.
+const COMPONENTS = 'src/design/components.css';
+const COMPONENTS_WEB = 'src/frontend/css/components.css';
 const SCANNED = [
+  'src/design',
   'src/frontend',
   'src/desktop_reader/src',
   'src/reader_launcher/src',
@@ -202,6 +235,7 @@ function targets(tokens, icons) {
       'palette-light': dartLines(tokens, 'light'),
       radius: dartLines(tokens, 'radius'),
       motion: dartLines(tokens, 'motion'),
+      marks: dartLines(tokens, 'marks'),
     },
     [`${DESKTOP}/shell/icons.tsx`]: { 'icons-shell': iconJsxLines(icons, 'shell') },
     [`${DESKTOP}/reader/icons.tsx`]: { 'icons-reader': iconJsxLines(icons, 'reader') },
@@ -218,10 +252,15 @@ function outputs(root) {
     const content = Object.entries(regions).reduce((t, [name, lines]) => replaceRegion(t, name, lines), text);
     return { path, text, content };
   });
-  const old = existsSync(join(root, ICONS_DART)) ? read(root, ICONS_DART) : '';
-  const dart = iconDartFile(icons);
-  // git may check the file out with Windows line endings.
-  files.push({ path: ICONS_DART, text: old, content: old.includes('\r\n') ? dart.replaceAll('\n', '\r\n') : dart });
+  const whole = (path, content) => {
+    const old = existsSync(join(root, path)) ? read(root, path) : '';
+    // git may check the file out with Windows line endings.
+    const lines = content.replaceAll('\r\n', '\n');
+    files.push({ path, text: old, content: old.includes('\r\n') ? lines.replaceAll('\n', '\r\n') : lines });
+  };
+  whole(ICONS_DART, iconDartFile(icons));
+  whole(ICONS_WEB, iconWebFile(icons));
+  whole(COMPONENTS_WEB, `/* Generated from ${COMPONENTS} by src/design/build.mjs. Don't edit. */\n${read(root, COMPONENTS)}`);
   return files;
 }
 
@@ -234,7 +273,10 @@ function typedColours(root) {
       const kind = /\.(css|html|js|mjs|json|ts|tsx|dart)$/.exec(entry.name)?.[1];
       if (!entry.isFile() || !kind || entry.name.endsWith('.g.dart')) continue;
       const path = join(entry.parentPath, entry.name).slice(join(root).length).replaceAll('\\', '/').replace(/^\//, '');
-      if (/\/(node_modules|tests|vendor|shared\/generated)\//.test(path)) continue;
+      if (/\/(node_modules|tests)\//.test(path)) continue;
+      // tokens.json is where colours are meant to be; the web's components.css is a copy.
+      if (path.startsWith('src/design/') && path !== COMPONENTS) continue;
+      if (path === COMPONENTS_WEB) continue;
       let text = read(root, path);
       if (generated.has(path)) text = mapRegions(text, () => []);
       for (const colour of findColours(text, kind)) {
@@ -259,6 +301,7 @@ export function problems(root) {
 
 function write(root) {
   for (const file of outputs(root)) {
+    mkdirSync(dirname(join(root, file.path)), { recursive: true });
     if (file.content !== file.text) writeFileSync(join(root, file.path), file.content);
   }
   const found = typedColours(root);

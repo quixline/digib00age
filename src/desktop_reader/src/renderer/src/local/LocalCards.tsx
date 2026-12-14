@@ -3,7 +3,8 @@
 import type { LocalFile } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
 import { FolderIcon } from '../shell/icons.tsx';
-import { Heart } from './marks.tsx';
+import { CoverMarks } from '../browse/CoverMarks.tsx';
+import { barPercent } from '../browse/organise.ts';
 import { cardLine, folderCountWords, placePercent, placeState, sizeWords } from './localfiles.ts';
 import type { CardTone, FolderItem } from './localfiles.ts';
 
@@ -29,17 +30,13 @@ function Dot({ tone }: { tone: CardTone }) {
   return <span class={`tone-dot dot-${tone}`} aria-hidden="true" />;
 }
 
-function Cover({ file, large, heart }: { file: LocalFile; large?: boolean; heart?: boolean }) {
-  const state = placeState(file);
-  const percent = placePercent(file);
+// No flag here: what is kept about a comic on this PC has no flag in it.
+function Cover({ file, large }: { file: LocalFile; large?: boolean }) {
+  const percent = file.supported ? barPercent(placeState(file), placePercent(file)) : null;
   return (
     <div class={`cover${large ? ' large' : ''}${file.supported ? '' : ' cannot'}`}>
       {file.cover ? <img src={file.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="no-cover">{file.title}</span>}
-      {heart && file.fromServer?.favourite && <span class="heart-mark" title="Favourite" role="img" aria-label="Favourite"><Heart size={12} /></span>}
-      {file.supported && state === 'read' && <span class="read-dot done" title="Read" aria-label="Read" />}
-      {file.supported && percent > 0 && percent < 100 && (
-        <span class="progress" role="img" aria-label={`${percent}% read`}><span style={{ width: `${percent}%` }} /></span>
-      )}
+      <CoverMarks favourite={file.fromServer?.favourite} percent={percent} />
     </div>
   );
 }
@@ -66,7 +63,7 @@ export function LocalCard({ file, server, selected, onSelect, onRead, showPath }
   const line = cardLine(file, server);
   return (
     <div class={`card openable local-card${selected ? ' selected' : ''}`} aria-pressed={selected} {...opening(file, onSelect, onRead)}>
-      <Cover file={file} heart />
+      <Cover file={file} />
       <div class="card-title" title={file.fileName}>{file.title}</div>
       <div class={`card-status status-${line.tone}`}><Dot tone={line.tone} /><span>{line.text}</span></div>
       {showPath && <div class="card-where" title={file.where}>{file.folder ? file.where.replace(/^On this PC · /, '') : 'Opened on its own'}</div>}
@@ -84,7 +81,6 @@ export function LocalRow({ file, server, selected, onSelect, onRead, showPath }:
       <div class="row-body">
         <div class="row-title">
           <span title={file.fileName}>{file.title}</span>
-          {file.fromServer?.favourite && <span class="row-heart" title="Favourite" role="img" aria-label="Favourite"><Heart size={13} /></span>}
         </div>
         <div class="row-head">{file.fileName}{detail ? ` · ${detail}` : ''}</div>
         <div class={`card-status status-${line.tone}`}><Dot tone={line.tone} /><span>{line.text}</span></div>

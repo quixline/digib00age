@@ -218,15 +218,16 @@ test('a search asks the server for matching titles, and a tab is never searched 
 test('a Home card is read field by field', () => {
   const card = toHomeCard({
     id: 7, series: 'Saltmarsh', number: '2', year: 2018, format_group: 'Series', cover_path: '/api/cover/7?v=20260101000000',
-    read_status: 'reading', page_count: 24, current_page: 9, genres: ['Noir', 3], favorites: true, personal_rating: 4,
+    read_status: 'reading', page_count: 24, current_page: 9, genres: ['Noir', 3], favorites: true, personal_rating: 4, flagged_for_review: true,
   });
   assert.deepEqual(card, {
     id: 7, name: 'Saltmarsh', number: '2', year: 2018, genres: ['Noir'], formatGroup: 'Series', cover: 'dgb-server://cover/7/20260101000000',
-    readStatus: 'reading', pageCount: 24, currentPage: 9, favourite: true, rating: 4,
+    readStatus: 'reading', pageCount: 24, currentPage: 9, favourite: true, flagged: true, rating: 4,
   });
   const bare = toHomeCard({ id: 1, series: 'X' });
   assert.equal(bare?.readStatus, 'unread');
   assert.equal(bare?.cover, null);
+  assert.equal(bare?.flagged, false);
   assert.equal(toHomeCard({ id: 0, series: 'X' }), null);
   assert.equal(toHomeCard({ id: 1, series: '  ' }), null);
   assert.equal(toHomeCard('x'), null);

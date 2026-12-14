@@ -22,6 +22,7 @@ import {
   matchesSearch,
   stripCount,
   stripProgress,
+  barPercent,
   organise,
   pageCount,
   pageWindow,
@@ -231,6 +232,13 @@ test('read state and progress follow the web card', () => {
   assert.equal(progressPercent(card({ formatGroup: 'Singles', issueCount: 1, pageCount: 40, currentPage: 10 })), 25);
   assert.equal(progressPercent(card({ linkAsIssue: true, issueCount: 3, pageCount: 20, currentPage: 40 })), 100);
   assert.equal(progressPercent(card({ issueCount: 0 })), 0);
+});
+
+test('the bar at the foot of a cover is full when read, as far as it has got when part-read, and absent when unread', () => {
+  assert.equal(barPercent('read', 0), 100);
+  assert.equal(barPercent('progress', 25), 25);
+  assert.equal(barPercent('progress', 0), 0);
+  assert.equal(barPercent('unread', 0), null);
 });
 
 test('the count under a card is words: issues for a series, pages for a single, a number for a queued issue', () => {

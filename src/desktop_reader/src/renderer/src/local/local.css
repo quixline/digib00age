@@ -12,7 +12,7 @@
 .folder-remove:hover { background: var(--surface-sunken); }
 .folder-empty { padding: 18px 14px; border: 1px dashed var(--border-strong); border-radius: 8px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); text-align: center; }
 .folder-progress { flex: none; width: 120px; height: 5px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
-.folder-progress span { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); animation: folder-scan 1.2s ease-in-out infinite; }
+.folder-progress span { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--dg-progress); animation: folder-scan 1.2s ease-in-out infinite; }
 @keyframes folder-scan { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { .folder-progress span { animation: none; width: 100%; opacity: 0.6; } }
 .folders-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
@@ -79,11 +79,8 @@ button.pill.small { height: 34px; padding: 0 14px; font-size: 13px; font-weight:
 .panel-rows dd { margin: 0; text-align: right; }
 .panel-note { padding: 10px 12px; border-radius: 8px; background: var(--surface-sunken); border-left: 3px solid var(--accent-text); font-size: 13px; line-height: 1.45; }
 .panel-note.warn { border-left-color: var(--favourite-gold); }
-/* What the server said (board 31): a heart on a favourite, and the read-only box in the panel. */
-:root { --heart: #ff6b8a; }
-.heart-mark { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(13, 14, 16, 0.72); color: var(--heart); }
-.row-heart { display: inline-flex; flex: none; align-self: center; color: var(--heart); }
-.heart { color: var(--heart); }
+/* What the server said (board 31): a star on a favourite, and the read-only box in the panel. */
+.row-star { display: inline-flex; color: var(--favourite-gold); }
 .server-box { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
 .server-box h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; color: var(--text-muted); font: 700 11px var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; }
 .server-box dl { margin: 0; display: flex; flex-direction: column; gap: 3px; }

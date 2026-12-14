@@ -16,6 +16,7 @@ class Series {
   final bool matchReading;
   final bool matchRead;
   final bool favorites;
+  final bool flagged; // any issue flagged for review
   final int? personalRating;
   final String coverPath; // e.g. "/api/cover/42"
   final String formatGroup; // "Series" or "Singles"
@@ -41,6 +42,7 @@ class Series {
     required this.matchReading,
     required this.matchRead,
     required this.favorites,
+    this.flagged = false,
     this.personalRating,
     required this.coverPath,
     required this.formatGroup,
@@ -73,6 +75,7 @@ class Series {
       matchReading: json['match_reading'] as bool? ?? (readingCount > 0),
       matchRead: json['match_read'] as bool? ?? (readCount > 0),
       favorites: json['favorites'] as bool? ?? false,
+      flagged: json['flagged_for_review'] as bool? ?? false,
       personalRating: json['personal_rating'] as int?,
       coverPath: json['cover_path'] as String? ?? '',
       formatGroup: json['format_group'] as String? ?? 'Series',

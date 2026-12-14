@@ -61,27 +61,6 @@ function buildGenreRibbon(genres) {
   return ribbon;
 }
 
-// Flag-for-review badge (redesigned CoverCard only) — real SVG flag icon,
-// same stroke-icon style as the sidebar nav (index.html's .app-sidebar-icon
-// SVGs), replacing the emoji-tag pseudo-element the base .cover-card rule
-// still uses for Folder View/Series rows.
-function buildFlagBadge() {
-  const badge = el('span', 'card-flag-badge');
-  badge.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15" fill="none"/></svg>';
-  return badge;
-}
-
-// Read-state badge (redesigned CoverCard only) — always-visible dot, top-right
-// corner (the corner the old top-right unread-count pill used to own before
-// the redesign dropped it — see buildCoverCard). Reuses the select-dot's
-// circle shape/size for a consistent card vocabulary, filled with the same
-// green used elsewhere for the read state (progress bar, genre-ribbon
-// border). Grid, list view, and Home strips all share this markup — only
-// list-view's own CSS decides whether the badge is visible there.
-function buildReadBadge() {
-  return el('span', 'card-read-badge');
-}
-
 function debounce(fn, ms) {
   let timer;
   return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
@@ -560,6 +539,11 @@ async function runBulkDelete() {
   }
 }
 
+// The element round a card's or list row's cover, which carries its marks.
+function coverBox(node) {
+  return node.querySelector('.cover-img-wrap, .issue-thumb');
+}
+
 // Targeted DOM + cache updates so the grid doesn't need a full refetch after
 // a bulk action — mirrors the existing single-issue buildStatusButton pattern.
 function applyReadStateToDom(ids, status) {
@@ -571,17 +555,8 @@ function applyReadStateToDom(ids, status) {
     if (node) {
       node.classList.remove('state-read', 'state-reading', 'state-unread', 'state-part-read');
       node.classList.add(status === 'read' ? 'state-read' : 'state-unread');
-      // The redesigned cover-card's read badge is a real DOM node
-      // (buildReadBadge()), only built into the card at initial render —
-      // unlike the class toggle above, it won't appear/disappear on its own,
-      // so mirror the class change onto the badge element itself (same
-      // pattern as applyFlagReviewToDom's card-flag-badge).
-      const wrap = node.querySelector('.cover-img-wrap');
-      if (wrap) {
-        const existingBadge = wrap.querySelector('.card-read-badge');
-        if (status === 'read' && !existingBadge) wrap.appendChild(buildReadBadge());
-        else if (status !== 'read' && existingBadge) existingBadge.remove();
-      }
+      const box = coverBox(node);
+      if (box) setCoverBar(box, status === 'read' ? 100 : null);
     }
     // Singles cards in the browse grid: series_anchor_id IS the issue id —
     // patch the cached aggregate counts so the status-pill filter stays correct.
@@ -601,7 +576,11 @@ function applyReadStateToDom(ids, status) {
 function applyFavoriteToDom(ids, value) {
   for (const id of ids) {
     const node = document.querySelector(`[data-issue-id="${id}"]`);
-    if (node) node.classList.toggle('is-favorite', value);
+    if (node) {
+      node.classList.toggle('is-favorite', value);
+      const box = coverBox(node);
+      if (box) setCoverMark(box, 'fav', value);
+    }
     _patchFavoritesInCaches(id, value);
   }
 
@@ -679,16 +658,8 @@ function applyFlagReviewToDom(ids, value) {
     const node = document.querySelector(`[data-issue-id="${id}"]`);
     if (node) {
       node.classList.toggle('is-flagged-review', value);
-      // The redesigned cover-card's flag icon is a real DOM node
-      // (buildFlagBadge()), only built into the card at initial render —
-      // unlike the class toggle above, it won't appear/disappear on its own,
-      // so mirror the class change onto the badge element itself.
-      const wrap = node.querySelector('.cover-img-wrap');
-      if (wrap) {
-        const existingBadge = wrap.querySelector('.card-flag-badge');
-        if (value && !existingBadge) wrap.appendChild(buildFlagBadge());
-        else if (!value && existingBadge) existingBadge.remove();
-      }
+      const box = coverBox(node);
+      if (box) setCoverMark(box, 'flag', value);
     }
     _patchFlagReviewInCaches(id, value);
   }
@@ -1407,20 +1378,13 @@ function buildStripCard(item) {
   img.src     = item.cover_path;
   img.alt     = item.series;
   img.loading = 'lazy';
-  img.onerror = () => { wrap.innerHTML = '<div class="cover-placeholder">📖</div>'; };
+  img.onerror = () => { img.replaceWith(el('div', 'cover-placeholder', '📖')); };
   wrap.appendChild(img);
-  if (item.flagged_for_review) wrap.appendChild(buildFlagBadge());
-  if (state === 'state-read') wrap.appendChild(buildReadBadge());
-
-  // Part-read/read progress pill — same math as before, new track/fill visual.
-  if (state === 'state-part-read' && item.page_count > 0) {
-    const pct = Math.min(100, Math.round((item.current_page / item.page_count) * 100));
-    const track = el('div', 'card-progress-track');
-    const fill  = el('div', 'card-progress-fill');
-    fill.style.width = `${pct}%`;
-    track.appendChild(fill);
-    wrap.appendChild(track);
-  }
+  addCoverMarks(wrap, {
+    favourite: item.favorites,
+    flagged:   item.flagged_for_review,
+    percent:   coverPercent(state, item.current_page, item.page_count),
+  });
 
   const info = el('div', 'cover-info');
   info.appendChild(el('div', 'cover-title', item.series));
@@ -1962,32 +1926,17 @@ function buildCoverCard(s) {
   img.src     = s.cover_path;
   img.alt     = s.series;
   img.loading = 'lazy';
-  img.onerror = () => { wrap.innerHTML = '<div class="cover-placeholder">📖</div>'; };
+  img.onerror = () => { img.replaceWith(el('div', 'cover-placeholder', '📖')); };
   wrap.appendChild(img);
   wrap.appendChild(buildSelectDot(s.series_anchor_id, selectKind));
-  if (s.flagged_for_review) wrap.appendChild(buildFlagBadge());
-  if (state === 'state-read') wrap.appendChild(buildReadBadge());
-
-  // Unread-count pill dropped in favour of the read-state badge above.
-
-  // Part-read/read progress bar — a floating pill overlay inset from the
-  // cover edges (clear of the select-dot/flag-badge corners below), not a
-  // flush full-width line. Singles cards use real page-level progress
-  // (current_page/page_count) — read_count/issue_count can only ever be 0%
-  // or 100% for a single issue. Series cards keep the issue-count aggregate.
-  let pct;
-  if (linksToIssue && s.page_count > 0) {
-    pct = Math.min(100, Math.round((s.current_page / s.page_count) * 100));
-  } else {
-    pct = Math.round((s.read_count / s.issue_count) * 100);
-  }
-  if (state === 'state-part-read') {
-    const track = el('div', 'card-progress-track');
-    const fill  = el('div', 'card-progress-fill');
-    fill.style.width = `${pct}%`;
-    track.appendChild(fill);
-    wrap.appendChild(track);
-  }
+  // Singles cards use real page-level progress (current_page/page_count):
+  // read_count/issue_count can only ever be 0% or 100% for a single issue.
+  // Series cards keep the issue-count aggregate.
+  const byPage = linksToIssue && s.page_count > 0;
+  const percent = coverPercent(state,
+    byPage ? s.current_page : s.read_count,
+    byPage ? s.page_count   : s.issue_count);
+  addCoverMarks(wrap, { favourite: s.favorites, flagged: s.flagged_for_review, percent });
 
   const info = el('div', 'cover-info');
   info.appendChild(el('div', 'cover-title', s.series));
@@ -2047,11 +1996,9 @@ function buildCoverCard(s) {
   const metaParts = [s.publisher, s.writers && s.writers[0]].filter(Boolean);
   if (metaParts.length) listMeta.appendChild(el('div', 'list-pub-writer', metaParts.join(' · ')));
   if (s.summary)        listMeta.appendChild(el('div', 'list-summary', s.summary));
-  // List view shows "X% Read" text instead of the grid progress bar
-  // (uses the same pct computed above — page-based for Singles/link_as_issue
-  // cards, issue-count-based for series — so it always matches the bar)
+  // The same figure as the bar on the cover, in words.
   if (state === 'state-part-read') {
-    listMeta.appendChild(el('div', 'list-progress-text', `${pct}% Read`));
+    listMeta.appendChild(el('div', 'list-progress-text', `${percent}% Read`));
   }
   // List view's own rating stars — the grid's ratingRow (in countRow above)
   // stays CSS-hidden in list view; this is a separate instance so it can sit
@@ -2366,20 +2313,14 @@ function buildFolderFileCard(issue) {
   img.src     = issue.cover_path;
   img.alt     = issue.title || issue.series || '';
   img.loading = 'lazy';
-  img.onerror = () => { wrap.innerHTML = '<div class="cover-placeholder">📖</div>'; };
+  img.onerror = () => { img.replaceWith(el('div', 'cover-placeholder', '📖')); };
   wrap.appendChild(img);
   wrap.appendChild(buildSelectDot(issue.id));
-  if (issue.flagged_for_review) wrap.appendChild(buildFlagBadge());
-  if (state === 'state-read') wrap.appendChild(buildReadBadge());
-
-  if (state === 'state-part-read' && issue.page_count > 0) {
-    const pct = Math.min(100, Math.round((issue.current_page / issue.page_count) * 100));
-    const track = el('div', 'card-progress-track');
-    const fill  = el('div', 'card-progress-fill');
-    fill.style.width = `${pct}%`;
-    track.appendChild(fill);
-    wrap.appendChild(track);
-  }
+  addCoverMarks(wrap, {
+    favourite: issue.favorites,
+    flagged:   issue.flagged_for_review,
+    percent:   coverPercent(state, issue.current_page, issue.page_count),
+  });
 
   const info = el('div', 'cover-info');
   info.appendChild(el('div', 'cover-title', issue.series || issue.title || `#${issue.number}`));
@@ -2829,20 +2770,14 @@ function buildIssueCoverCard(issue) {
   img.src     = issue.cover_path;
   img.alt     = issue.title || '';
   img.loading = 'lazy';
-  img.onerror = () => { wrap.innerHTML = '<div class="cover-placeholder">📖</div>'; };
+  img.onerror = () => { img.replaceWith(el('div', 'cover-placeholder', '📖')); };
   wrap.appendChild(img);
   wrap.appendChild(buildSelectDot(issue.id));
-  if (issue.flagged_for_review) wrap.appendChild(buildFlagBadge());
-  if (state === 'state-read') wrap.appendChild(buildReadBadge());
-
-  if (state === 'state-part-read') {
-    const pct   = issue.page_count > 0 ? Math.min(100, Math.round((issue.current_page / issue.page_count) * 100)) : 0;
-    const track = el('div', 'card-progress-track');
-    const fill  = el('div', 'card-progress-fill');
-    fill.style.width = `${pct}%`;
-    track.appendChild(fill);
-    wrap.appendChild(track);
-  }
+  addCoverMarks(wrap, {
+    favourite: issue.favorites,
+    flagged:   issue.flagged_for_review,
+    percent:   coverPercent(state, issue.current_page, issue.page_count),
+  });
 
   const info = el('div', 'cover-info');
   const numText = issue.number != null && issue.number !== '' ? `#${issue.number} ` : '';
@@ -2941,8 +2876,13 @@ function buildIssueRow(issue) {
   tImg.src     = issue.cover_path;
   tImg.alt     = '';
   tImg.loading = 'lazy';
-  tImg.onerror = () => { thumb.textContent = ''; };
+  tImg.onerror = () => { tImg.remove(); };
   thumb.appendChild(tImg);
+  addCoverMarks(thumb, {
+    favourite: issue.favorites,
+    flagged:   issue.flagged_for_review,
+    percent:   coverPercent(issueCardState(issue), issue.current_page, issue.page_count),
+  });
   row.appendChild(thumb);
 
   // Detail column: #num + title (one line), year · pages, genre tags,
@@ -3004,7 +2944,10 @@ function buildStatusButton(issue, row) {
       issue.read_status    = next;
       btn.className        = `status-btn ${next}`;
       btn.textContent      = STATUS_ICON[next] || '';
-      if (row) row.className = issueRowClass(issue);
+      if (row) {
+        row.className = issueRowClass(issue);
+        setCoverBar(coverBox(row), coverPercent(issueCardState(issue), issue.current_page, issue.page_count));
+      }
     } catch (_) {}
   });
 
@@ -3219,28 +3162,16 @@ function buildIssueDetail(data) {
   coverGlow.appendChild(img);
   frameInner.appendChild(coverGlow);
 
-  const favoriteBadge = el('span', 'cc-favorite-badge', '❤');
+  const favoriteBadge = buildCoverMark('fav');
   favoriteBadge.hidden = !data.favorites;
-  frameInner.appendChild(favoriteBadge);
-
-  const flagBadge = el('span', 'cc-flag-badge');
-  flagBadge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15" fill="none"/></svg>';
+  const flagBadge = buildCoverMark('flag');
   flagBadge.hidden = !data.flagged_for_review;
-  frameInner.appendChild(flagBadge);
+  coverGlow.append(favoriteBadge, flagBadge);
 
   frameMat.appendChild(frameInner);
   frameOuter.appendChild(frameMat);
   coverLink.appendChild(frameOuter);
   coverCol.appendChild(coverLink);
-
-  // Progress bar under the cover (not overlaid, unlike the grid card) —
-  // real page-level progress, same current_page/page_count this page
-  // already uses for Mark as Read. Built once and toggled via [hidden]
-  // rather than added/removed, so syncReadState() below can update it live.
-  const progressTrack = el('div', 'issue-progress-track');
-  const progressFill  = el('div', 'issue-progress-fill');
-  progressTrack.appendChild(progressFill);
-  coverCol.appendChild(progressTrack);
 
   const actions = el('div', 'issue-actions');
 
@@ -3278,15 +3209,7 @@ function buildIssueDetail(data) {
                       : 'state-unread';
     coverLink.className = `issue-cover-link issue-cover-link--redesign ${coverState}`;
 
-    if (coverState === 'state-part-read') {
-      const pct = data.page_count > 0
-        ? Math.min(100, Math.round((data.current_page / data.page_count) * 100))
-        : 0;
-      progressFill.style.width = `${pct}%`;
-      progressTrack.hidden = false;
-    } else {
-      progressTrack.hidden = true;
-    }
+    setCoverBar(coverGlow, coverPercent(coverState, data.current_page, data.page_count));
 
     readActionBtn.textContent = data.read_status === 'reading' ? 'Continue Reading'
                                : data.read_status === 'read'    ? 'Read Again'
