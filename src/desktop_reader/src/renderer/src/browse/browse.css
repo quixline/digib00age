@@ -82,14 +82,19 @@ button.link:hover { background: transparent; }
 .card-count { margin-top: 2px; display: flex; justify-content: space-between; gap: 6px; color: var(--text-2); font-size: 12px; }
 .stars { color: var(--favourite-gold); letter-spacing: 1px; }
 
-/* List */
+/* List. A row says how a comic stands with a bar down its left edge, its cover flush beside it. */
 .rows { display: flex; flex-direction: column; gap: 10px; }
-.row { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 12px 14px 12px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-card); }
+.row { position: relative; display: flex; align-items: stretch; gap: 14px; overflow: hidden; padding: 0 14px 0 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-card); }
 .row.is-read { opacity: 0.8; }
-.row-stripe { position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--border-strong); }
-.row-stripe.live { background: var(--accent); }
-.cover.large { flex: none; width: 64px; }
-.row-body { flex: 1; min-width: 0; }
+.row-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border-strong); }
+.row-stripe.live { background: var(--dg-progress); }
+.row.folder-row { align-items: stretch; padding: 0 14px 0 3px; }
+.cover.large { flex: none; width: 96px; min-height: 144px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+/* Out of the flow, so the picture's own size can't make the row taller. */
+.cover.large img { position: absolute; inset: 0; }
+.row .dg-bar { display: none; }
+.row-body { flex: 1; min-width: 0; padding: 12px 0; }
+.row .unread-pill { align-self: center; }
 .row-title { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 700; }
 .row-title span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-head { margin-top: 2px; color: var(--text-2); font-size: 12.5px; }

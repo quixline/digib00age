@@ -75,6 +75,24 @@ List<Widget> coverMarks(
       if (flagged) const Positioned(right: 6, bottom: 9, child: FlagMark()),
     ];
 
+/// The bar down the left of a list row, green once a comic is begun. A list row
+/// has this in place of the bar at the foot of its cover.
+class RowStripe extends StatelessWidget {
+  const RowStripe(this.state, {super.key});
+
+  /// 'unread', 'progress' or 'reading', or 'read'.
+  final String state;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const Key('row-stripe'),
+        width: 3,
+        color: barPercent(state, 0) == null
+            ? AppColors.of(context).border
+            : AppMarks.progress,
+      );
+}
+
 // An icon on its own disc, so that it reads over any cover.
 class _Mark extends StatelessWidget {
   const _Mark(this.label,

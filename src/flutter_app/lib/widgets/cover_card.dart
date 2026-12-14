@@ -230,7 +230,10 @@ class _Cover extends StatelessWidget {
           ...coverMarks(
               favourite: data.favourite,
               flagged: data.flagged,
-              percent: barPercent(data.state, data.progressPercent)),
+              // A list row has a bar down its side instead.
+              percent: inList
+                  ? null
+                  : barPercent(data.state, data.progressPercent)),
         ],
       ),
     );
@@ -332,6 +335,7 @@ class _CoverListRowState extends State<CoverListRow> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              RowStripe(d.state),
               SizedBox(
                 key: const Key('list-cover'),
                 width: 96,

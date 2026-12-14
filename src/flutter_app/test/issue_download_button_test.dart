@@ -26,6 +26,7 @@ class _PageApi extends FakeApi {
   bool favourite = false;
   bool flagged = false;
   String readStatus = 'unread';
+  Map<String, dynamic> seriesIssue = {'id': 7, 'number': '1'};
 
   @override
   Future<Issue> getIssue(int id) async => Issue.fromJson({
@@ -42,9 +43,7 @@ class _PageApi extends FakeApi {
   @override
   Future<Map<String, dynamic>> getSeriesDetail(int anchorId) async => {
         'series': 'The Foundry',
-        'issues': [
-          {'id': 7, 'number': '1'}
-        ],
+        'issues': [seriesIssue],
       };
 }
 
@@ -141,6 +140,37 @@ void main() {
         linkedIssueId: download ? null : 7,
         sizeBytes: 3 * 1024 * 1024,
       );
+
+  testWidgets(
+      'a series row has its cover full height, its marks and a side bar',
+      (tester) async {
+    api.seriesIssue = {
+      'id': 7,
+      'number': '1',
+      'title': 'Pilot',
+      'year': 2016,
+      'page_count': 68,
+      'summary': 'A lone figure drags an enormous ark through the desert. ' * 4,
+      'read_status': 'reading',
+      'current_page': 30,
+      'favorites': true,
+      'flagged_for_review': true,
+    };
+    await host(tester,
+        () => SeriesDetailScreen(anchorId: 7, api: api, downloads: downloads, sync: sync));
+
+    final row = tester.getRect(find.byKey(const Key('issue-row')));
+    final cover = tester.getRect(find.byKey(const Key('list-cover')));
+    final stripe = tester.getRect(find.byKey(const Key('row-stripe')));
+    expect([cover.top, cover.bottom], [row.top, row.bottom]);
+    expect([stripe.top, stripe.bottom], [row.top, row.bottom]);
+    expect(cover.left, stripe.right);
+    expect(tester.widget<Container>(find.byKey(const Key('row-stripe'))).color,
+        AppMarks.progress);
+    expect(find.byKey(const Key('favourite-mark')), findsOneWidget);
+    expect(find.byKey(const Key('flag-mark')), findsOneWidget);
+    expect(find.byKey(const Key('progress-track')), findsNothing);
+  });
 
   testWidgets("a matched file's issue page says On this device and does "
       'nothing on tap', (tester) async {

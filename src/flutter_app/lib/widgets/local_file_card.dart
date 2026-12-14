@@ -155,57 +155,68 @@ class LocalFileRow extends StatelessWidget {
         file,
         CardFace(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 14),
+          child: IntrinsicHeight(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                RowStripe(file.readState),
                 SizedBox(
-                  width: 56,
-                  height: 84,
+                  key: const Key('list-cover'),
+                  width: 64,
+                  height: 96,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
                       LocalCover(file.coverPath),
-                      ...coverMarks(
-                          favourite: file.favorite,
-                          percent: barPercent(
-                              file.readState, file.progressPercent)),
+                      ...coverMarks(favourite: file.favorite),
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(file.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.label(
-                              size: 12,
-                              weight: FontWeight.w600,
-                              color: colors.cardTitle)),
-                      Text(file.fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: small),
-                      Text(file.shortLocation,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: small),
-                      if (file.notSynced) const _NotSynced(),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(file.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.label(
+                                size: 12,
+                                weight: FontWeight.w600,
+                                color: colors.cardTitle)),
+                        Text(file.fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: small),
+                        Text(file.shortLocation,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: small),
+                        if (file.notSynced) const _NotSynced(),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(file.supported ? progressWords(file) : unreadableLine(file),
-                    style: text.label(size: 12, color: colors.cardTitle)),
+                Center(
+                  child: Text(
+                      file.supported
+                          ? progressWords(file)
+                          : unreadableLine(file),
+                      style: text.label(size: 12, color: colors.cardTitle)),
+                ),
                 const SizedBox(width: 16),
                 // The badge's room is kept, so that the words line up.
-                switch (file.status) {
-                  final status? => StatusBadge(status),
-                  null => const SizedBox(width: 26),
-                },
+                Center(
+                  child: switch (file.status) {
+                    final status? => StatusBadge(status),
+                    null => const SizedBox(width: 26),
+                  },
+                ),
+                const SizedBox(width: 14),
               ],
             ),
           ),

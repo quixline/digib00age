@@ -73,6 +73,9 @@ Color ribbonLine(WidgetTester tester) {
 Rect coverRect(WidgetTester tester) => tester.getRect(find.descendant(
     of: find.byType(CardFace), matching: find.byType(AspectRatio)));
 
+Color? stripeColour(WidgetTester tester) =>
+    tester.widget<Container>(find.byKey(const Key('row-stripe'))).color;
+
 void expectFlushBar(WidgetTester tester, Rect cover, double full) {
   final track = tester.getRect(find.byKey(const Key('progress-track')));
   final fill = tester.getRect(find.byKey(const Key('progress-fill')));
@@ -239,14 +242,14 @@ void main() {
         tester, CoverListRow(data: card),
         width: 600, height: 160);
 
-    testWidgets('has the face, with the cover flush on the left',
+    testWidgets('has the face, with the cover flush beside its side bar',
         (tester) async {
       await row(tester, data());
 
       expect(face(tester).border, isNull);
       final card = tester.getRect(find.byType(CardFace));
       final cover = tester.getRect(find.byKey(const Key('list-cover')));
-      expect(cover.left, card.left);
+      expect(cover.left, card.left + 3);
       expect(cover.top, card.top);
       expect(cover.bottom, card.bottom);
     });
@@ -260,11 +263,27 @@ void main() {
       expect(find.text('25% Read'), findsOneWidget);
     });
 
-    testWidgets('has the bar at the foot of its cover', (tester) async {
+    testWidgets('has a bar down its left edge and none on its cover',
+        (tester) async {
       await row(tester, data(state: 'progress', percent: 25));
 
-      expectFlushBar(
-          tester, tester.getRect(find.byKey(const Key('list-cover'))), 0.25);
+      expect(find.byKey(const Key('progress-track')), findsNothing);
+      final card = tester.getRect(find.byType(CardFace));
+      final stripe = tester.getRect(find.byKey(const Key('row-stripe')));
+      expect([stripe.left, stripe.top, stripe.bottom],
+          [card.left, card.top, card.bottom]);
+      expect(tester.getRect(find.byKey(const Key('list-cover'))).left,
+          stripe.right);
+      expect(stripeColour(tester), AppMarks.progress);
+    });
+
+    testWidgets('has a green side bar once read and a plain one while unread',
+        (tester) async {
+      await row(tester, data(state: 'read'));
+      expect(stripeColour(tester), AppMarks.progress);
+
+      await row(tester, data());
+      expect(stripeColour(tester), isNot(AppMarks.progress));
     });
   });
 
@@ -282,6 +301,18 @@ void main() {
       for (final words in ['Moons', 'Moons.cbz', 'Download']) {
         expect(find.text(words), findsOneWidget, reason: words);
       }
+    });
+
+    testWidgets('a file row has its cover full height and a side bar only',
+        (tester) async {
+      await pump(tester, LocalFileRow(file: file, onTap: () {}),
+          width: 700, height: 160);
+
+      final card = tester.getRect(find.byType(CardFace));
+      final cover = tester.getRect(find.byKey(const Key('list-cover')));
+      expect([cover.top, cover.bottom], [card.top, card.bottom]);
+      expect(find.byKey(const Key('progress-track')), findsNothing);
+      expect(stripeColour(tester), AppMarks.progress);
     });
 
     testWidgets('a folder has the face', (tester) async {

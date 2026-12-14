@@ -2144,6 +2144,22 @@ select.filter-select:focus,
   display: block;
 }
 
+/* A list row says how a comic stands with a bar down its left edge, so its
+   cover carries no bar of its own. Issue rows have that edge above. */
+.issue-thumb > .dg-bar,
+.cover-grid.list-view .dg-bar {
+  display: none;
+}
+
+.cover-grid.list-view .cover-card.cover-card--redesign {
+  border-left: 3px solid var(--border);
+}
+
+.cover-grid.list-view .cover-card.cover-card--redesign.state-read,
+.cover-grid.list-view .cover-card.cover-card--redesign.state-part-read {
+  border-left-color: var(--green);
+}
+
 .issue-detail {
   min-width: 0;
   padding: 10px 12px;

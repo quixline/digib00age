@@ -71,7 +71,7 @@ export function ListRow({ card, onOpen }: Openable) {
   const percent = progressPercent(card);
   return (
     <div {...opening(card, onOpen)} class={`row${state === 'read' ? ' is-read' : ''}${onOpen ? ' openable' : ''}`}>
-      <span class={`row-stripe${state === 'read' ? '' : ' live'}`} />
+      <span class={`row-stripe${state === 'unread' ? '' : ' live'}`} />
       <Cover card={card} large />
       <div class="row-body">
         <div class="row-title">

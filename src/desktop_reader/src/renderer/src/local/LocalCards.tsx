@@ -76,7 +76,7 @@ export function LocalRow({ file, server, selected, onSelect, onRead, showPath }:
   const detail = [file.pageCount ? `${file.pageCount} pages` : null, sizeWords(file.size)].filter(Boolean).join(' · ');
   return (
     <div class={`row openable local-row${selected ? ' selected' : ''}${placeState(file) === 'read' ? ' is-read' : ''}`} aria-pressed={selected} {...opening(file, onSelect, onRead)}>
-      <span class={`row-stripe${placeState(file) === 'read' ? '' : ' live'}`} />
+      <span class={`row-stripe${placeState(file) === 'unread' ? '' : ' live'}`} />
       <Cover file={file} large />
       <div class="row-body">
         <div class="row-title">

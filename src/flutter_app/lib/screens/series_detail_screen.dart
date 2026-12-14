@@ -5,6 +5,7 @@ import '../services/download_service.dart';
 import '../services/sync_service.dart';
 import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
+import '../widgets/card_face.dart';
 import '../widgets/status_button.dart';
 import '../widgets/blurred_backdrop.dart';
 
@@ -233,101 +234,124 @@ class _IssueRowState extends State<_IssueRow> {
     final missing = issue['missing'] as bool? ?? false;
     final coverPath = issue['cover_path'] as String? ?? '';
 
-    final borderColor = readStatus == 'read'
-        ? colors.readGreen
-        : (readStatus == 'reading' ? colors.accent : colors.border);
+    final favourite = issue['favorites'] as bool? ?? false;
+    final flagged = issue['flagged_for_review'] as bool? ?? false;
     final bgColor = readStatus == 'reading'
-        ? Color.alphaBlend(colors.accent.withValues(alpha: 0.08), colors.cardFill)
+        ? Color.alphaBlend(
+            AppMarks.progress.withValues(alpha: 0.08), colors.cardFill)
         : colors.cardFill;
 
-    // BoxDecoration.border rejects a borderRadius when side colors aren't
-    // uniform, so the 3px status-colored left edge is layered separately
-    // (a Positioned strip) rather than folded into the card's own border.
+    // As the web's series list: the cover fills the row's height, flush beside
+    // the bar that says how the issue stands.
     return ClipRRect(
+      key: const Key('issue-row'),
       borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                color: bgColor,
-                border: Border.all(color: colors.border),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 3,
-            child: Container(color: borderColor),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: GestureDetector(
-              onTap: missing ? null : widget.onOpen,
-              child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
-              child: SizedBox(
-                width: 56,
-                height: 84,
-                child: CachedNetworkImage(
-                  imageUrl: '${widget.api.baseUrl}$coverPath',
-                  fit: BoxFit.cover,
-                  errorWidget: (_, _, _) => Container(color: colors.surfaceRaised, child: Icon(Icons.menu_book_outlined, color: colors.textMuted)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: bgColor,
+          border: Border.all(color: colors.border),
+        ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: missing ? null : widget.onOpen,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                RowStripe(readStatus),
+                SizedBox(
+                  key: const Key('list-cover'),
+                  width: 64,
+                  height: 96,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CachedNetworkImage(
+                        imageUrl: '${widget.api.baseUrl}$coverPath',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        errorWidget: (_, _, _) => Container(
+                            color: colors.surfaceRaised,
+                            child: Icon(Icons.menu_book_outlined,
+                                color: colors.textMuted)),
+                      ),
+                      ...coverMarks(favourite: favourite, flagged: flagged),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 34,
-              child: Text(
-                number != null ? '#$number' : '',
-                textAlign: TextAlign.center,
-                style: text.label(size: 13, weight: FontWeight.w700, color: colors.textSecondary),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title ?? widget.seriesName,
-                    style: text.label(size: 14, color: missing ? colors.textMuted : colors.textPrimary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 34,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      number != null ? '#$number' : '',
+                      textAlign: TextAlign.center,
+                      style: text.label(
+                          size: 13,
+                          weight: FontWeight.w700,
+                          color: colors.textSecondary),
+                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    [if (year != null) '$year', if (pageCount != null) '$pageCount pages'].join(' · '),
-                    style: text.meta(),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title ?? widget.seriesName,
+                          style: text.label(
+                              size: 14,
+                              color: missing
+                                  ? colors.textMuted
+                                  : colors.textPrimary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            if (year != null) '$year',
+                            if (pageCount != null) '$pageCount pages'
+                          ].join(' · '),
+                          style: text.meta(),
+                        ),
+                        if (summary != null && summary.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(summary,
+                              style: text.meta(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis),
+                        ],
+                      ],
+                    ),
                   ),
-                  if (summary != null && summary.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(summary, style: text.meta(), maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (!missing) _buildDownloadButton(),
-            const SizedBox(width: 8),
-            StatusButton(
-              status: readStatus,
-              onTap: () => widget.onToggleStatus(issue['id'] as int, readStatus),
-            ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                if (!missing) _atTop(_buildDownloadButton()),
+                const SizedBox(width: 8),
+                _atTop(StatusButton(
+                  status: readStatus,
+                  onTap: () =>
+                      widget.onToggleStatus(issue['id'] as int, readStatus),
+                )),
+                const SizedBox(width: 10),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+
+  Widget _atTop(Widget button) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Align(
+            alignment: Alignment.topCenter, widthFactor: 1, child: button),
+      );
 
   Widget _buildDownloadButton() {
     if (_downloading) {

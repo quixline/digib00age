@@ -18,13 +18,16 @@
 
 /* Issue rows in a series */
 .issue-rows { display: flex; flex-direction: column; gap: 8px; }
-.issue-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 16px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-card); }
-.issue-row.reading { background: color-mix(in srgb, var(--accent) 8%, var(--surface-card)); }
+.issue-row { position: relative; display: flex; align-items: stretch; gap: 12px; padding: 0 14px 0 3px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-card); }
+.issue-row.reading { background: color-mix(in srgb, var(--dg-progress) 8%, var(--surface-card)); }
 .issue-row.missing { opacity: 0.55; }
 .issue-row .stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border); }
-.issue-row.read .stripe { background: var(--read-green); }
-.issue-row.reading .stripe { background: var(--accent); }
-.cover.small { flex: none; width: 56px; border-radius: 4px; box-shadow: none; }
+.issue-row.read .stripe, .issue-row.reading .stripe { background: var(--dg-progress); }
+.cover.small { flex: none; width: 64px; min-height: 96px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.cover.small img { position: absolute; inset: 0; }
+.issue-row .dg-bar { display: none; }
+.issue-row .issue-number, .issue-row .status-btn { align-self: center; }
+.issue-row .issue-body { align-self: center; padding: 10px 0; }
 .issue-number { flex: none; width: 40px; text-align: center; color: var(--text-2); font-size: 13px; font-weight: 700; }
 .issue-body { flex: 1; min-width: 0; }
 .issue-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
