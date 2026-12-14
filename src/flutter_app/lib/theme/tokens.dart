@@ -35,6 +35,12 @@ class AppColors extends ThemeExtension<AppColors> {
 
   final double pagebgBlobOpacity;
 
+  // Under a cover in the grid and the strips.
+  final Color shadowTint;
+  // The cover behind an issue page's heading.
+  final double backdropBlur;
+  final double backdropOpacity;
+
   const AppColors({
     required this.canvas,
     required this.surfaceCard,
@@ -58,6 +64,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.cardMeta,
     required this.cardFill,
     required this.pagebgBlobOpacity,
+    required this.shadowTint,
+    required this.backdropBlur,
+    required this.backdropOpacity,
   });
 
   Color get accentTint => accent.withValues(alpha: 0.16);
@@ -86,6 +95,9 @@ class AppColors extends ThemeExtension<AppColors> {
     cardTitle: Color(0xFFF3ECE0),
     cardMeta: Color(0xFFC9B79F),
     cardFill: Color(0xFF13171E),
+    backdropBlur: 2.0,
+    backdropOpacity: 0.18,
+    shadowTint: Color(0x47000000),
     pagebgBlobOpacity: 0.14,
     // end tokens
   );
@@ -113,6 +125,9 @@ class AppColors extends ThemeExtension<AppColors> {
     cardTitle: Color(0xFF14161A),
     cardMeta: Color(0xFF565C66),
     cardFill: Color(0xFFD8E3EF),
+    backdropBlur: 3.0,
+    backdropOpacity: 0.5,
+    shadowTint: Color(0x47000000),
     pagebgBlobOpacity: 0.10,
     // end tokens
   );
@@ -144,6 +159,9 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? cardMeta,
     Color? cardFill,
     double? pagebgBlobOpacity,
+    Color? shadowTint,
+    double? backdropBlur,
+    double? backdropOpacity,
   }) {
     return AppColors(
       canvas: canvas ?? this.canvas,
@@ -168,6 +186,9 @@ class AppColors extends ThemeExtension<AppColors> {
       cardMeta: cardMeta ?? this.cardMeta,
       cardFill: cardFill ?? this.cardFill,
       pagebgBlobOpacity: pagebgBlobOpacity ?? this.pagebgBlobOpacity,
+      shadowTint: shadowTint ?? this.shadowTint,
+      backdropBlur: backdropBlur ?? this.backdropBlur,
+      backdropOpacity: backdropOpacity ?? this.backdropOpacity,
     );
   }
 
@@ -197,6 +218,9 @@ class AppColors extends ThemeExtension<AppColors> {
       cardMeta: Color.lerp(cardMeta, other.cardMeta, t)!,
       cardFill: Color.lerp(cardFill, other.cardFill, t)!,
       pagebgBlobOpacity: pagebgBlobOpacity + (other.pagebgBlobOpacity - pagebgBlobOpacity) * t,
+      shadowTint: Color.lerp(shadowTint, other.shadowTint, t)!,
+      backdropBlur: backdropBlur + (other.backdropBlur - backdropBlur) * t,
+      backdropOpacity: backdropOpacity + (other.backdropOpacity - backdropOpacity) * t,
     );
   }
 }

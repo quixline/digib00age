@@ -107,6 +107,7 @@
   --shadow-toast: 0 4px 24px rgba(0, 0, 0, 0.5);
   --blur-backdrop: 2px;
   --backdrop-opacity: 0.18;
+  --shadow-tint: rgba(0, 0, 0, 0.28);
   --radius-xs: 3px;
   --radius: 6px;
   --radius-md: 8px;

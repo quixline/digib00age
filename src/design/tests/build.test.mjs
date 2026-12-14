@@ -169,3 +169,12 @@ test('a filled icon is filled in all three apps', () => {
   assert.match(iconDartFile(filled), /fill="currentColor"/);
   assert.match(iconWebFile(filled), /const DG_ICONS = \{\n  star: '<svg [^']*fill="currentColor"[^']*<path d="M3 3"\/><\/svg>',\n\};/);
 });
+
+test('a size or a number the mobile app themes is written into its palette as a number', () => {
+  const tokens = {
+    blur: { type: 'size', dark: '2px', light: '3px', mobile: 'backdropBlur' },
+    fade: { type: 'number', dark: '0.18', light: '0.5', mobile: 'backdropOpacity' },
+  };
+  assert.deepEqual(dartLines(tokens, 'dark'), ['backdropBlur: 2.0,', 'backdropOpacity: 0.18,']);
+  assert.deepEqual(dartLines(tokens, 'light'), ['backdropBlur: 3.0,', 'backdropOpacity: 0.5,']);
+});

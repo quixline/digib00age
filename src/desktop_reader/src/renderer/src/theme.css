@@ -46,6 +46,9 @@
   --card-title: #f3ece0;
   --card-meta: #c9b79f;
   --card-fill: #13171e;
+  --blur-backdrop: 2px;
+  --backdrop-opacity: 0.18;
+  --shadow-tint: rgba(0, 0, 0, 0.28);
   /* end tokens */
 }
 
@@ -74,6 +77,8 @@
     --card-title: #14161a;
     --card-meta: #565c66;
     --card-fill: #d8e3ef;
+    --blur-backdrop: 3px;
+    --backdrop-opacity: 0.5;
     /* end tokens */
   }
 }

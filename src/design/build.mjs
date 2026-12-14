@@ -64,10 +64,11 @@ export function dartLines(tokens, block) {
   const groups = { radius: ['radius'], motion: ['duration', 'curve', 'lift'] };
   return Object.values(tokens)
     .filter((token) => token.mobile)
-    .filter((token) => (groups[block] ? groups[block].includes(token.type) : !token.type || token.type === 'number'))
+    .filter((token) => (groups[block] ? groups[block].includes(token.type) : !token.type || token.type === 'number' || token.type === 'size'))
     .map((token) => {
       if (groups[block]) return `static const ${token.mobile} = ${DART[token.type](token.dark)};`;
       const value = valueFor(token, 'mobile', block);
+      if (token.type === 'size') return `${token.mobile}: ${Number.parseFloat(value).toFixed(1)},`;
       return `${token.mobile}: ${token.type === 'number' ? value : dartColour(value)},`;
     });
 }

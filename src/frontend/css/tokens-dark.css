@@ -13,6 +13,7 @@
   --surface-2: #1f2228;
   --surface-3: #2a2e36;
   --border: #2c3038;
+  --border-strong: #3a3f49;
   --text: #f2f4f7;
   --text-2: #9ba1ac;
   --text-3: #5e6470;
@@ -25,7 +26,5 @@
   --green: #3fb877;
   --favourite-text: #f0c419;
   --danger: #ff000b;
-  --read-overlay: #000000;
-  --read-overlay-text: #ffffff;
   /* end tokens */
 }

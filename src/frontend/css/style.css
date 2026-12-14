@@ -879,7 +879,8 @@ select.filter-select:focus,
   width: 115px;
   aspect-ratio: 2 / 3;
   flex-shrink: 0;
-  border-radius: var(--radius) 0 0 var(--radius);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .cover-grid.list-view .cover-img-wrap img {
@@ -900,15 +901,10 @@ select.filter-select:focus,
 
 .cover-grid.list-view .cover-title {
   -webkit-line-clamp: 1;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 15px;
 }
 
 .cover-grid.list-view .cover-count {
-  font-size: 12px;
-}
-
-.cover-grid.list-view .cover-year {
   font-size: 12px;
 }
 
@@ -986,220 +982,38 @@ select.filter-select:focus,
   grid-column: 1 / -1;
 }
 
+/* The card is the desktop reader's: the cover, then the words under it, with no
+   frame of its own. A comic's state is on its cover (read: a full green bar).
+   A list row has a frame, and says the same with a bar down its left edge. */
 .cover-card {
-  background: var(--surface-card);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  min-width: 0;
   cursor: pointer;
-  transition: transform 0.2s, border-color 0.2s;
+  transition: transform 0.12s ease;
 }
 
 .cover-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--accent);
+  transform: translateY(-2px);
 }
 
-/* Multi-select (single-issue cards only — see Tier 4 Item 2) */
-.cover-card.selected,
+/* Multi-select (the web only): a gold line round a chosen cover, an accent one
+   round a chosen row. */
+.cover-card.selected .cover-img-wrap {
+  box-shadow: 0 0 0 2px var(--favourite);
+}
+
 .issue-row.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
-.cover-card.selected {
-  transform: translateY(-3px);
-}
-
-/* Read-state card colours */
-
-/* Fully read — flat dark-green tint, same as before */
-.cover-card.state-read {
-  background: color-mix(in srgb, var(--state-read) 50%, var(--surface-card));
-}
-
-/* Partially read — dark overlay base with green gradient rising from the
-   bottom. Overlay colour is themed (--read-overlay: pure black in dark,
-   dark neutral in light) — see tokens-dark.css/tokens-light.css — so this
-   reads as an intentional "shaded/read" chip rather than a broken black
-   rectangle when the site is in light theme. */
-.cover-card.state-part-read {
-  background: var(--read-overlay);
-  border-color: rgba(76, 175, 118, 0.35);
-}
-
-/* Feather the bottom of the cover image into the overlay so the transition is seamless */
-.cover-card.state-part-read .cover-img-wrap::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 36px;
-  background: linear-gradient(to bottom, transparent, var(--read-overlay));
-  pointer-events: none;
-}
-
-/* Info area: overlay colour at top (directly below thumbnail) → subtle green at the card bottom */
-.cover-card.state-part-read .cover-info {
-  background: linear-gradient(to bottom, var(--read-overlay) 0%, rgba(76, 175, 118, 0.30) 100%);
-}
-
-/* Text on coloured cards: override the dim --text-3 colour so all labels are
-   legible. --read-overlay-text stays white in both themes (the overlay
-   itself stays dark-ish regardless of site theme), tokenized here purely
-   for consistency with --read-overlay rather than because the value
-   changes by theme. */
-.cover-card.state-part-read .cover-title,
-.cover-card.state-read .cover-title {
-  color: var(--read-overlay-text);
-  font-weight: 700;
-}
-
-.cover-card.state-part-read .cover-count,
-.cover-card.state-part-read .cover-year,
-.cover-card.state-read .cover-count,
-.cover-card.state-read .cover-year {
-  color: color-mix(in srgb, var(--read-overlay-text) 82%, transparent);
-  font-weight: 600;
-  font-size: 12px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-}
-
-.cover-card.state-part-read .list-genres,
-.cover-card.state-part-read .list-pub-writer,
-.cover-card.state-part-read .list-summary,
-.cover-card.state-read .list-genres,
-.cover-card.state-read .list-pub-writer,
-.cover-card.state-read .list-summary {
-  color: color-mix(in srgb, var(--read-overlay-text) 82%, transparent);
-}
-
-/* List View only — invert the emphasis above so unread rows stand out and
-   read/part-read rows go quiet. Grid View keeps the bright/bold read styling
-   above untouched; these rules only apply once .list-view is on the grid. */
-.cover-grid.list-view .cover-card.state-read .cover-title,
-.cover-grid.list-view .cover-card.state-part-read .cover-title {
-  color: rgba(255, 255, 255, 0.55);
-  font-weight: 500;
-}
-
-.cover-grid.list-view .cover-card.state-read .cover-count,
-.cover-grid.list-view .cover-card.state-read .cover-year,
-.cover-grid.list-view .cover-card.state-part-read .cover-count,
-.cover-grid.list-view .cover-card.state-part-read .cover-year {
-  color: rgba(255, 255, 255, 0.55);
-  font-weight: 400;
-  text-shadow: none;
-}
-
-.cover-grid.list-view .cover-card.state-read .list-genres,
-.cover-grid.list-view .cover-card.state-read .list-pub-writer,
-.cover-grid.list-view .cover-card.state-read .list-summary,
-.cover-grid.list-view .cover-card.state-part-read .list-genres,
-.cover-grid.list-view .cover-card.state-part-read .list-pub-writer,
-.cover-grid.list-view .cover-card.state-part-read .list-summary {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.cover-grid.list-view .cover-card:not(.state-read):not(.state-part-read) .cover-count,
-.cover-grid.list-view .cover-card:not(.state-read):not(.state-part-read) .cover-year {
-  font-weight: 600;
-}
-
-.cover-grid.list-view .cover-card:not(.state-read):not(.state-part-read) .list-summary {
-  color: rgba(201 201 201);
-}
-
-/* Light theme override — the rules above assume a dark list-card surface
-   (white/near-white text at reduced opacity for read/part-read). Light
-   theme's list cards are pale, so that text is nearly invisible; swap to
-   black-based equivalents instead. Unread text is already near-black via
-   var(--text) (inherited through .cover-card/.issue-row, "a { color:
-   inherit }") — no override needed there beyond the count/year/summary
-   tokens, which were already theme-aware except list-summary above. */
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-read .cover-title,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-part-read .cover-title,
-:root[data-theme="light"] .issue-row.state-read .issue-title,
-:root[data-theme="light"] .issue-row.state-reading .issue-title {
-  color: rgba(0, 0, 0, 0.6);
-}
-
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-read .cover-count,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-read .cover-year,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-part-read .cover-count,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-part-read .cover-year {
-  color: rgba(0, 0, 0, 0.6);
-}
-
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-read .list-genres,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-read .list-pub-writer,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-read .list-summary,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-part-read .list-genres,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-part-read .list-pub-writer,
-:root[data-theme="light"] .cover-grid.list-view .cover-card.state-part-read .list-summary {
-  color: rgba(0, 0, 0, 0.6);
-}
-
-:root[data-theme="light"] .cover-grid.list-view .cover-card:not(.state-read):not(.state-part-read) .list-summary {
-  color: var(--text);
-}
-
-:root[data-theme="light"] .issue-row.state-read .issue-sub,
-:root[data-theme="light"] .issue-row.state-read .issue-genres,
-:root[data-theme="light"] .issue-row.state-read .issue-summary,
-:root[data-theme="light"] .issue-row.state-reading .issue-sub,
-:root[data-theme="light"] .issue-row.state-reading .issue-genres,
-:root[data-theme="light"] .issue-row.state-reading .issue-summary {
-  color: rgba(0, 0, 0, 0.6);
-}
-
-/* Same overrides, OS-preference light (no explicit data-theme override) —
-   mirrors tokens-light.css's own dual-block convention. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-read .cover-title,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-part-read .cover-title,
-  :root:not([data-theme]) .issue-row.state-read .issue-title,
-  :root:not([data-theme]) .issue-row.state-reading .issue-title {
-    color: rgba(0, 0, 0, 0.6);
-  }
-
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-read .cover-count,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-read .cover-year,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-part-read .cover-count,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-part-read .cover-year {
-    color: rgba(0, 0, 0, 0.6);
-  }
-
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-read .list-genres,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-read .list-pub-writer,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-read .list-summary,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-part-read .list-genres,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-part-read .list-pub-writer,
-  :root:not([data-theme]) .cover-grid.list-view .cover-card.state-part-read .list-summary {
-    color: rgba(0, 0, 0, 0.6);
-  }
-
-  :root:not([data-theme]) .cover-grid.list-view .cover-card:not(.state-read):not(.state-part-read) .list-summary {
-    color: var(--text);
-  }
-
-  :root:not([data-theme]) .issue-row.state-read .issue-sub,
-  :root:not([data-theme]) .issue-row.state-read .issue-genres,
-  :root:not([data-theme]) .issue-row.state-read .issue-summary,
-  :root:not([data-theme]) .issue-row.state-reading .issue-sub,
-  :root:not([data-theme]) .issue-row.state-reading .issue-genres,
-  :root:not([data-theme]) .issue-row.state-reading .issue-summary {
-    color: rgba(0, 0, 0, 0.6);
-  }
 }
 
 .cover-img-wrap {
   position: relative;
   aspect-ratio: 2 / 3;
   background: var(--surface-2);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 14px var(--shadow-tint);
   overflow: hidden;
 }
 
@@ -1266,17 +1080,16 @@ select.filter-select:focus,
 }
 
 .cover-info {
-  padding: 10px;
+  padding-top: 8px;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
 
 .cover-title {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1298,365 +1111,107 @@ select.filter-select:focus,
   overflow: hidden;
 }
 
-.cover-count {
-  font-size: 11px;
-  color: var(--text-3);
-  margin-top: auto;
-}
-
-.cover-year {
-  font-size: 11px;
-  color: var(--text-3);
-}
-
-/* ── Redesigned CoverCard (main library grid only — Browse/Series/Singles/
-   All/Custom Tabs flat/search/fieldview, all via buildCoverCard()). Scoped
-   entirely under .cover-card--redesign so Folder View (buildFolderFileCard),
-   Home Strips (buildStripCard), Series Detail rows (buildIssueRow), and grid
-   list-view — all of which share the bare .cover-card/.cover-img-wrap/
-   .cover-info classes — are completely unaffected.
-
-   Fixed dark palette (not theme tokens) — this card looks the same in light
-   or dark site theme, like a physical card. Read-state is a colour signal:
-   blue border+ribbon = unread, green border+ribbon = reading or fully read
-   (exact hex TBC live, starting from the site's existing blue/green tokens).
-
-   The bezel/frame uses concentric box-shadow rings on a single element
-   rather than the original mockup's nested gradient divs + SVG noise-
-   turbulence filters — visually equivalent "premium card" read at a
-   fraction of the paint cost across a grid of hundreds of cards. ── */
-/* Specificity note: read-state rules above (.cover-card.state-read etc.,
-   ~line 949) are 2-3 classes deep. Every override below that needs to beat
-   them repeats .cover-card alongside .cover-card--redesign (both are always
-   present together on this element) rather than reaching for !important. */
-.cover-card.cover-card--redesign {
-  --rc-title: #f3ece0;
-  --rc-meta: #c9b79f;
-  --rc-unread: #0A5FFF;
-  --rc-progress: #3FB877;
-  /* Fixed literal, not var(--text) — this card is fixed-dark regardless of
-     site theme (SPEC.md §20.20), and --text is theme-dependent. Value
-     matches --text's dark-theme resolution so nothing changes visually;
-     the bug this fixes only shows up in light theme, where --text resolves
-     near-black and the ribbon label on this always-dark card goes
-     unreadable. */
-  --rc-genre-text: #F2F4F7;
-  background: linear-gradient(160deg, #1b2028 0%, #12161d 100%);
-  border: none;
-  border-radius: 5px;
-}
-
-.cover-card.cover-card--redesign .cover-title {
-  color: var(--rc-title);
-}
-
-.cover-card.cover-card--redesign .cover-count,
-.cover-card.cover-card--redesign .cover-year {
-  color: var(--rc-meta);
-}
-
-.cover-card.cover-card--redesign .cover-issue-title {
-  color: var(--rc-meta);
-}
-
-.cover-card--redesign .cover-img-wrap {
-  border-radius: 5px 5px 0 0;
-}
-
-/* Hover / selected — a single 1px gold line around the cover, no glow.
-   Inset, not outset — the cover sits flush against the card's own edges
-   (2026-09-15), so an outset ring has no room to render before the card's
-   own overflow:hidden clips it away. */
-.cover-card--redesign:hover .cover-img-wrap,
-.cover-card--redesign.selected .cover-img-wrap {
-  box-shadow: inset 0 0 0 1px var(--favourite);
-}
-
-/* Suppress the legacy blue multi-select ring (.cover-card.selected, ~line
-   1056) on redesigned cards — the gold line on .cover-img-wrap above is the
-   only selected-state signal now. Needed since removing the card-level gold
-   glow rule here (2026-09-15) left that older, lower-specificity rule's
-   box-shadow unopposed. */
-.cover-card.cover-card--redesign.selected {
-  box-shadow: none;
-}
-
-/* Kill two legacy read-state layers that bleed through the fixed dark
-   redesign background: (1) the old black→green .cover-info gradient (this
-   was the visible bug — a green wash showing under the title/meta text),
-   and (2) the black cover-bottom "feather" pseudo-element, which sits at
-   the foot of the cover and was painting over the progress there. */
-.cover-card.cover-card--redesign.state-part-read .cover-info,
-.cover-card.cover-card--redesign.state-read .cover-info {
-  background: none;
-}
-
-.cover-card.cover-card--redesign.state-part-read .cover-img-wrap::after {
-  content: none;
-}
-
-/* No border/glow on the cover at rest (2026-09-15 simplification) — the
-   favourite/flagged/queued state rings (~line 1102) now show through
-   unobstructed instead of being masked by a uniform white ring here. */
-
-/* Info block — genre ribbon + rating stars, moved off the cover image and
-   paired onto their own rows (year+ribbon, count+stars) rather than a
-   separate side column, so the ribbon always sits on the year's row
-   regardless of whether a rating row exists below it (2026-07-15
-   fine-tune — a side-column layout let the ribbon drift up/down). */
-.cover-card--redesign .cover-info {
-  gap: 5px;
-  /* Cover now sits flush to the card's top/left/right edges (2026-09-15) —
-     this padding is the only inset left, so it carries the side/bottom
-     margins the outer card used to provide as well as the top gap below
-     the cover. */
-  padding: 10px 5px 7px;
-}
-
-/* Anchor both meta rows to the bottom of the info block instead of letting
-   them trail directly under the title — a 2-line-wrapping title otherwise
-   pushes them further down than a 1-line title's, so cards in the same grid
-   row (stretched to equal height) show the ribbon/count at different
-   heights (2026-07-15 fine-tune). Title keeps whatever height it needs. */
-.cover-card--redesign .cover-title+.cover-meta-row {
-  margin-top: auto;
-}
-
-.cover-card--redesign .cover-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* Off-white text (fixed literal — see --rc-genre-text above), neutral dark
-   fill — the solid blue/green fill used to clash with the card's white
-   border. Read-state colour now lives only in the 2px bottom border. */
-.card-genre-ribbon {
-  display: inline-block;
-  padding: 4px 8px 2px;
-  border-radius: var(--radius-xs) 0 0 var(--radius-xs);
-  background: rgba(0, 0, 0, 0.4);
-  color: var(--rc-genre-text);
-  font-size: 10px;
-  font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+/* "2019 · Horror" */
+.cover-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-2);
   white-space: nowrap;
-  border-bottom: 2px solid var(--rc-unread);
-  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.card-genre-ribbon:hover {
-  color: var(--accent);
-  background: rgba(255, 255, 255, 1.25);
+/* "6 issues", with the comic's rating at the other end. */
+.cover-count-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
 }
 
-.cover-card--redesign.state-part-read .card-genre-ribbon,
-.cover-card--redesign.state-read .card-genre-ribbon {
-  border-bottom-color: var(--rc-progress);
+.cover-count {
+  font-size: 12px;
+  color: var(--text-2);
 }
 
 .card-rating-row {
   display: flex;
-  gap: 2px;
+  gap: 1px;
+  margin-left: auto;
 }
 
 .card-rating-row .rating-star {
-  font-size: 11px;
-  line-height: 1;
+  font-size: 12px;
+  line-height: 1.3;
   color: var(--favourite);
 }
 
-/* Light theme only — the gold star glyphs have little contrast against the
-   light card surface behind them. A per-star outline/blur reads as too
-   fussy at this glyph size (11px); instead give the whole row one dark
-   pill-shaped backdrop. .card-rating-row only ever contains as many star
-   nodes as the rating value (buildRatingRow), so the row's own width
-   already tracks the star count — border-radius: 999px on that box reads
-   as a tight circle around a single star and stretches into a full pill
-   once enough stars widen the row, with no separate per-star shapes to
-   merge. */
-:root[data-theme="light"] .card-rating-row {
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 999px;
-  padding: 2px 6px;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .card-rating-row {
-    background: rgba(0, 0, 0, 0.4);
-    border-radius: 999px;
-    padding: 2px 6px;
-  }
-}
-
-/* Compact tier — smaller ribbon so it doesn't crowd the year at 90-120px
-   card width (the row-pairing above already keeps year+ribbon on one line
-   at every size; this just trims padding/font so that line stays tidy). */
-:root[data-card-tier="compact"] .card-genre-ribbon {
-  padding: 3px 6px 1px;
-  font-size: 8px;
-}
-
-/* Hover / selected — a single 1px gold line around the cover, no glow
-   (rule lives with .cover-img-wrap above); this transition/lift applies to
-   the card itself regardless of theme. */
-.cover-card--redesign {
-  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
-}
-
-.cover-card--redesign:hover {
-  transform: translateY(-3px);
-}
-
-/* Light Mode overrides for redesigned library cards — background/text vars
-   only; border/glow removed in the 2026-09-15 simplification (hover/selected
-   gold line, ~.cover-img-wrap, applies identically in both themes). */
-:root[data-theme="light"] .cover-card.cover-card--redesign {
-  background: var(--surface-card) !important;
-  --rc-title: var(--text);
-  --rc-meta: var(--text-2);
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .cover-card.cover-card--redesign {
-    background: var(--surface-card) !important;
-    --rc-title: var(--text);
-    --rc-meta: var(--text-2);
-  }
-}
-
-/* Light theme year/count text — Unread/Read only, Reading left untouched.
-   The shared rule above (~line 1144) colours this text off --read-overlay-text
-   (fixed white, for the always-dark redesign background) with a text-shadow
-   to keep it legible against a variable overlay; on a light-theme white card
-   that shadow just reads as a black blur behind faint text. Flat black at two
-   opacities reads cleanly on the white card instead, so the shadow is dropped
-   for state-read. list-view is excluded — it already sets its own inverted
-   (light-on-dark) colours for these classes at higher specificity. */
-:root[data-theme="light"] .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-unread .cover-count,
-:root[data-theme="light"] .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-unread .cover-year,
-:root[data-theme="light"] .continue-strip .cover-card.cover-card--redesign.state-unread .cover-count,
-:root[data-theme="light"] .continue-strip .cover-card.cover-card--redesign.state-unread .cover-year {
-  color: rgba(0, 0, 0, 0.95);
-}
-
-:root[data-theme="light"] .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-read .cover-count,
-:root[data-theme="light"] .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-read .cover-year,
-:root[data-theme="light"] .continue-strip .cover-card.cover-card--redesign.state-read .cover-count,
-:root[data-theme="light"] .continue-strip .cover-card.cover-card--redesign.state-read .cover-year {
-  color: rgba(0, 0, 0, 0.65);
-  text-shadow: none;
-}
-
-/* Reading (state-part-read) keeps the dark --read-overlay background and
-   white --read-overlay-text in light theme too (see tokens-light.css), so
-   color is untouched here — just drop the dark text-shadow blur. */
-:root[data-theme="light"] .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-part-read .cover-count,
-:root[data-theme="light"] .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-part-read .cover-year,
-:root[data-theme="light"] .continue-strip .cover-card.cover-card--redesign.state-part-read .cover-count,
-:root[data-theme="light"] .continue-strip .cover-card.cover-card--redesign.state-part-read .cover-year {
-  text-shadow: none;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-unread .cover-count,
-  :root:not([data-theme]) .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-unread .cover-year,
-  :root:not([data-theme]) .continue-strip .cover-card.cover-card--redesign.state-unread .cover-count,
-  :root:not([data-theme]) .continue-strip .cover-card.cover-card--redesign.state-unread .cover-year {
-    color: rgba(0, 0, 0, 0.95);
-  }
-
-  :root:not([data-theme]) .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-read .cover-count,
-  :root:not([data-theme]) .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-read .cover-year,
-  :root:not([data-theme]) .continue-strip .cover-card.cover-card--redesign.state-read .cover-count,
-  :root:not([data-theme]) .continue-strip .cover-card.cover-card--redesign.state-read .cover-year {
-    color: rgba(0, 0, 0, 0.65);
-    text-shadow: none;
-  }
-
-  :root:not([data-theme]) .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-part-read .cover-count,
-  :root:not([data-theme]) .cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-part-read .cover-year,
-  :root:not([data-theme]) .continue-strip .cover-card.cover-card--redesign.state-part-read .cover-count,
-  :root:not([data-theme]) .continue-strip .cover-card.cover-card--redesign.state-part-read .cover-year {
-    text-shadow: none;
-  }
-}
-
-/* Read-state font-size/weight bump (shared rule ~line 1144, 11px→12px and
-   400→600) is a theme-independent sizing bug, not a colour one — reset it
-   here for both themes so Read cards don't render bigger/bolder text than
-   Unread cards. list-view excluded, same reason as the light-theme block
-   above (its own higher-specificity rules already set list-view's sizing). */
-.cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-read .cover-count,
-.cover-grid:not(.list-view) .cover-card.cover-card--redesign.state-read .cover-year,
-.continue-strip .cover-card.cover-card--redesign.state-read .cover-count,
-.continue-strip .cover-card.cover-card--redesign.state-read .cover-year {
-  font-size: 11px;
-  font-weight: 400;
-}
-
-/* List view is a separate, not-yet-redesigned pass — hide the ribbon/stars
-   entirely so list rows keep their plain pre-redesign look (year/count text
-   only), regardless of specificity. */
-.cover-grid.list-view .card-genre-ribbon,
-.cover-grid.list-view .card-rating-row {
+/* List view: genres have a line of their own, and the stars come last. A card
+   with .list-head says "count · year" there in place of the grid's two lines. */
+.cover-grid.list-view .cover-genre,
+.cover-grid.list-view .cover-count-row .card-rating-row,
+.cover-grid.list-view .has-list-head .cover-meta,
+.cover-grid.list-view .has-list-head .cover-count-row {
   display: none;
 }
 
-/* ...except the list-only rating row appended after the summary (buildCoverCard,
-   app.js) — reuses .card-rating-row's star styling but sits in .list-meta as
-   its own last row, so it needs re-enabling against the blanket hide above.
-   Two classes beats the single-class hide rule's specificity regardless of
-   source order. align-self: flex-start overrides .list-meta's default flex
-   stretch — without it the row (and its light-theme pill background) stretch
-   to the full row width instead of hugging the stars. */
+.list-head {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.cover-grid.list-view .cover-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.cover-grid.list-view .cover-card.state-read,
+.cover-grid.list-view .cover-card.state-part-read {
+  border-left-color: var(--dg-progress);
+}
+
+.cover-grid.list-view .cover-card.state-read {
+  opacity: 0.8;
+}
+
+.cover-grid.list-view .cover-card:hover {
+  transform: none;
+  border-top-color: var(--border-strong);
+  border-right-color: var(--border-strong);
+  border-bottom-color: var(--border-strong);
+}
+
+.cover-grid.list-view .cover-card.selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.cover-grid.list-view .cover-card.selected .cover-img-wrap {
+  box-shadow: none;
+}
+
+.cover-grid.list-view .cover-info {
+  padding: 12px 14px;
+}
+
 .cover-grid.list-view .card-rating-row.list-rating-row {
   display: flex;
   align-self: flex-start;
-  margin-top: 3px;
+  margin: 3px 0 0;
 }
 
-.cover-grid.list-view .cover-title+.cover-meta-row {
-  margin-top: 0;
-}
-
-.cover-grid.list-view .cover-card.cover-card--redesign {
-  padding: 6;
-}
-
-.cover-grid.list-view .cover-card--redesign .cover-info {
-  padding: 9px 12px;
-}
-
-.cover-grid.list-view .cover-card--redesign .cover-img-wrap {
-  border-radius: 5px 0 0 5px;
-}
-
-/* Extra breathing room between cards, requested alongside the border
-   simplification above — scoped to the main library grid (#coverGrid) only.
-   :not(.list-view) guards list-view's own tighter 6px row gap
-   (.cover-grid.list-view, style.css ~769) from being overridden — an ID
-   selector would otherwise beat it regardless of source order. */
-#coverGrid:not(.list-view) {
-  gap: 24px;
-}
-
-/* Folder View extension (2026-07-15) — #folderGrid shares the .cover-grid
-   class but has its own ID, so it didn't inherit the rule above; same
-   treatment now that Folder View cards carry .cover-card--redesign too. */
+/* Extra breathing room between cards in the main library grid (#coverGrid) and
+   Folder View's (#folderGrid). :not(.list-view) keeps the list's own gap. */
+#coverGrid:not(.list-view),
 #folderGrid:not(.list-view) {
   gap: 24px;
 }
 
-/* Home Strip extension (2026-07-15) — strip cards are flex-pinned to
-   var(--card-min) (90-120px), narrower than the main grid's cards, which
-   grow via minmax(...,1fr). The redesign's fixed-size badges/ribbon/
-   progress-pill are sized for the wider grid card, so widen strip cards to
-   fit rather than shrinking the redesign to match (digib00age's call) — still
-   grows further if the admin's card-size setting is already wider. */
-.continue-strip .cover-card.strip-card.cover-card--redesign {
+/* Strip cards are as wide as the desktop reader's, or wider if the admin's
+   card size is. */
+.continue-strip .cover-card.strip-card {
   width: max(var(--card-min), 160px);
 }
 
@@ -1675,95 +1230,58 @@ select.filter-select:focus,
 }
 
 .folder-card {
-  background: linear-gradient(160deg, #1b2028 0%, #12161d 100%);
-  border: none;
-  border-radius: 5px;
-  padding: 18px 16px;
-  cursor: pointer;
-  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  justify-content: center;
-  aspect-ratio: 2 / 3;
+  min-width: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease;
 }
 
 .folder-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
 }
 
-/* Hover — a 1px gold line, no glow. Not selectable (no .selected variant).
-   Plain icon tiles only — has-cover tiles (2026-09-19) dropped the gold
-   line to match the redesigned card's plain lift-on-hover, no colour
-   change. */
-.folder-card:not(.has-cover):hover {
-  box-shadow: 0 0 0 1px var(--favourite);
+.folder-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
 }
 
-/* Light Mode overrides — background only; border/glow removed in the
-   2026-09-15 simplification (hover gold line above applies identically in
-   both themes). */
-:root[data-theme="light"] .folder-card {
-  background: var(--surface-card) !important;
+.folder-mark svg {
+  width: 56px;
+  height: 56px;
 }
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .folder-card {
-    background: var(--surface-card) !important;
-  }
-}
-
-.folder-card-icon {
-  font-size: 32px;
+.folder-card-info {
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
 }
 
 .folder-card-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
+  line-height: 1.25;
   color: var(--text);
   word-break: break-word;
 }
 
 .folder-card-count {
+  margin-top: 3px;
   font-size: 12px;
-  color: var(--text-3);
-}
-
-/* Folder card with a representative cover image (CUSTOM_TABS_SPEC.md §9.2):
-   switch from the centered icon layout to an image-on-top, info-below
-   layout matching .cover-card, instead of overlaying text on the image. */
-.folder-card.has-cover {
-  padding: 0 0 7px;
-  justify-content: flex-start;
-  overflow: hidden;
-  aspect-ratio: auto;
-}
-
-.folder-card.has-cover .cover-img-wrap {
-  border-radius: 5px 5px 0 0;
-}
-
-.folder-card-info {
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  color: var(--text-2);
 }
 
 .folder-result-path {
-  font-size: 11px;
-  color: var(--text-3);
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* Redesigned card: fixed dark face, so use the same off-white/cream meta
-   colour as the rest of the info block rather than the theme-dependent
-   --text-3 grey, plus a little top margin since it trails the meta rows. */
-.cover-card.cover-card--redesign .folder-result-path {
-  color: var(--rc-meta);
-  margin-top: 2px;
 }
 
 /* ── Loading / empty states ──────────────────────────────────────────────── */
@@ -2078,28 +1596,23 @@ select.filter-select:focus,
 }
 
 
-/* Card frame — each issue its own card, 2-up in .arc-group. Permanent white
-   glow ring at rest, drop shadow + lift on hover — same treatment as the
-   List View redesign's .cover-card--redesign (style.css ~1231, ~1379). */
+/* A row for each issue, two up in .arc-group, as the desktop reader has it. */
 .issue-row {
   display: grid;
   grid-template-columns: 115px 1fr auto;
   align-items: stretch;
   gap: 0;
   background: var(--surface-card);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border);
   border-left-width: 3px;
-  box-shadow: 0 0 2px 1px rgba(255, 255, 255, 0.5);
-  transition: box-shadow 0.2s, transform 0.2s, border-color 0.2s;
 }
 
 .issue-row:hover {
-  transform: translateY(-3px);
-  border-color: transparent;
-  border-left-color: transparent;
-  box-shadow: 0 0 4px 2px rgba(255, 255, 255, 0.85), 0 5px 26px rgba(0, 0, 0, 0.45);
+  border-top-color: var(--border-strong);
+  border-right-color: var(--border-strong);
+  border-bottom-color: var(--border-strong);
 }
 
 .issue-row.missing,
@@ -2109,21 +1622,13 @@ select.filter-select:focus,
 }
 
 /* Read-state colours — left border carries the state; status button also reflects it */
-.issue-row.state-read {
-  border-left-color: var(--green);
-}
-
-.issue-row.state-read:hover {
-  border-left-color: var(--green);
+.issue-row.state-read,
+.issue-row.state-reading {
+  border-left-color: var(--dg-progress);
 }
 
 .issue-row.state-reading {
-  background: color-mix(in srgb, var(--green) 8%, var(--surface));
-  border-left-color: var(--green);
-}
-
-.issue-row.state-reading:hover {
-  border-left-color: var(--green);
+  background: color-mix(in srgb, var(--dg-progress) 8%, var(--surface-card));
 }
 
 /* Thumbnail — flush against the card edge; .issue-row's own overflow:hidden
@@ -2149,15 +1654,6 @@ select.filter-select:focus,
 .issue-thumb > .dg-bar,
 .cover-grid.list-view .dg-bar {
   display: none;
-}
-
-.cover-grid.list-view .cover-card.cover-card--redesign {
-  border-left: 3px solid var(--border);
-}
-
-.cover-grid.list-view .cover-card.cover-card--redesign.state-read,
-.cover-grid.list-view .cover-card.cover-card--redesign.state-part-read {
-  border-left-color: var(--green);
 }
 
 .issue-detail {
@@ -2218,24 +1714,6 @@ select.filter-select:focus,
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.4;
-}
-
-/* Read/reading emphasis swap — dim already-seen issues so unread issues
-   stand out, mirroring the List View redesign's read/unread swap
-   (style.css ~1016-1046). */
-.issue-row.state-read .issue-title,
-.issue-row.state-reading .issue-title {
-  color: rgba(255, 255, 255, 0.55);
-  font-weight: 500;
-}
-
-.issue-row.state-read .issue-sub,
-.issue-row.state-read .issue-genres,
-.issue-row.state-read .issue-summary,
-.issue-row.state-reading .issue-sub,
-.issue-row.state-reading .issue-genres,
-.issue-row.state-reading .issue-summary {
-  color: rgba(255, 255, 255, 0.5);
 }
 
 .status-btn {
@@ -2396,162 +1874,23 @@ select.filter-select:focus,
   display: block;
 }
 
-/* Collector-card frame (2026-07-17, "new issue cover card" design) — a
-   graded-card slab: metallic outer bezel, colour-coded mat (state ring,
-   blue = unread / green = reading·read, replaces the old flat box-shadow
-   ring), dark inner frame housing the art. Three real nested layers (not
-   box-shadow rings) so the metallic gradient + mat colour + noise texture
-   can each paint their own background — box-shadow alone can't fill with
-   a gradient. No hover interaction — static, matching the rest of the
-   page's non-hover cards. */
-.issue-cover-link--redesign {
-  display: block;
-  border-radius: 18px;
-}
-
-.cc-frame-outer {
+/* The issue page's cover, as the desktop reader shows it. */
+.issue-big-cover {
   position: relative;
-  border-radius: 18px;
-  padding: 11px;
-  box-sizing: border-box;
   aspect-ratio: 2 / 3;
-  background: linear-gradient(148deg, #eef1f3 0%, #9aa0a8 8%, #6a7078 18%, #b7bcc3 30%, #545961 42%, #c4c9cf 54%, #6a7078 66%, #adb2b9 78%, #4a4f56 90%, #d8dce0 100%);
-  box-shadow:
-    0 2px 1px rgba(255, 255, 255, 0.35) inset,
-    0 -3px 6px rgba(0, 0, 0, 0.55) inset,
-    0 10px 24px -8px rgba(0, 0, 0, 0.7),
-    0 20px 36px -14px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(0, 0, 0, 0.4);
-}
-
-.cc-frame-outer::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 18px;
-  pointer-events: none;
-  opacity: 0.4;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-}
-
-.cc-frame-outer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 18px;
-  pointer-events: none;
-  background: linear-gradient(118deg, transparent 0%, rgba(255, 255, 255, 0.35) 15%, transparent 24%, transparent 45%, rgba(0, 0, 0, 0.2) 55%, transparent 65%, rgba(255, 255, 255, 0.22) 80%, transparent 90%);
-}
-
-/* Mat colour = read state. Green (reading/read) is the default since it's
-   the two-state group the old box-shadow ring also grouped together; blue
-   overrides for unread. */
-.cc-frame-mat {
-  position: relative;
-  height: 100%;
-  border-radius: 12px;
-  padding: 3px;
-  box-sizing: border-box;
-  background: linear-gradient(160deg, #1cc610, #349932 45%, #0b440a 100%);
-  box-shadow:
-    0 2px 3px rgba(0, 0, 0, 0.6) inset,
-    0 -1px 2px rgba(255, 255, 255, 0.15) inset,
-    0 0 0 1px rgba(0, 0, 0, 0.45);
-}
-
-.issue-cover-link--redesign.state-unread .cc-frame-mat {
-  background: linear-gradient(160deg, #2761c9, #1a439c 45%, #0f2c6e 100%);
-}
-
-.cc-frame-inner {
-  position: relative;
-  height: 100%;
-  border-radius: 8px;
-  padding: 5px;
-  box-sizing: border-box;
-  overflow: visible;
-  background: linear-gradient(160deg, #232b3d 0%, #171d29 40%, #10141d 75%, #0a0d13 100%);
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.55) inset,
-    0 0 0 1px rgba(0, 0, 0, 0.4),
-    0 0 16px 3px rgba(63, 184, 119, 0.4) inset;
-}
-
-.issue-cover-link--redesign.state-unread .cc-frame-inner {
-  box-shadow:
-    0 3px 6px rgba(0, 0, 0, 0.55) inset,
-    0 0 0 1px rgba(0, 0, 0, 0.4),
-    0 0 16px 3px rgba(10, 95, 255, 0.4) inset;
-}
-
-.cc-frame-inner::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 8px;
-  pointer-events: none;
-  opacity: 0.55;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='l'><feTurbulence type='fractalNoise' baseFrequency='0.6 0.7' numOctaves='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23l)'/></svg>");
-}
-
-.cc-frame-inner::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 8px;
-  pointer-events: none;
-  background: radial-gradient(90% 70% at 50% 30%, rgba(255, 220, 180, 0.1), transparent 60%);
-}
-
-/* Glow-wrapper around the cover art, ported from Design's
-   issue-cover-glow-recipe.css. Split across two elements deliberately: a
-   box-shadow (for the lift/drop shadow) and a blurred ::before (for the
-   soft white-to-black glow) can't both live on the same element as
-   overflow:hidden clipping without one clobbering the other — and ::before
-   doesn't render on the <img> itself anyway (replaced elements don't
-   support generated content), so the glow needs its own wrapper div
-   regardless. This wrapper carries the shadow + glow; .issue-cover-img
-   carries the actual clipping/border/radius. */
-.cc-cover-glow {
-  position: relative;
-  height: 100%;
-  border-radius: 9px;
-  box-shadow: -2px -2px 6px rgba(255, 255, 255, 0.07), 8px 10px 18px 2px rgba(0, 0, 0, 0.85);
-}
-
-.cc-cover-glow::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 12px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.95) 0%, rgba(0, 0, 0, 0.4) 100%);
-  filter: blur(5px);
-  z-index: 0;
-  pointer-events: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-modal);
 }
 
 .issue-cover-img {
-  position: relative;
-  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center top;
   display: block;
-  overflow: hidden;
-  border-radius: 6px;
-  border: 2px solid rgba(#191b19, #191b19, #191b19, #191b19);
-  background: var(--surface-2);
-}
-
-/* The bar at the foot of the big cover, inside the picture's 2px border. */
-.cc-cover-glow > .dg-bar {
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
-  border-radius: 0 0 4px 4px;
 }
 
 .issue-actions {
@@ -2948,7 +2287,7 @@ select.filter-select:focus,
     gap: 16px;
   }
 
-  .issue-cover-link--redesign {
+  .issue-cover-link {
     width: 150px;
     flex-shrink: 0;
   }

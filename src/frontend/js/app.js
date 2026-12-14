@@ -49,16 +49,15 @@ function buildRatingRow(rating) {
   return row;
 }
 
-// Genre ribbon on grid cards — a real link into the fieldview genre filter,
-// same pattern as the Series/Issue Detail genre tags and list-genre-tag. The
-// card itself is an <a>, so guard clicks with stopPropagation — otherwise
-// the card's own navigation would also fire.
-function buildGenreRibbon(genres) {
-  if (!genres || !genres.length) return null;
-  const ribbon = el('a', 'card-genre-ribbon', genres[0]);
-  ribbon.href = `/?surface=fieldview&field=genre&value=${encodeURIComponent(genres[0])}`;
-  ribbon.addEventListener('click', (e) => e.stopPropagation());
-  return ribbon;
+// A card's second line, "2019 · Horror". The list view names every genre on a
+// line of its own, so it hides the one here.
+function buildMetaLine(year, genres) {
+  const genre = genres && genres[0];
+  if (!year && !genre) return null;
+  const line = el('div', 'cover-meta');
+  if (year) line.appendChild(el('span', 'cover-year', String(year)));
+  if (genre) line.appendChild(el('span', 'cover-genre', year ? ` · ${genre}` : genre));
+  return line;
 }
 
 function debounce(fn, ms) {
@@ -1366,7 +1365,7 @@ function buildStripCard(item) {
               : item.read_status === 'reading'  ? 'state-part-read'
               : 'state-unread';
 
-  const card = el('a', `cover-card cover-card--redesign strip-card ${state}${item.favorites ? ' is-favorite' : ''}${item.flagged_for_review ? ' is-flagged-review' : ''}${item.queued_for_reading ? ' is-queued-reading' : ''}`);
+  const card = el('a', `cover-card strip-card ${state}${item.favorites ? ' is-favorite' : ''}${item.flagged_for_review ? ' is-flagged-review' : ''}${item.queued_for_reading ? ' is-queued-reading' : ''}`);
   card.href  = href;
   card.title = item.series;
   // No makeSelectable()/select-dot here, deliberately — Home Strips have
@@ -1393,22 +1392,11 @@ function buildStripCard(item) {
     if (issueTitle) info.appendChild(el('div', 'cover-issue-title', issueTitle));
   }
 
-  const genreRibbon = buildGenreRibbon(item.genres);
-  const ratingRow    = item.personal_rating > 0 ? buildRatingRow(item.personal_rating) : null;
-
-  const yearRow = el('div', 'cover-meta-row');
-  if (item.year) yearRow.appendChild(el('div', 'cover-year', String(item.year)));
-  if (genreRibbon) yearRow.appendChild(genreRibbon);
-  if (yearRow.children.length) info.appendChild(yearRow);
-
-  const countRow = el('div', 'cover-meta-row');
-  if (isSingle) {
-    if (item.page_count) countRow.appendChild(el('div', 'cover-count', `${item.page_count} pages`));
-  } else {
-    if (item.number) countRow.appendChild(el('div', 'cover-count', `#${item.number}`));
-  }
-  if (ratingRow) countRow.appendChild(ratingRow);
-  if (countRow.children.length) info.appendChild(countRow);
+  const count = isSingle
+    ? (item.page_count ? `${item.page_count} pages` : null)
+    : (item.number ? `#${item.number}` : null);
+  const line = [count, item.year].filter(Boolean).join(' · ');
+  if (line) info.appendChild(el('div', 'cover-meta', line));
 
   card.append(wrap, info);
   return card;
@@ -1911,7 +1899,7 @@ function buildCoverCard(s) {
     : `/series/${s.series_anchor_id}${suffix}`;
   const state    = seriesReadState(s);
 
-  const card = el('a', `cover-card cover-card--redesign ${state}${s.favorites ? ' is-favorite' : ''}${s.flagged_for_review ? ' is-flagged-review' : ''}${s.queued_for_reading ? ' is-queued-reading' : ''}`);
+  const card = el('a', `cover-card ${state}${s.favorites ? ' is-favorite' : ''}${s.flagged_for_review ? ' is-flagged-review' : ''}${s.queued_for_reading ? ' is-queued-reading' : ''}`);
   card.href  = href;
 
   // Multi-select: Singles cards (and link_as_issue partial-queue cards)
@@ -1941,18 +1929,10 @@ function buildCoverCard(s) {
     if (issueTitle) info.appendChild(el('div', 'cover-issue-title', issueTitle));
   }
 
-  // Genre ribbon + rating stars, moved off the cover image into the info
-  // block — each paired onto its own row (year/ribbon, count/stars) rather
-  // than a single side column, so the ribbon's row doesn't shift depending
-  // on whether a rating row exists below it (2026-07-15 fine-tune).
-  const genreRibbon = buildGenreRibbon(s.genres);
-  const ratingRow   = s.personal_rating > 0 ? buildRatingRow(s.personal_rating) : null;
-
-  // Grid info — spec 20.5: Title, Year, # issues (series) / page count (singles)
-  const yearRow = el('div', 'cover-meta-row');
-  if (s.year) yearRow.appendChild(el('div', 'cover-year', String(s.year)));
-  if (genreRibbon) yearRow.appendChild(genreRibbon);
-  if (yearRow.children.length) info.appendChild(yearRow);
+  // Title, "year · genre", then the count with the rating at the other end.
+  const meta = buildMetaLine(s.year, s.genres);
+  if (meta) info.appendChild(meta);
+  const ratingRow = s.personal_rating > 0 ? buildRatingRow(s.personal_rating) : null;
 
   const countRow = el('div', 'cover-meta-row cover-count-row');
   if (isSingle) {
@@ -1972,6 +1952,11 @@ function buildCoverCard(s) {
 
   // List-view extras — hidden in grid mode via CSS (spec 20.5)
   const listMeta = el('div', 'list-meta');
+  const head = [countRow.querySelector('.cover-count')?.textContent, s.year].filter(Boolean).join(' · ');
+  if (head) {
+    card.classList.add('has-list-head');
+    listMeta.appendChild(el('div', 'list-head', head));
+  }
   if (s.genres && s.genres.length) {
     // Each genre is its own link into the fieldview genre filter (same
     // pattern as the Series/Issue Detail genre tags). The card itself is an
@@ -2257,33 +2242,33 @@ async function renderFolderView(tabId, path) {
 }
 
 function buildFolderCard(tabId, currentPath, folder) {
-  const hasCover = !!folder.cover_path;
-  const card = el('div', `folder-card${hasCover ? ' has-cover' : ''}`);
-  const nameEl = el('div', 'folder-card-name', folder.name);
+  const card = el('div', 'folder-card');
   const yearLabel = folder.year_min != null
     ? (folder.year_min === folder.year_max ? `${folder.year_min}` : `${folder.year_min}–${folder.year_max}`)
     : null;
   const countText = `${folder.issue_count} issue${folder.issue_count === 1 ? '' : 's'}`;
-  const countEl = el('div', 'folder-card-count', yearLabel ? `${yearLabel} · ${countText}` : countText);
 
-  if (hasCover) {
-    const wrap = el('div', 'cover-img-wrap');
+  const wrap = el('div', 'cover-img-wrap');
+  const mark = () => {
+    const holder = el('div', 'folder-mark');
+    holder.innerHTML = DG_ICONS.folder;
+    return holder;
+  };
+  if (folder.cover_path) {
     const img = el('img');
     img.src = folder.cover_path;
     img.alt = folder.name;
     img.loading = 'lazy';
-    img.onerror = () => { wrap.innerHTML = '<div class="folder-card-icon">📁</div>'; };
+    img.onerror = () => { img.replaceWith(mark()); };
     wrap.appendChild(img);
-    card.appendChild(wrap);
-    const info = el('div', 'folder-card-info');
-    info.appendChild(nameEl);
-    info.appendChild(countEl);
-    card.appendChild(info);
   } else {
-    card.appendChild(el('div', 'folder-card-icon', '📁'));
-    card.appendChild(nameEl);
-    card.appendChild(countEl);
+    wrap.appendChild(mark());
   }
+
+  const info = el('div', 'folder-card-info');
+  info.appendChild(el('div', 'folder-card-name', folder.name));
+  info.appendChild(el('div', 'folder-card-count', yearLabel ? `${yearLabel} · ${countText}` : countText));
+  card.append(wrap, info);
 
   const newPath = currentPath ? `${currentPath}/${folder.name}` : folder.name;
   card.addEventListener('click', () => goToFolderPath(tabId, newPath));
@@ -2298,7 +2283,7 @@ function buildFolderFileCard(issue) {
               : issue.read_status === 'reading'  ? 'state-part-read'
               : 'state-unread';
 
-  const card = el('a', `cover-card cover-card--redesign ${state}${issue.missing ? ' missing' : ''}${issue.favorites ? ' is-favorite' : ''}${issue.flagged_for_review ? ' is-flagged-review' : ''}${issue.queued_for_reading ? ' is-queued-reading' : ''}`);
+  const card = el('a', `cover-card ${state}${issue.missing ? ' missing' : ''}${issue.favorites ? ' is-favorite' : ''}${issue.flagged_for_review ? ' is-flagged-review' : ''}${issue.queued_for_reading ? ' is-queued-reading' : ''}`);
   card.href  = `/issue/${issue.id}`;
   makeSelectable(card, issue.id);
 
@@ -2323,18 +2308,13 @@ function buildFolderFileCard(issue) {
     if (issueTitle) info.appendChild(el('div', 'cover-issue-title', issueTitle));
   }
 
-  const genreRibbon = buildGenreRibbon(issue.genres);
-  const ratingRow    = issue.personal_rating > 0 ? buildRatingRow(issue.personal_rating) : null;
-
-  const numberRow = el('div', 'cover-meta-row');
-  if (issue.number) numberRow.appendChild(el('div', 'cover-count', `#${issue.number}`));
-  if (genreRibbon) numberRow.appendChild(genreRibbon);
-  if (numberRow.children.length) info.appendChild(numberRow);
-
-  const pagesRow = el('div', 'cover-meta-row cover-count-row');
-  if (issue.page_count) pagesRow.appendChild(el('div', 'cover-count', `${issue.page_count} pages`));
-  if (ratingRow) pagesRow.appendChild(ratingRow);
-  if (pagesRow.children.length) info.appendChild(pagesRow);
+  const meta = buildMetaLine(issue.year, issue.genres);
+  if (meta) info.appendChild(meta);
+  const countRow = el('div', 'cover-meta-row cover-count-row');
+  const count = issue.number ? `#${issue.number}` : (issue.page_count ? `${issue.page_count} pages` : null);
+  if (count) countRow.appendChild(el('div', 'cover-count', count));
+  if (issue.personal_rating > 0) countRow.appendChild(buildRatingRow(issue.personal_rating));
+  info.appendChild(countRow);
 
   if (issue.relative_folder) info.appendChild(el('div', 'folder-result-path', issue.relative_folder));
 
@@ -2755,7 +2735,7 @@ function issueCardState(issue) {
 
 function buildIssueCoverCard(issue) {
   const state = issueCardState(issue);
-  const card  = el('a', `cover-card cover-card--redesign ${state}${issue.favorites ? ' is-favorite' : ''}${issue.flagged_for_review ? ' is-flagged-review' : ''}${issue.queued_for_reading ? ' is-queued-reading' : ''}`);
+  const card  = el('a', `cover-card ${state}${issue.favorites ? ' is-favorite' : ''}${issue.flagged_for_review ? ' is-flagged-review' : ''}${issue.queued_for_reading ? ' is-queued-reading' : ''}`);
   card.href = `/issue/${issue.id}`;
   makeSelectable(card, issue.id);
 
@@ -2774,20 +2754,12 @@ function buildIssueCoverCard(issue) {
   });
 
   const info = el('div', 'cover-info');
-  const numText = issue.number != null && issue.number !== '' ? `#${issue.number} ` : '';
-  info.appendChild(el('div', 'cover-title', `${numText}${issue.title || ''}`));
-
-  const genreRibbon = buildGenreRibbon(issue.genres);
-  const ratingRow    = issue.personal_rating > 0 ? buildRatingRow(issue.personal_rating) : null;
-
-  const yearRow = el('div', 'cover-meta-row');
-  if (issue.year) yearRow.appendChild(el('div', 'cover-year', String(issue.year)));
-  if (genreRibbon) yearRow.appendChild(genreRibbon);
-  if (yearRow.children.length) info.appendChild(yearRow);
-
+  info.appendChild(el('div', 'cover-title', issue.title || seriesPageData.series));
+  const meta = buildMetaLine(issue.year, issue.genres);
+  if (meta) info.appendChild(meta);
   const countRow = el('div', 'cover-meta-row cover-count-row');
-  if (issue.page_count) countRow.appendChild(el('div', 'cover-count', `${issue.page_count} pages`));
-  if (ratingRow) countRow.appendChild(ratingRow);
+  if (issue.number) countRow.appendChild(el('div', 'cover-count', `#${issue.number}`));
+  if (issue.personal_rating > 0) countRow.appendChild(buildRatingRow(issue.personal_rating));
   info.appendChild(countRow);
 
   card.append(wrap, info);
@@ -3128,7 +3100,7 @@ function buildIssueDetail(data) {
   // link (2026-07-29). href stays a plain same-machine same-origin URL so
   // middle-click/open-in-new-tab still works without JS; the click handler
   // upgrades a left-click into a reused popup window instead.
-  const coverLink = el('a', 'issue-cover-link issue-cover-link--redesign');
+  const coverLink = el('a', 'issue-cover-link');
   coverLink.href = `/reader/${data.id}`;
   coverLink.dataset.tooltip = 'Open in the reader';
   coverLink.addEventListener('click', (e) => {
@@ -3136,35 +3108,22 @@ function buildIssueDetail(data) {
     launchReader(data.id);
   });
 
-  // Collector-card frame: three nested layers (metallic bezel, state-mat,
-  // dark inner frame) around the art — see style.css .cc-frame-* for why
-  // this needs real elements rather than box-shadow rings.
-  const frameOuter = el('div', 'cc-frame-outer');
-  const frameMat   = el('div', 'cc-frame-mat');
-  const frameInner = el('div', 'cc-frame-inner');
-
-  // Glow-wrapper: separate element from the <img> itself, since ::before
-  // doesn't render on replaced elements (img/video) in browsers — the
-  // blur glow layer has to live on a wrapping div, not on .issue-cover-img
-  // directly, or it silently never paints.
-  const coverGlow = el('div', 'cc-cover-glow');
+  // The picture and its marks share one box.
+  const bigCover = el('div', 'issue-big-cover');
 
   const img = el('img', 'issue-cover-img');
   img.src     = data.cover_path || '';
   img.alt     = data.series;
   img.onerror = () => { img.style.display = 'none'; };
-  coverGlow.appendChild(img);
-  frameInner.appendChild(coverGlow);
+  bigCover.appendChild(img);
 
   const favoriteBadge = buildCoverMark('fav');
   favoriteBadge.hidden = !data.favorites;
   const flagBadge = buildCoverMark('flag');
   flagBadge.hidden = !data.flagged_for_review;
-  coverGlow.append(favoriteBadge, flagBadge);
+  bigCover.append(favoriteBadge, flagBadge);
 
-  frameMat.appendChild(frameInner);
-  frameOuter.appendChild(frameMat);
-  coverLink.appendChild(frameOuter);
+  coverLink.appendChild(bigCover);
   coverCol.appendChild(coverLink);
 
   const actions = el('div', 'issue-actions');
@@ -3193,17 +3152,14 @@ function buildIssueDetail(data) {
   desktopHint.appendChild(webReaderLink);
   actions.appendChild(desktopHint);
 
-  // Live-syncs every read-state-dependent visual on this page (cover frame
-  // ring colour, progress bar, Read/Continue Reading label) from `data`, so
-  // toggling Mark as Read updates everything in place instead of requiring
-  // a page refresh.
+  // Live-syncs every read-state-dependent visual on this page (progress bar,
+  // Read/Continue Reading label) from `data`, so toggling Mark as Read updates
+  // everything in place instead of requiring a page refresh.
   function syncReadState() {
     const coverState = data.read_status === 'read'    ? 'state-read'
                       : data.read_status === 'reading' ? 'state-part-read'
                       : 'state-unread';
-    coverLink.className = `issue-cover-link issue-cover-link--redesign ${coverState}`;
-
-    setCoverBar(coverGlow, coverPercent(coverState, data.current_page, data.page_count));
+    setCoverBar(bigCover, coverPercent(coverState, data.current_page, data.page_count));
 
     readActionBtn.textContent = data.read_status === 'reading' ? 'Continue Reading'
                                : data.read_status === 'read'    ? 'Read Again'
