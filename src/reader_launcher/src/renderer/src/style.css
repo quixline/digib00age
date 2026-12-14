@@ -1,29 +1,34 @@
-/* Colours from the web app's tokens. No web fonts: the window loads nothing
+/* Colours from the shared tokens (src/design/tokens.json). No web fonts: the window loads nothing
    from outside itself. */
 :root {
   color-scheme: light dark;
+  /* tokens:launcher-light */
   --bg: #d2edf5;
   --card: #d8e3ef;
   --field: #edf0f4;
+  --border: #c8d1dc;
   --text: #14161a;
   --text2: #464c56;
-  --border: #c8d1dc;
   --accent: #0a5fff;
+  --on-accent: #ffffff;
   --ok: #1b6e41;
   --err: #9e2a23;
   --warn: #8a4b00;
+  /* end tokens */
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    /* tokens:launcher-dark */
     --bg: #0d0e10;
     --card: #16181c;
     --field: #1f2228;
+    --border: #2c3038;
     --text: #f2f4f7;
     --text2: #9ba1ac;
-    --border: #2c3038;
     --ok: #3fb877;
     --err: #ff7a80;
     --warn: #ffb547;
+    /* end tokens */
   }
 }
 
@@ -76,7 +81,7 @@ button {
   font-weight: 600;
   cursor: pointer;
 }
-button.primary { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
+button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 700; }
 button.small { align-self: center; min-height: 32px; padding: 2px 14px; font-size: 12px; font-weight: 400; }
 button:disabled { opacity: 0.5; cursor: default; }
 

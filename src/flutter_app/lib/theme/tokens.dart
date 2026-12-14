@@ -1,6 +1,6 @@
-// digib00age design tokens — light + dark palettes (design_handoff_tablet_app/tokens/*.css).
-// Palette values mirror frontend/css/tokens-dark.css and tokens-light.css so the
-// mobile reader and web app stay visually aligned.
+// digib00age design tokens: light and dark palettes, sizes, motion and type.
+// The values between the "tokens:" lines are written from src/design/tokens.json
+// by src/design/build.mjs (dev/docs/STYLE_SPEC.md): change them there.
 import 'package:flutter/material.dart';
 
 @immutable
@@ -61,8 +61,8 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get accentTint => accent.withValues(alpha: 0.16);
   Color get stateReadingBlue => accent;
 
-  // frontend/css/tokens-dark.css
   static const dark = AppColors(
+    // tokens:palette-dark
     canvas: Color(0xFF0D0E10),
     surfaceCard: Color(0xFF16181C),
     surfaceRaised: Color(0xFF1F2228),
@@ -75,22 +75,22 @@ class AppColors extends ThemeExtension<AppColors> {
     accent: Color(0xFF0A5FFF),
     accentHover: Color(0xFF2E72FF),
     accentPress: Color(0xFF0048D6),
-    onAccent: Colors.white,
+    onAccent: Color(0xFFFFFFFF),
     readGreen: Color(0xFF3FB877),
-    favouriteGold: Color(0xFFF0C419), // tokens-base.css --favourite, theme-neutral
-    // style.css .cover-card--redesign
+    favouriteGold: Color(0xFFF0C419),
     cardTop: Color(0xFF1B2028),
     cardBottom: Color(0xFF12161D),
     cardTitle: Color(0xFFF3ECE0),
     cardMeta: Color(0xFFC9B79F),
     cardFill: Color(0xFF13171E),
     pagebgBlobOpacity: 0.14,
+    // end tokens
   );
 
-  // frontend/css/tokens-light.css :root[data-theme="light"]
   static const light = AppColors(
-    canvas: Color(0xFFd2edf5),
-    surfaceCard: Color(0xFFd8e3ef),
+    // tokens:palette-light
+    canvas: Color(0xFFD2EDF5),
+    surfaceCard: Color(0xFFD8E3EF),
     surfaceRaised: Color(0xFFEDF0F4),
     surfaceSunken: Color(0xFFE1E6EC),
     border: Color(0xFFC8D1DC),
@@ -101,16 +101,16 @@ class AppColors extends ThemeExtension<AppColors> {
     accent: Color(0xFF0A5FFF),
     accentHover: Color(0xFF0048D6),
     accentPress: Color(0xFF0039AB),
-    onAccent: Colors.white,
+    onAccent: Color(0xFFFFFFFF),
     readGreen: Color(0xFF2E9E60),
-    favouriteGold: Color(0xFFF0C419), // tokens-base.css --favourite, theme-neutral
-    // style.css's light card: the card surface, with the theme's own text.
-    cardTop: Color(0xFFd8e3ef),
-    cardBottom: Color(0xFFd8e3ef),
+    favouriteGold: Color(0xFFF0C419),
+    cardTop: Color(0xFFD8E3EF),
+    cardBottom: Color(0xFFD8E3EF),
     cardTitle: Color(0xFF14161A),
     cardMeta: Color(0xFF565C66),
-    cardFill: Color(0xFFd8e3ef),
+    cardFill: Color(0xFFD8E3EF),
     pagebgBlobOpacity: 0.10,
+    // end tokens
   );
 
   static AppColors of(BuildContext context) =>
@@ -197,11 +197,13 @@ class AppColors extends ThemeExtension<AppColors> {
 class AppSpacing {
   AppSpacing._();
 
+  // tokens:radius
   static const radiusXs = 3.0;
   static const radiusSm = 6.0;
   static const radiusMd = 8.0;
   static const radiusLg = 10.0;
   static const radiusPill = 999.0;
+  // end tokens
 
   static const cardMin = 188.0; // was 150 — widened so 4 cards fit a row instead of 5
   static const cardGap = 14.0;
@@ -211,9 +213,11 @@ class AppSpacing {
 class AppMotion {
   AppMotion._();
 
+  // tokens:motion
   static const railDuration = Duration(milliseconds: 180);
   static const railCurve = Cubic(0.4, 0, 0.2, 1);
   static const lift = 3.0;
+  // end tokens
 }
 
 // Text-style factory bound to a resolved AppColors palette — get an instance

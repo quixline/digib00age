@@ -6,31 +6,25 @@
    docs/v2.6/code-handoffs/css-theme-token-refactor-plan.md */
 
 :root {
-  --bg: #0D0E10;
-  --surface: #16181C;
-  --surface-2: #1F2228;
-  --surface-3: #2A2E36;
-  --accent: #0A5FFF;
-  --accent-hover: #2E72FF;
-  --accent-press: #0048D6;
-  --accent-tint: color-mix(in srgb, var(--accent) 16%, transparent);
-  --accent-text: #5C90FF;
-  --text: #F2F4F7;
-  --text-2: #9BA1AC;
-  --text-3: #5E6470;
-  --green: #3FB877;
-  --blue: #0A5FFF;
-  --danger: #ff000b;
-  --border: #2C3038;
-
-  /* Card background (cover/folder/stat/admin cards, result/issue rows) —
-     split from --surface so light theme can tune cards independently of
-     general chrome. Dark stays an alias to --surface, unchanged from before
-     this split. */
+  /* tokens:web-dark */
+  --bg: #0d0e10;
+  --surface: #16181c;
   --surface-card: var(--surface);
-
-  /* .state-read / .state-part-read card overlay (style.css) — dark value
-     unchanged from the pre-refactor literal. */
-  --read-overlay: #000;
-  --read-overlay-text: #fff;
+  --surface-2: #1f2228;
+  --surface-3: #2a2e36;
+  --border: #2c3038;
+  --text: #f2f4f7;
+  --text-2: #9ba1ac;
+  --text-3: #5e6470;
+  --accent: #0a5fff;
+  --blue: #0a5fff;
+  --accent-hover: #2e72ff;
+  --accent-press: #0048d6;
+  --accent-text: #5c90ff;
+  --accent-tint: color-mix(in srgb, var(--accent) 16%, transparent);
+  --green: #3fb877;
+  --danger: #ff000b;
+  --read-overlay: #000000;
+  --read-overlay-text: #ffffff;
+  /* end tokens */
 }

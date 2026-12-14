@@ -12,6 +12,7 @@
   --font-body: 'Hanken Grotesk', system-ui, 'Segoe UI', sans-serif;
   --font-display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
 
+  /* tokens:desktop-dark */
   --canvas: #0d0e10;
   --surface-card: #16181c;
   --surface-raised: #1f2228;
@@ -21,26 +22,28 @@
   --border-strong: #3a3f49;
   --text: #f2f4f7;
   --text-2: #9ba1ac;
-  --text-muted: #8a909c; /* lighter than the mobile app's #5e6470, which is too faint for small text */
+  --text-muted: #8a909c;
   --accent: #0a5fff;
   --accent-hover: #2e72ff;
   --accent-press: #0048d6;
-  --accent-text: #6a9cff; /* accent as text on the dark surfaces */
-  --on-accent: #ffffff;
+  --accent-text: #6a9cff;
   --accent-tint: rgba(10, 95, 255, 0.16);
+  --on-accent: #ffffff;
   --read-green: #3fb877;
-  --danger: #ff8a8a;
   --favourite-gold: #f0c419;
+  --danger: #ff8a8a;
   --card-top: #1b2028;
   --card-bottom: #12161d;
   --card-title: #f3ece0;
   --card-meta: #c9b79f;
   --card-fill: #13171e;
+  /* end tokens */
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
+    /* tokens:desktop-light */
     --canvas: #d2edf5;
     --surface-card: #d8e3ef;
     --surface-raised: #edf0f4;
@@ -50,17 +53,18 @@
     --border-strong: #aeb9c4;
     --text: #14161a;
     --text-2: #565c66;
-    --text-muted: #5a606a; /* darker than the mobile app's #888e98, for the same reason */
+    --text-muted: #5a606a;
     --accent-hover: #0048d6;
     --accent-press: #0039ab;
     --accent-text: #0048d6;
-    --danger: #b3261e;
     --read-green: #2e9e60;
+    --danger: #b3261e;
     --card-top: #d8e3ef;
     --card-bottom: #d8e3ef;
     --card-title: #14161a;
     --card-meta: #565c66;
     --card-fill: #d8e3ef;
+    /* end tokens */
   }
 }
 

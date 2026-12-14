@@ -1,0 +1,288 @@
+{
+  "src/desktop_reader/src/renderer/src/browse/browse.css": {
+    "rgba(0, 0, 0, 0.35)": 1,
+    "rgba(255, 255, 255, 0.04)": 1,
+    "rgba(0, 0, 0, 0.28)": 1,
+    "rgba(0, 0, 0, 0.62)": 1,
+    "rgba(0, 0, 0, 0.5)": 1,
+    "rgba(0, 0, 0, 0.55)": 1
+  },
+  "src/desktop_reader/src/renderer/src/browse/detail.css": {
+    "#08130d": 1,
+    "rgba(0, 0, 0, 0.45)": 1
+  },
+  "src/desktop_reader/src/renderer/src/browse/home.css": {
+    "rgba(0, 0, 0, 0.5)": 1
+  },
+  "src/desktop_reader/src/renderer/src/local/local.css": {
+    "rgba(13, 14, 16, 0.72)": 2,
+    "#6a9cff": 2,
+    "rgba(10, 95, 255, 0.14)": 1,
+    "#f2f4f7": 2,
+    "#9ba1ac": 1,
+    "#e0a030": 1,
+    "#2a2e36": 1,
+    "rgba(0, 0, 0, 0.45)": 1,
+    "rgba(240, 196, 25, 0.4)": 1,
+    "rgba(240, 196, 25, 0.13)": 1,
+    "#ff6b8a": 1
+  },
+  "src/desktop_reader/src/renderer/src/reader/reader.css": {
+    "#0b0c0e": 1,
+    "rgba(24, 26, 31, 0.94)": 1,
+    "#2c3038": 2,
+    "#2a2e36": 1,
+    "#f2f4f7": 1,
+    "#a7adb8": 1,
+    "#0a5fff": 3,
+    "#f4efe2": 1,
+    "rgba(0, 0, 0, 0.5)": 3,
+    "rgba(255, 255, 255, 0.07)": 2,
+    "rgba(255, 255, 255, 0)": 2,
+    "rgba(0, 0, 0, 0.78)": 1,
+    "rgba(0, 0, 0, 0)": 1,
+    "rgba(255, 255, 255, 0.1)": 2,
+    "rgba(255, 255, 255, 0.18)": 1,
+    "rgba(0, 0, 0, 0.45)": 1,
+    "#c9ced6": 1,
+    "#fff": 1,
+    "#1f2228": 1,
+    "#3a3f49": 2,
+    "rgba(10, 95, 255, 0.22)": 1,
+    "#6a9cff": 1,
+    "rgba(255, 255, 255, 0.28)": 1,
+    "rgba(255, 255, 255, 0.4)": 1,
+    "#14161a": 1,
+    "rgba(0, 0, 0, 0.58)": 1,
+    "#16181c": 1,
+    "rgba(0, 0, 0, 0.6)": 1,
+    "#3fb877": 1,
+    "rgba(63, 184, 119, 0.16)": 1,
+    "#9ba1ac": 1,
+    "rgba(255, 255, 255, 0.06)": 1,
+    "#2a73ff": 1,
+    "rgba(255, 255, 255, 0.2)": 1
+  },
+  "src/desktop_reader/src/renderer/src/shell/shell.css": {
+    "rgba(0, 0, 0, 0.58)": 1,
+    "rgba(0, 0, 0, 0.5)": 1,
+    "#e5484d": 1
+  },
+  "src/flutter_app/lib/screens/browse_screen.dart": {
+    "colors.redaccent": 1,
+    "colors.white38": 1
+  },
+  "src/flutter_app/lib/screens/copy_reader.dart": {
+    "colors.black": 1
+  },
+  "src/flutter_app/lib/screens/folder_screen.dart": {
+    "colors.redaccent": 1,
+    "colors.white38": 1,
+    "colors.white": 1
+  },
+  "src/flutter_app/lib/screens/home_screen.dart": {
+    "colors.redaccent": 1
+  },
+  "src/flutter_app/lib/screens/issue_detail_screen.dart": {
+    "colors.redaccent": 1,
+    "colors.black54": 1,
+    "colors.white": 3
+  },
+  "src/flutter_app/lib/screens/local_files_screen.dart": {
+    "color(0xff8f3300)": 1,
+    "colors.white": 4
+  },
+  "src/flutter_app/lib/screens/reader_screen.dart": {
+    "colors.redaccent": 2,
+    "colors.black": 3,
+    "colors.white54": 1,
+    "colors.black87": 2,
+    "colors.white": 6,
+    "colors.white60": 1,
+    "colors.white24": 1,
+    "colors.white38": 2,
+    "colors.greenaccent": 1
+  },
+  "src/flutter_app/lib/screens/series_detail_screen.dart": {
+    "colors.redaccent": 1,
+    "colors.white": 1,
+    "colors.greenaccent": 1
+  },
+  "src/flutter_app/lib/screens/settings_screen.dart": {
+    "colors.greenaccent": 1,
+    "colors.redaccent": 1
+  },
+  "src/flutter_app/lib/screens/welcome_screen.dart": {
+    "color(0xff0039ab)": 1,
+    "color(0xff6fa0ff)": 1,
+    "color(0xff1f7a48)": 1,
+    "color(0xff4fc98a)": 1,
+    "color(0xff8e9aa8)": 1
+  },
+  "src/flutter_app/lib/widgets/blurred_backdrop.dart": {
+    "colors.black": 1
+  },
+  "src/flutter_app/lib/widgets/card_face.dart": {
+    "color(0xff3fb877)": 1,
+    "color(0xfff0c419)": 1,
+    "colors.white": 2,
+    "color(0xffe02424)": 1,
+    "colors.black": 1
+  },
+  "src/flutter_app/lib/widgets/comic_page_view.dart": {
+    "colors.white24": 3
+  },
+  "src/flutter_app/lib/widgets/comic_search_delegate.dart": {
+    "colors.white38": 2,
+    "colors.redaccent": 1
+  },
+  "src/flutter_app/lib/widgets/cover_card.dart": {
+    "colors.black": 2,
+    "color(0xfff2f4f7)": 1
+  },
+  "src/flutter_app/lib/widgets/local_file_card.dart": {
+    "color(0xff8a5300)": 1,
+    "colors.amber": 1
+  },
+  "src/flutter_app/lib/widgets/local_file_panel.dart": {
+    "colors.black54": 1,
+    "color(0xff8a5300)": 1,
+    "colors.amber": 1
+  },
+  "src/flutter_app/lib/widgets/manage_folders_dialog.dart": {
+    "color(0xff8a5300)": 1,
+    "colors.amber": 1
+  },
+  "src/flutter_app/lib/widgets/nav_rail.dart": {
+    "colors.white": 1
+  },
+  "src/flutter_app/lib/widgets/page_backdrop.dart": {
+    "color.fromargb(\n        255,\n        255 - (c.r * 255)": 1
+  },
+  "src/flutter_app/lib/widgets/status_badge.dart": {
+    "colors.black": 2,
+    "colors.white": 2
+  },
+  "src/flutter_app/lib/widgets/toolbar_overlay.dart": {
+    "colors.white60": 4
+  },
+  "src/frontend/admin.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/css/guide.css": {
+    "rgba(0,0,0,0.08)": 1,
+    "rgba(0,0,0,0.15)": 1
+  },
+  "src/frontend/css/style.css": {
+    "#e02424": 1,
+    "#000": 5,
+    "#fff": 8,
+    "rgba(76, 175, 118, 0.35)": 1,
+    "rgba(76, 175, 118, 0.30)": 1,
+    "rgba(0, 0, 0, 0.6)": 12,
+    "rgba(255, 255, 255, 0.55)": 3,
+    "rgba(255, 255, 255, 0.5)": 4,
+    "rgba(201 201 201)": 1,
+    "rgba(255, 255, 255, 0.95)": 3,
+    "#f3ece0": 1,
+    "#c9b79f": 1,
+    "#0a5fff": 1,
+    "#3fb877": 1,
+    "#f2f4f7": 1,
+    "#1b2028": 2,
+    "#12161d": 2,
+    "rgba(0, 0, 0, 0.55)": 6,
+    "rgba(255, 255, 255, 0.6)": 4,
+    "rgba(0, 0, 0, 0.4)": 8,
+    "rgba(255, 255, 255, 1.25)": 1,
+    "rgba(0, 0, 0, 0.95)": 2,
+    "rgba(0, 0, 0, 0.65)": 3,
+    "black": 1,
+    "rgba(255, 255, 255, 0.85)": 1,
+    "rgba(0, 0, 0, 0.45)": 2,
+    "#eef1f3": 1,
+    "#9aa0a8": 1,
+    "#6a7078": 2,
+    "#b7bcc3": 1,
+    "#545961": 1,
+    "#c4c9cf": 1,
+    "#adb2b9": 1,
+    "#4a4f56": 1,
+    "#d8dce0": 1,
+    "rgba(255, 255, 255, 0.35)": 2,
+    "rgba(0, 0, 0, 0.7)": 1,
+    "rgba(0, 0, 0, 0.2)": 1,
+    "rgba(255, 255, 255, 0.22)": 1,
+    "#1cc610": 1,
+    "#349932": 1,
+    "#0b440a": 1,
+    "rgba(255, 255, 255, 0.15)": 1,
+    "#2761c9": 1,
+    "#1a439c": 1,
+    "#0f2c6e": 1,
+    "#232b3d": 1,
+    "#171d29": 1,
+    "#10141d": 1,
+    "#0a0d13": 1,
+    "rgba(63, 184, 119, 0.4)": 1,
+    "rgba(10, 95, 255, 0.4)": 1,
+    "rgba(255, 220, 180, 0.1)": 1,
+    "rgba(255, 255, 255, 0.07)": 1,
+    "rgba(0, 0, 0, 0.85)": 1,
+    "rgba(#191b19, #191b19, #191b19, #191b19)": 1,
+    "#191b19": 4,
+    "rgba(60, 64, 72, 0.3)": 1,
+    "#ffffff": 1,
+    "#cacfd4": 2,
+    "rgba(0, 0, 0, 0.5)": 3,
+    "#d9534f": 2,
+    "#f2a1a1": 1,
+    "rgba(255, 255, 255, 0.1)": 1,
+    "rgba(255, 255, 255, 0.18)": 1,
+    "rgba(255, 255, 255, 0.2)": 1,
+    "rgba(255, 255, 255, 0.4)": 1
+  },
+  "src/frontend/editor_full.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-admin.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-editor-basic.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-editor-full.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-editor-mobile.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-editor.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-installing.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide-library.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/guide.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/index.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/issue.html": {
+    "#0a5fff": 1
+  },
+  "src/frontend/js/app.js": {
+    "#000": 1
+  },
+  "src/frontend/manifest.json": {
+    "#0a5fff": 1,
+    "#0d0e10": 1
+  },
+  "src/frontend/series.html": {
+    "#0a5fff": 1
+  }
+}

@@ -14,66 +14,48 @@
    trigger (OS preference vs. explicit Admin Appearance override). */
 @media (prefers-color-scheme: light) {
    :root:not([data-theme]) {
+      /* tokens:web-light */
       --bg: #d2edf5;
       --surface: #b0d7e3;
-      --surface-2: #EDF0F4;
-      --surface-3: #E1E6EC;
-      --accent: #0A5FFF;
-      --accent-hover: #0048D6;
-      --accent-press: #0039AB;
-      --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
-      --accent-text: #0048D6;
-      --text: #14161A;
-      --text-2: #565C66;
-      --text-3: #888E98;
-      --green: #2E9E60;
-      --blue: #0A5FFF;
-      --danger: #D24A42;
-      --border: #C8D1DC;
-
-      /* Card background */
       --surface-card: #d8e3ef;
-
-      /* .state-read / .state-part-read card overlay (style.css) */
-      --read-overlay: #2A2E36;
-      --read-overlay-text: #fff;
-
-      /* Series/Issue Detail cover backdrop (style.css .series-backdrop-img /
-         .issue-backdrop-img) — overrides tokens-base.css's shared 0.18,
-         which reads fine against dark's own backgrounds but washes the same
-         image out to near-invisible against light's paler --bg/--surface.
-         Dark theme is untouched — it still gets the base value. Tune these
-         two here if the backdrop still looks too faint/strong. */
-      --backdrop-opacity: 0.5;
+      --surface-2: #edf0f4;
+      --surface-3: #e1e6ec;
+      --border: #c8d1dc;
+      --text: #14161a;
+      --text-2: #565c66;
+      --text-3: #888e98;
+      --accent-hover: #0048d6;
+      --accent-press: #0039ab;
+      --accent-text: #0048d6;
+      --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+      --green: #2e9e60;
+      --danger: #d24a42;
+      --read-overlay: #2a2e36;
       --blur-backdrop: 3px;
+      --backdrop-opacity: 0.5;
+      /* end tokens */
    }
 }
 
 :root[data-theme="light"] {
+   /* tokens:web-light */
    --bg: #d2edf5;
    --surface: #b0d7e3;
-   --surface-2: #EDF0F4;
-   --surface-3: #E1E6EC;
-   --accent: #0A5FFF;
-   --accent-hover: #0048D6;
-   --accent-press: #0039AB;
-   --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
-   --accent-text: #0048D6;
-   --text: #14161A;
-   --text-2: #565C66;
-   --text-3: #888E98;
-   --green: #2E9E60;
-   --blue: #0A5FFF;
-   --danger: #D24A42;
-   --border: #C8D1DC;
-
-   /* Card background — bright white cards in light mode */
    --surface-card: #d8e3ef;
-
-   --read-overlay: #2A2E36;
-   --read-overlay-text: #fff;
-
-   /* See the matching comment in the @media block above. */
-   --backdrop-opacity: 0.5;
+   --surface-2: #edf0f4;
+   --surface-3: #e1e6ec;
+   --border: #c8d1dc;
+   --text: #14161a;
+   --text-2: #565c66;
+   --text-3: #888e98;
+   --accent-hover: #0048d6;
+   --accent-press: #0039ab;
+   --accent-text: #0048d6;
+   --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+   --green: #2e9e60;
+   --danger: #d24a42;
+   --read-overlay: #2a2e36;
    --blur-backdrop: 3px;
+   --backdrop-opacity: 0.5;
+   /* end tokens */
 }
