@@ -25,38 +25,35 @@ class FolderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    return CardFace(
+    return GridFace(
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AspectRatio(
-            aspectRatio: AppSpacing.coverRatio,
+          CoverBox(
+            key: const Key('grid-cover'),
             child: ColoredBox(
               color: colors.surfaceRaised,
-              child: Icon(Icons.folder_outlined,
-                  size: 56, color: colors.textSecondary),
+              child: Icon(
+                Icons.folder_outlined,
+                size: 56,
+                color: colors.textSecondary,
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(5, 10, 5, 7),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tile.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.label(
-                        size: 12,
-                        weight: FontWeight.w600,
-                        color: colors.cardTitle)),
-                const SizedBox(height: 3),
-                Text(folderWords(tile),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.meta(size: 11, color: colors.cardMeta)),
-              ],
-            ),
+          const SizedBox(height: 8),
+          Text(
+            tile.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.label(size: 13.5),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            folderWords(tile),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.meta(color: colors.textSecondary),
           ),
         ],
       ),

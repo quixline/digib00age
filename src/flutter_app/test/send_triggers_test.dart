@@ -56,7 +56,8 @@ class _Api extends FakeApi {
   var seriesLoads = 0;
 
   @override
-  Future<Map<String, dynamic>> getSeriesDetail(int anchorId) async {
+  Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
+      {String? field, String? value}) async {
     seriesLoads++;
     return {
       'series': 'The Foundry',

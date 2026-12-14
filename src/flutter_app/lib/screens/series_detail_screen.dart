@@ -8,9 +8,24 @@ import '../theme/tokens.dart';
 import '../widgets/card_face.dart';
 import '../widgets/status_button.dart';
 import '../widgets/blurred_backdrop.dart';
+import '../widgets/field_link.dart';
+import '../widgets/pill_button.dart';
+
+/// The `/series` route's arguments where the series is narrowed to one field's
+/// value; otherwise the anchor's id alone will do.
+class SeriesRoute {
+  const SeriesRoute(this.anchorId, {this.field, this.value});
+
+  final int anchorId;
+  final String? field;
+  final String? value;
+}
 
 class SeriesDetailScreen extends StatefulWidget {
   final int anchorId;
+  // With these, only the issues that match are listed.
+  final String? field;
+  final String? value;
   final ApiService api;
   final DownloadService downloads;
   final SyncService sync;
@@ -21,6 +36,8 @@ class SeriesDetailScreen extends StatefulWidget {
     required this.api,
     required this.downloads,
     required this.sync,
+    this.field,
+    this.value,
   });
 
   @override
@@ -40,17 +57,32 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
   Future<void> _load() async {
     try {
-      final data = await widget.api.getSeriesDetail(widget.anchorId);
-      if (mounted) setState(() { _data = data; _loading = false; });
+      final data = await widget.api.getSeriesDetail(
+        widget.anchorId,
+        field: widget.field,
+        value: widget.value,
+      );
+      if (mounted) {
+        setState(() {
+          _data = data;
+          _loading = false;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     }
   }
 
   // A failed mark leaves the screen as it is: reloading with the server out of
   // reach would swap the list for an error.
   Future<void> _markAllRead() async {
-    final issues = (_data?['issues'] as List? ?? []).cast<Map<String, dynamic>>();
+    final issues = (_data?['issues'] as List? ?? [])
+        .cast<Map<String, dynamic>>();
     for (final iss in issues) {
       if (!await widget.sync.mark(iss['id'] as int, read: true)) return;
     }
@@ -71,7 +103,9 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
-      return Center(child: Text(_error!, style: const TextStyle(color: Colors.redAccent)));
+      return Center(
+        child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+      );
     }
 
     final d = _data!;
@@ -105,8 +139,11 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _AccentPill(label: '← Back', onTap: () => Navigator.of(context).pop()),
-                        _AccentPill(label: 'Mark all read', onTap: _markAllRead),
+                        PillButton(
+                          label: '← Back',
+                          onTap: () => Navigator.of(context).pop(),
+                        ),
+                        PillButton(label: 'Mark all read', onTap: _markAllRead),
                       ],
                     ),
                     const SizedBox(height: 18),
@@ -121,10 +158,19 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
-                        children: genres.map((g) => _Tag(label: g)).toList(),
+                        children: [
+                          for (final g in genres)
+                            GenreTag(
+                              g,
+                              onTap: () => openField(context, 'genre', g),
+                            ),
+                        ],
                       ),
                     const SizedBox(height: 12),
-                    Text('${issues.length} issue${issues.length == 1 ? '' : 's'}', style: AppText.of(context).meta()),
+                    Text(
+                      '${issues.length} issue${issues.length == 1 ? '' : 's'}',
+                      style: AppText.of(context).meta(),
+                    ),
                     const SizedBox(height: 20),
                   ],
                 ),
@@ -151,47 +197,6 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
           ],
         ),
       ],
-    );
-  }
-}
-
-class _AccentPill extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _AccentPill({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.of(context).accent,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Text(label, style: AppText.of(context).label(size: 13, color: Colors.white)),
-        ),
-      ),
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  final String label;
-  const _Tag({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: colors.surfaceRaised,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-      ),
-      child: Text(label, style: AppText.of(context).meta(size: 12, color: colors.textSecondary)),
     );
   }
 }
@@ -238,131 +243,132 @@ class _IssueRowState extends State<_IssueRow> {
     final flagged = issue['flagged_for_review'] as bool? ?? false;
     final bgColor = readStatus == 'reading'
         ? Color.alphaBlend(
-            AppMarks.progress.withValues(alpha: 0.08), colors.cardFill)
-        : colors.cardFill;
+            AppMarks.progress.withValues(alpha: 0.08),
+            colors.surfaceCard,
+          )
+        : colors.surfaceCard;
 
-    // As the web's series list: the cover fills the row's height, flush beside
-    // the bar that says how the issue stands.
-    return ClipRRect(
+    // As the desktop reader's and the web's series lists: the cover fills the
+    // row's height, flush beside the bar that says how the issue stands.
+    return RowFace(
       key: const Key('issue-row'),
-      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bgColor,
-          border: Border.all(color: colors.border),
-        ),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: missing ? null : widget.onOpen,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                RowStripe(readStatus),
-                SizedBox(
-                  key: const Key('list-cover'),
-                  width: 64,
-                  height: 96,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CachedNetworkImage(
-                        imageUrl: '${widget.api.baseUrl}$coverPath',
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        errorWidget: (_, _, _) => Container(
-                            color: colors.surfaceRaised,
-                            child: Icon(Icons.menu_book_outlined,
-                                color: colors.textMuted)),
+      colour: bgColor,
+      radius: AppSpacing.radiusMd,
+      onTap: missing ? null : widget.onOpen,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RowStripe(readStatus),
+            SizedBox(
+              key: const Key('list-cover'),
+              width: RowFace.coverWidth,
+              height: RowFace.coverHeight,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CachedNetworkImage(
+                    imageUrl: '${widget.api.baseUrl}$coverPath',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    errorWidget: (_, _, _) => Container(
+                      color: colors.surfaceRaised,
+                      child: Icon(
+                        Icons.menu_book_outlined,
+                        color: colors.textMuted,
                       ),
-                      ...coverMarks(favourite: favourite, flagged: flagged),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 34,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      number != null ? '#$number' : '',
-                      textAlign: TextAlign.center,
-                      style: text.label(
-                          size: 13,
-                          weight: FontWeight.w700,
-                          color: colors.textSecondary),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title ?? widget.seriesName,
-                          style: text.label(
-                              size: 14,
-                              color: missing
-                                  ? colors.textMuted
-                                  : colors.textPrimary),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          [
-                            if (year != null) '$year',
-                            if (pageCount != null) '$pageCount pages'
-                          ].join(' · '),
-                          style: text.meta(),
-                        ),
-                        if (summary != null && summary.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(summary,
-                              style: text.meta(),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (!missing) _atTop(_buildDownloadButton()),
-                const SizedBox(width: 8),
-                _atTop(StatusButton(
-                  status: readStatus,
-                  onTap: () =>
-                      widget.onToggleStatus(issue['id'] as int, readStatus),
-                )),
-                const SizedBox(width: 10),
-              ],
+                  ...coverMarks(favourite: favourite, flagged: flagged),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 34,
+              child: Center(
+                child: Text(
+                  number != null ? '#$number' : '',
+                  textAlign: TextAlign.center,
+                  style: text.label(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title ?? widget.seriesName,
+                      style: text.label(
+                        size: 14,
+                        color: missing ? colors.textMuted : colors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (year != null) '$year',
+                        if (pageCount != null) '$pageCount pages',
+                      ].join(' · '),
+                      style: text.meta(),
+                    ),
+                    if (summary != null && summary.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        summary,
+                        style: text.meta(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (!missing) Center(child: _buildDownloadButton()),
+            const SizedBox(width: 8),
+            Center(
+              child: StatusButton(
+                status: readStatus,
+                onTap: () =>
+                    widget.onToggleStatus(issue['id'] as int, readStatus),
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
         ),
       ),
     );
   }
 
-  Widget _atTop(Widget button) => Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Align(
-            alignment: Alignment.topCenter, widthFactor: 1, child: button),
-      );
-
   Widget _buildDownloadButton() {
     if (_downloading) {
-      return const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2));
+      return const SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
     }
     final id = widget.issue['id'] as int;
     final downloaded = widget.downloads.findByIssueId(id) != null;
     return IconButton(
       icon: Icon(
         downloaded ? Icons.download_done : Icons.download_for_offline_outlined,
-        color: downloaded ? Colors.greenAccent : AppColors.of(context).textMuted,
+        color: downloaded
+            ? Colors.greenAccent
+            : AppColors.of(context).textMuted,
         size: 20,
       ),
       visualDensity: VisualDensity.compact,
@@ -383,7 +389,9 @@ class _IssueRowState extends State<_IssueRow> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(downloadFailure(e))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(downloadFailure(e))));
       }
     } finally {
       if (mounted) setState(() => _downloading = false);
@@ -399,8 +407,14 @@ class _IssueRowState extends State<_IssueRow> {
         title: const Text('Remove download?'),
         content: const Text('This deletes the offline copy from this device.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove'),
+          ),
         ],
       ),
     );

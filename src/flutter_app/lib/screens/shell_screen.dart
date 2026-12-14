@@ -325,10 +325,14 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
           builder: (_) => FolderScreen(api: widget.api, filter: filter, onSettingsReturn: _checkAndLoad),
         );
       case '/series':
-        final anchorId = routeSettings.arguments as int;
+        final argument = routeSettings.arguments;
+        final series =
+            argument is SeriesRoute ? argument : SeriesRoute(argument as int);
         return MaterialPageRoute(
           builder: (_) => SeriesDetailScreen(
-            anchorId: anchorId,
+            anchorId: series.anchorId,
+            field: series.field,
+            value: series.value,
             api: widget.api,
             downloads: widget.downloads,
             sync: widget.syncService,

@@ -82,7 +82,7 @@
   "src/flutter_app/lib/screens/issue_detail_screen.dart": {
     "colors.redaccent": 1,
     "colors.black54": 1,
-    "colors.white": 3
+    "colors.white": 2
   },
   "src/flutter_app/lib/screens/local_files_screen.dart": {
     "color(0xff8f3300)": 1,
@@ -101,7 +101,6 @@
   },
   "src/flutter_app/lib/screens/series_detail_screen.dart": {
     "colors.redaccent": 1,
-    "colors.white": 1,
     "colors.greenaccent": 1
   },
   "src/flutter_app/lib/screens/settings_screen.dart": {
@@ -124,10 +123,6 @@
   "src/flutter_app/lib/widgets/comic_search_delegate.dart": {
     "colors.white38": 2,
     "colors.redaccent": 1
-  },
-  "src/flutter_app/lib/widgets/cover_card.dart": {
-    "colors.black": 2,
-    "color(0xfff2f4f7)": 1
   },
   "src/flutter_app/lib/widgets/local_file_card.dart": {
     "color(0xff8a5300)": 1,

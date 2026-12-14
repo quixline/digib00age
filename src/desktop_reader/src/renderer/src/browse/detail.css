@@ -4,7 +4,7 @@
 .backdrop img { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(46px); opacity: 0.5; }
 .backdrop-fade { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--canvas) 20%, transparent), var(--canvas)); }
 /* An issue page's backdrop is the web's: the cover barely blurred and faint, fading in from the top and out again. */
-.backdrop.issue img { inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-position: center 10%; filter: blur(var(--blur-backdrop)); opacity: var(--backdrop-opacity); }
+.backdrop.issue img { inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-position: center top; filter: blur(var(--blur-backdrop)); opacity: var(--backdrop-opacity); }
 .backdrop.issue .backdrop-fade { background: linear-gradient(to bottom, var(--canvas) 0%, transparent 30%, var(--canvas) 100%); }
 .detail > *:not(.backdrop) { position: relative; z-index: 1; }
 .detail-top { display: flex; justify-content: space-between; align-items: center; }

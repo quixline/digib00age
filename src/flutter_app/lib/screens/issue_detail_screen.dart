@@ -12,8 +12,8 @@ import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
 import '../widgets/card_face.dart';
 import '../widgets/blurred_backdrop.dart';
-import 'browse_screen.dart' show BrowseFilter;
-import '../widgets/nav_rail.dart' show NavKind;
+import '../widgets/field_link.dart';
+import '../widgets/pill_button.dart';
 import '../widgets/local_file_panel.dart' show bytesWords;
 import '../widgets/move_to_folder.dart';
 
@@ -167,6 +167,18 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     }
   }
 
+  // What pressing the format does, as on the web: a series of several issues
+  // opens the series, any other format lists what has it.
+  VoidCallback? _formatAction(Issue issue) {
+    final format = issue.format?.trim() ?? '';
+    if (format.isEmpty) return null;
+    if (format == 'Series' && (issue.count ?? 0) > 1) {
+      return () =>
+          Navigator.of(context).pushNamed('/series', arguments: issue.id);
+    }
+    return () => openField(context, 'format', format);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -183,7 +195,6 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final downloaded = widget.downloads.findByIssueId(issue.id) != null;
     final matched = !downloaded && _copy?.isDownload == false;
     final orientation = MediaQuery.orientationOf(context);
-    final backdropHeight = orientation == Orientation.portrait ? 420.0 : 360.0;
     final coverColumnWidth = orientation == Orientation.portrait ? 190.0 : 210.0;
     final coverUrl = '${widget.api.baseUrl}${issue.coverPath}';
     final isSeriesIssue = issue.formatGroup != 'Singles';
@@ -198,8 +209,8 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
           top: 0,
           left: 0,
           right: 0,
-          height: backdropHeight,
-          child: BlurredBackdrop(imageUrl: coverUrl),
+          height: 440,
+          child: BlurredBackdrop(imageUrl: coverUrl, issue: true),
         ),
         Column(
           children: [
@@ -211,7 +222,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: _AccentPill(label: '← Back', onTap: () => Navigator.of(context).pop()),
+                      child: PillButton(label: '← Back', onTap: () => Navigator.of(context).pop()),
                     ),
                     const SizedBox(height: 18),
                     Row(
@@ -229,7 +240,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                   child: Container(
                                     clipBehavior: Clip.antiAlias,
                                     decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                                      borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
                                       border: Border.all(color: colors.border),
                                       boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 60, offset: Offset(0, 20))],
                                     ),
@@ -323,7 +334,9 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                     _RaisedPill(label: '#${issue.number}'),
                                     const SizedBox(width: 8),
                                   ],
-                                  _AccentFilledPill(label: formatLabel),
+                                  _AccentFilledPill(
+                                      label: formatLabel,
+                                      onTap: _formatAction(issue)),
                                 ],
                               ),
                               const SizedBox(height: 12),
@@ -340,13 +353,12 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                 Wrap(
                                   spacing: 6,
                                   runSpacing: 6,
-                                  children: issue.genres.map((g) => GestureDetector(
-                                    onTap: () => Navigator.of(context).pushNamed(
-                                      '/browse',
-                                      arguments: BrowseFilter(kind: NavKind.all, label: g, genre: g),
-                                    ),
-                                    child: _Tag(label: g),
-                                  )).toList(),
+                                  children: [
+                                    for (final g in issue.genres)
+                                      GenreTag(g,
+                                          onTap: () =>
+                                              openField(context, 'genre', g)),
+                                  ],
                                 ),
                               ],
                               if (_copy case final copy?) ...[
@@ -366,23 +378,8 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               Divider(height: 36, color: colors.border),
                               Text('Credits', style: text.eyebrow()),
                               const SizedBox(height: 8),
-                              if (issue.writer != null)
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(width: 52, child: Text('Writer', style: text.meta())),
-                                    Expanded(
-                                      child: Text(
-                                        issue.writer!,
-                                        style: text.label(
-                                          size: 14,
-                                          weight: FontWeight.w400,
-                                          color: colors.accentHover,
-                                        ).copyWith(decoration: TextDecoration.underline),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                              CreditLine('Writer', 'writer', issue.writers),
+                              CreditLine('Artist', 'artist', issue.pencillers),
                               const SizedBox(height: 18),
                               Text(
                                 'Rated: ${issue.ageRating ?? 'Unrated'}${issue.pageCount != null ? ' · ${issue.pageCount} pages' : ''}',
@@ -602,28 +599,6 @@ class _SecondaryButton extends StatelessWidget {
   }
 }
 
-class _AccentPill extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _AccentPill({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.of(context).accent,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Text(label, style: AppText.of(context).label(size: 13, color: Colors.white)),
-        ),
-      ),
-    );
-  }
-}
-
 class _RaisedPill extends StatelessWidget {
   final String label;
   const _RaisedPill({required this.label});
@@ -645,36 +620,22 @@ class _RaisedPill extends StatelessWidget {
 
 class _AccentFilledPill extends StatelessWidget {
   final String label;
-  const _AccentFilledPill({required this.label});
+  final VoidCallback? onTap;
+  const _AccentFilledPill({required this.label, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       decoration: BoxDecoration(
         color: AppColors.of(context).accent,
         borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
       ),
       child: Text(label, style: AppText.of(context).label(size: 12, weight: FontWeight.w700, color: Colors.white)),
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  final String label;
-  const _Tag({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: colors.surfaceRaised,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
       ),
-      child: Text(label, style: AppText.of(context).meta(size: 12, color: colors.textSecondary)),
     );
   }
 }
+

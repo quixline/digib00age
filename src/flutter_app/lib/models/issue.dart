@@ -1,3 +1,24 @@
+/// A writer or artist. [id] is the server's person, which a link to their comics
+/// needs; a name only the file has is just words.
+class Credit {
+  const Credit(this.id, this.name);
+
+  final int? id;
+  final String name;
+
+  /// The people listed, or the file's own words where the issue hasn't been
+  /// matched to any yet.
+  static List<Credit> from(Object? people, Object? words) {
+    final listed = [
+      for (final person in people as List? ?? const [])
+        if (person case {'name': final String name} when name.isNotEmpty)
+          Credit(person['person_id'] as int?, name),
+    ];
+    if (listed.isNotEmpty || words is! String || words.isEmpty) return listed;
+    return [Credit(null, words)];
+  }
+}
+
 class Issue {
   final int id;
   final String series;
@@ -14,6 +35,10 @@ class Issue {
   final int? storyArcNumber;
   final String? writer;
   final String? penciller;
+  final List<Credit> writers;
+  final List<Credit> pencillers;
+  /// How many issues the series says it has, if it says.
+  final int? count;
   final String? inker;
   final String? colorist;
   final String? letterer;
@@ -51,6 +76,9 @@ class Issue {
     this.storyArcNumber,
     this.writer,
     this.penciller,
+    this.writers = const [],
+    this.pencillers = const [],
+    this.count,
     this.inker,
     this.colorist,
     this.letterer,
@@ -90,6 +118,9 @@ class Issue {
       storyArcNumber: json['story_arc_number'] as int?,
       writer: json['writer'] as String?,
       penciller: json['penciller'] as String?,
+      writers: Credit.from(json['writers'], json['writer']),
+      pencillers: Credit.from(json['pencillers'], json['penciller']),
+      count: json['count'] as int?,
       inker: json['inker'] as String?,
       colorist: json['colorist'] as String?,
       letterer: json['letterer'] as String?,

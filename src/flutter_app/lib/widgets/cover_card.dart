@@ -1,5 +1,5 @@
 // Grid + list cover card shared by Home strips, Browse and Folder view,
-// matching the web library's card. Each caller maps its own source data
+// matching the desktop reader's and the web's card. Each caller maps its own source data
 // (series-level /api/library or issue-level /api/home/strips cards) into this
 // one small view-model.
 import 'package:flutter/material.dart';
@@ -26,8 +26,8 @@ String? libraryCount(Series series) {
 /// The count under a home strip card, which is always one issue.
 String? stripCount(Map<String, dynamic> card) =>
     card['format_group'] == 'Singles'
-        ? pagesWords(card['page_count'] as int?)
-        : numberWords(card['number'] as String?);
+    ? pagesWords(card['page_count'] as int?)
+    : numberWords(card['number'] as String?);
 
 class CoverCardData {
   final String title;
@@ -43,6 +43,7 @@ class CoverCardData {
   final int unreadCount; // 0 = no badge
   final String? summary; // list view only
   final String? credLabel; // list view only ("Publisher · Writer")
+  final bool strip; // a Home strip's card says only "count · year"
   final VoidCallback onTap;
 
   const CoverCardData({
@@ -59,11 +60,12 @@ class CoverCardData {
     this.unreadCount = 0,
     this.summary,
     this.credLabel,
+    this.strip = false,
     required this.onTap,
   });
 
-  /// The year and count on one line, for list view.
-  String get meta => [?year, ?count].join(' · ');
+  /// The count and year on one line, for list view and Home strips.
+  String get meta => [?count, ?year].join(' · ');
 }
 
 class CoverCard extends StatefulWidget {
@@ -71,8 +73,8 @@ class CoverCard extends StatefulWidget {
   const CoverCard({super.key, required this.data});
 
   /// The room the words take at normal text size, and what doesn't grow with it.
-  static const _textHeight = 64.0;
-  static const _spacing = 35.0;
+  static const _textHeight = 68.0;
+  static const _spacing = 15.0;
 
   /// How tall a card [width] wide is, at the reader's text size.
   static double heightFor(BuildContext context, double width) =>
@@ -92,78 +94,57 @@ class _CoverCardState extends State<CoverCard> {
     final d = widget.data;
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    final small =
-        text.meta(size: 11, color: colors.cardMeta).copyWith(height: 1.3);
-    final genre = d.genres.firstOrNull;
-    final stars = d.rating ?? 0;
+    final small = text.meta(color: colors.textSecondary).copyWith(height: 1.3);
+    final line = d.strip
+        ? d.meta
+        : [?d.year, ?d.genres.firstOrNull].join(' · ');
+    final stars = d.strip ? 0 : d.rating ?? 0;
 
     return _Lift(
       hover: _hover,
       onHover: (hover) => setState(() => _hover = hover),
-      child: CardFace(
+      child: GridFace(
         onTap: d.onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AspectRatio(
-              aspectRatio: AppSpacing.coverRatio,
-              child: _Cover(data: d, hover: _hover),
+            CoverBox(
+              key: const Key('grid-cover'),
+              child: _Cover(data: d),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(5, 10, 5, 7),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      d.title,
-                      style: text
-                          .label(
-                              size: 12,
-                              weight: FontWeight.w600,
-                              color: colors.cardTitle)
-                          .copyWith(height: 1.3),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    // The rows sit at the foot, so they line up across a row of
-                    // cards whatever the titles run to.
-                    const Spacer(),
-                    if (d.year != null || genre != null) ...[
-                      const SizedBox(height: 5),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          if (d.year != null) Text(d.year!, style: small),
-                          if (genre != null) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: _GenreRibbon(genre,
-                                  read: d.state != 'unread'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                    if (d.count != null || stars > 0) ...[
-                      const SizedBox(height: 5),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: Text(d.count ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: small),
-                          ),
-                          if (stars > 0) _Stars(stars),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
+            const SizedBox(height: 8),
+            Text(
+              d.title,
+              style: text.label(size: 13.5).copyWith(height: 1.25),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (line.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: small,
               ),
-            ),
+            ],
+            if (!d.strip && (d.count != null || stars > 0)) ...[
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      d.count ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: small,
+                    ),
+                  ),
+                  if (stars > 0) _Stars(stars),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -173,8 +154,11 @@ class _CoverCardState extends State<CoverCard> {
 
 // A mouse lifts the card a little, as on the web.
 class _Lift extends StatelessWidget {
-  const _Lift(
-      {required this.hover, required this.onHover, required this.child});
+  const _Lift({
+    required this.hover,
+    required this.onHover,
+    required this.child,
+  });
 
   final bool hover;
   final ValueChanged<bool> onHover;
@@ -182,24 +166,22 @@ class _Lift extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-        onEnter: (_) => onHover(true),
-        onExit: (_) => onHover(false),
-        child: AnimatedContainer(
-          duration: AppMotion.railDuration,
-          curve: AppMotion.railCurve,
-          transform:
-              Matrix4.translationValues(0, hover ? -AppMotion.lift : 0, 0),
-          child: child,
-        ),
-      );
+    onEnter: (_) => onHover(true),
+    onExit: (_) => onHover(false),
+    child: AnimatedContainer(
+      duration: AppMotion.railDuration,
+      curve: AppMotion.railCurve,
+      transform: Matrix4.translationValues(0, hover ? -AppMotion.lift : 0, 0),
+      child: child,
+    ),
+  );
 }
 
-// The cover and its marks, with the web's gold line round it under a mouse.
+// The cover and its marks.
 class _Cover extends StatelessWidget {
-  const _Cover({required this.data, required this.hover, this.inList = false});
+  const _Cover({required this.data, this.inList = false});
 
   final CoverCardData data;
-  final bool hover;
   final bool inList;
 
   @override
@@ -207,71 +189,29 @@ class _Cover extends StatelessWidget {
     final colors = AppColors.of(context);
     final blank = Container(
       color: colors.surfaceRaised,
-      child: Icon(Icons.menu_book_outlined,
-          color: colors.textMuted, size: inList ? 24 : 32),
+      child: Icon(Icons.menu_book_outlined, color: colors.textMuted, size: 32),
     );
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        border: hover ? Border.all(color: AppMarks.star) : null,
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (data.coverUrl == null)
-            blank
-          else
-            CachedNetworkImage(
-              imageUrl: data.coverUrl!,
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-              errorWidget: (_, _, _) => blank,
-            ),
-          ...coverMarks(
-              favourite: data.favourite,
-              flagged: data.flagged,
-              // A list row has a bar down its side instead.
-              percent: inList
-                  ? null
-                  : barPercent(data.state, data.progressPercent)),
-        ],
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (data.coverUrl == null)
+          blank
+        else
+          CachedNetworkImage(
+            imageUrl: data.coverUrl!,
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            errorWidget: (_, _, _) => blank,
+          ),
+        ...coverMarks(
+          favourite: data.favourite,
+          flagged: data.flagged,
+          // A list row has a bar down its side instead.
+          percent: inList ? null : barPercent(data.state, data.progressPercent),
+        ),
+      ],
     );
   }
-}
-
-// The first genre, underlined blue while unread and green once begun.
-class _GenreRibbon extends StatelessWidget {
-  const _GenreRibbon(this.genre, {required this.read});
-
-  final String genre;
-  final bool read;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        key: const Key('genre-ribbon'),
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-        // Square corners: Flutter won't round a box with a one-sided border.
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.4),
-          border: Border(
-            bottom: BorderSide(
-              color:
-                  read ? AppMarks.progress : AppColors.of(context).accent,
-              width: 2,
-            ),
-          ),
-        ),
-        child: Text(
-          genre.toUpperCase(),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          // The ribbon's fill is dark in either theme.
-          style: AppText.of(context)
-              .meta(size: 10, color: const Color(0xFFF2F4F7))
-              .copyWith(height: 1.3, letterSpacing: 0.4),
-        ),
-      );
 }
 
 class _Stars extends StatelessWidget {
@@ -280,101 +220,92 @@ class _Stars extends StatelessWidget {
   final int rating;
 
   @override
-  Widget build(BuildContext context) {
-    final stars = Text(
-      '★' * rating,
-      style: const TextStyle(
-          color: AppMarks.star, fontSize: 11, height: 1.3, letterSpacing: 2),
-    );
-    if (Theme.of(context).brightness == Brightness.dark) return stars;
-    // Gold can't be read on the light card without a fill behind it.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-      ),
-      child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6), child: stars),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    '★' * rating,
+    style: const TextStyle(
+      color: AppMarks.star,
+      fontSize: 12,
+      height: 1.3,
+      letterSpacing: 1,
+    ),
+  );
 }
 
-class CoverListRow extends StatefulWidget {
+class CoverListRow extends StatelessWidget {
   final CoverCardData data;
   const CoverListRow({super.key, required this.data});
 
   @override
-  State<CoverListRow> createState() => _CoverListRowState();
-}
-
-class _CoverListRowState extends State<CoverListRow> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
-    final d = widget.data;
+    final d = data;
     final colors = AppColors.of(context);
     final text = AppText.of(context);
-    final small = text.meta(size: 11, color: colors.cardMeta);
+    final small = text.meta(size: 12.5, color: colors.textSecondary);
     final genres = d.genres.join(' · ');
+    final stars = d.rating ?? 0;
 
     Widget line(String words, TextStyle style, {int maxLines = 1}) => Padding(
-          padding: const EdgeInsets.only(top: 3),
-          child: Text(words,
-              style: style,
-              maxLines: maxLines,
-              overflow: TextOverflow.ellipsis),
-        );
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        words,
+        style: style,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
 
-    return _Lift(
-      hover: _hover,
-      onHover: (hover) => setState(() => _hover = hover),
-      child: CardFace(
-        onTap: d.onTap,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              RowStripe(d.state),
-              SizedBox(
-                key: const Key('list-cover'),
-                width: 96,
-                height: 96 / AppSpacing.coverRatio,
-                child: _Cover(data: d, hover: _hover, inList: true),
-              ),
-              Expanded(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        d.title,
-                        style: text.label(
-                            size: 12,
-                            weight: FontWeight.w600,
-                            color: colors.cardTitle),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      line(d.meta, small),
-                      if (d.summary != null && d.summary!.isNotEmpty)
-                        line(d.summary!, small, maxLines: 2),
-                      if (genres.isNotEmpty)
-                        line(genres, text.secondary(size: 12)),
-                      if (d.credLabel != null && d.credLabel!.isNotEmpty)
-                        line(d.credLabel!, small),
-                      if (d.state == 'progress')
-                        line('${d.progressPercent}% Read',
-                            text.label(size: 12, color: colors.cardTitle)),
-                    ],
-                  ),
+    return RowFace(
+      onTap: d.onTap,
+      dimmed: d.state == 'read',
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RowStripe(d.state),
+            SizedBox(
+              key: const Key('list-cover'),
+              width: RowFace.coverWidth,
+              height: RowFace.coverHeight,
+              child: _Cover(data: d, inList: true),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            d.title,
+                            style: text.label(size: 15),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (stars > 0) ...[
+                          const SizedBox(width: 10),
+                          _Stars(stars),
+                        ],
+                      ],
+                    ),
+                    if (d.meta.isNotEmpty) line(d.meta, small),
+                    if (d.summary != null && d.summary!.isNotEmpty)
+                      line(d.summary!, text.secondary(size: 13), maxLines: 2),
+                    if (genres.isNotEmpty) line(genres, small),
+                    if (d.credLabel != null && d.credLabel!.isNotEmpty)
+                      line(d.credLabel!, small),
+                    if (d.state == 'progress')
+                      line('${d.progressPercent}% Read', small),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

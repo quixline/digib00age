@@ -41,7 +41,8 @@ class _PageApi extends FakeApi {
       });
 
   @override
-  Future<Map<String, dynamic>> getSeriesDetail(int anchorId) async => {
+  Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
+      {String? field, String? value}) async => {
         'series': 'The Foundry',
         'issues': [seriesIssue],
       };
@@ -162,8 +163,10 @@ void main() {
     final row = tester.getRect(find.byKey(const Key('issue-row')));
     final cover = tester.getRect(find.byKey(const Key('list-cover')));
     final stripe = tester.getRect(find.byKey(const Key('row-stripe')));
-    expect([cover.top, cover.bottom], [row.top, row.bottom]);
-    expect([stripe.top, stripe.bottom], [row.top, row.bottom]);
+    // Inside the row's frame.
+    expect([cover.top, cover.bottom], [row.top + 1, row.bottom - 1]);
+    expect([stripe.top, stripe.bottom], [row.top + 1, row.bottom - 1]);
+    expect(cover.width, 115);
     expect(cover.left, stripe.right);
     expect(tester.widget<Container>(find.byKey(const Key('row-stripe'))).color,
         AppMarks.progress);

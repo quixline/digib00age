@@ -10,15 +10,26 @@ import '../widgets/cover_card.dart';
 import '../widgets/nav_rail.dart' show NavKind;
 import '../widgets/page_backdrop.dart';
 import '../widgets/pagination_bar.dart';
+import '../widgets/pill_button.dart';
+import 'series_detail_screen.dart' show SeriesRoute;
 import '../widgets/view_toggle_button.dart';
 
 class BrowseFilter {
   final NavKind kind;
   final int? tabId;
   final String label; // eyebrow text, e.g. "All", "Unread", a library name
-  final String? genre; // set when reached via an issue-page genre pill tap
+  // Set when reached from a genre, format, writer or artist on a series or
+  // issue page: what the server narrows the library by (a writer or artist is
+  // asked for by their id).
+  final String? field;
+  final String? value;
 
-  const BrowseFilter({required this.kind, this.tabId, required this.label, this.genre});
+  const BrowseFilter(
+      {required this.kind,
+      this.tabId,
+      required this.label,
+      this.field,
+      this.value});
 }
 
 enum ViewMode { grid, list }
@@ -114,7 +125,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       // of view — client-side filtering avoids that entirely.
       List<Series> list = f.kind == NavKind.library
           ? await widget.api.getLibrary(tabId: f.tabId)
-          : await widget.api.getLibrary();
+          : await widget.api.getLibrary(field: f.field, value: f.value);
       switch (f.kind) {
         case NavKind.singles:
           list = list.where((s) => s.formatGroup == 'Singles').toList();
@@ -141,9 +152,6 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
         case NavKind.home:
         case NavKind.local: // its own screen, never listed here
           break;
-      }
-      if (f.genre != null) {
-        list = list.where((s) => s.genres.contains(f.genre)).toList();
       }
       if (!mounted) return;
       setState(() {
@@ -193,6 +201,15 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppTopBar(api: widget.api, onSettingsReturn: widget.onSettingsReturn),
+        if (widget.filter.field != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: PillButton(
+                  label: '← Back', onTap: () => Navigator.of(context).pop()),
+            ),
+          ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Row(
@@ -340,7 +357,13 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
         if (isSingle) {
           Navigator.of(context).pushNamed('/issue', arguments: s.seriesAnchorId);
         } else {
-          Navigator.of(context).pushNamed('/series', arguments: s.seriesAnchorId);
+          // A series opened from a narrowed list shows only what matches.
+          final field = widget.filter.field;
+          Navigator.of(context).pushNamed('/series',
+              arguments: field == null
+                  ? s.seriesAnchorId
+                  : SeriesRoute(s.seriesAnchorId,
+                      field: field, value: widget.filter.value));
         }
       },
     );

@@ -98,8 +98,12 @@ class ApiService {
     return (body['strips'] as List).cast<Map<String, dynamic>>();
   }
 
-  Future<Map<String, dynamic>> getSeriesDetail(int anchorId) async {
-    final res = await http.get(Uri.parse('$apiBase/series/$anchorId'));
+  /// A series; with [field] and [value], only its issues that match them.
+  Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
+      {String? field, String? value}) async {
+    final res = await http.get(Uri.parse('$apiBase/series/$anchorId').replace(
+        queryParameters:
+            field == null ? null : {'field': field, 'value': ?value}));
     _assertOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
   }

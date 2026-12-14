@@ -1,5 +1,5 @@
-// The library's card face on the app's cards: no border, the cover flush with
-// the top and sides, and the details the web library shows.
+// The desktop reader's card on the app's cards: in a grid the cover and then
+// the words under it, with no frame; in a list a framed row with a side bar.
 import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/models/series.dart';
 import 'package:digib00age/services/local_files.dart';
@@ -22,56 +22,52 @@ CoverCardData data({
   bool flagged = false,
   int? rating,
   List<String> genres = const ['Fiction', 'Horror'],
+  bool strip = false,
   VoidCallback? onTap,
-}) =>
-    CoverCardData(
-      title: title,
-      year: year,
-      count: count,
-      coverUrl: null,
-      state: state,
-      progressPercent: percent,
-      favourite: favourite,
-      flagged: flagged,
-      rating: rating,
-      genres: genres,
-      onTap: onTap ?? () {},
-    );
+}) => CoverCardData(
+  title: title,
+  year: year,
+  count: count,
+  coverUrl: null,
+  state: state,
+  progressPercent: percent,
+  favourite: favourite,
+  flagged: flagged,
+  rating: rating,
+  genres: genres,
+  strip: strip,
+  onTap: onTap ?? () {},
+);
 
-Future<void> pump(WidgetTester tester, Widget child,
-    {ThemeData? theme, double width = 180, double? height}) async {
-  await tester.pumpWidget(MaterialApp(
-    theme: theme ?? buildDarkTheme(),
-    home: Scaffold(
-      body: Center(
-        child: Builder(
-          builder: (context) => SizedBox(
-            width: width,
-            height: height ?? CoverCard.heightFor(context, width),
-            child: child,
+Future<void> pump(
+  WidgetTester tester,
+  Widget child, {
+  ThemeData? theme,
+  double width = 180,
+  double? height,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme ?? buildDarkTheme(),
+      home: Scaffold(
+        body: Center(
+          child: Builder(
+            builder: (context) => SizedBox(
+              width: width,
+              height: height ?? CoverCard.heightFor(context, width),
+              child: child,
+            ),
           ),
         ),
       ),
     ),
-  ));
+  );
   await tester.pump();
 }
 
-BoxDecoration face(WidgetTester tester) => tester
-    .widget<DecoratedBox>(find
-        .descendant(
-            of: find.byType(CardFace), matching: find.byType(DecoratedBox))
-        .first)
-    .decoration as BoxDecoration;
-
-Color ribbonLine(WidgetTester tester) {
-  final box = tester.widget<Container>(find.byKey(const Key('genre-ribbon')));
-  return ((box.decoration! as BoxDecoration).border! as Border).bottom.color;
-}
-
-/// The cover's box: the Stack the marks and the bar sit in.
-Rect coverRect(WidgetTester tester) => tester.getRect(find.descendant(
-    of: find.byType(CardFace), matching: find.byType(AspectRatio)));
+/// The cover of a grid card: the box the marks and the bar sit in.
+Rect coverRect(WidgetTester tester) =>
+    tester.getRect(find.byKey(const Key('grid-cover')));
 
 Color? stripeColour(WidgetTester tester) =>
     tester.widget<Container>(find.byKey(const Key('row-stripe'))).color;
@@ -79,20 +75,57 @@ Color? stripeColour(WidgetTester tester) =>
 void expectFlushBar(WidgetTester tester, Rect cover, double full) {
   final track = tester.getRect(find.byKey(const Key('progress-track')));
   final fill = tester.getRect(find.byKey(const Key('progress-fill')));
-  expect([track.left, track.right, track.bottom],
-      [cover.left, cover.right, cover.bottom]);
+  expect(
+    [track.left, track.right, track.bottom],
+    [cover.left, cover.right, cover.bottom],
+  );
   expect(track.height, AppMarks.barHeight);
   expect(fill.width, closeTo(track.width * full, 0.01));
 }
 
-void expectFlushCover(WidgetTester tester) {
-  final card = tester.getRect(find.byType(CardFace));
-  final cover = tester.getRect(find.descendant(
-      of: find.byType(CardFace), matching: find.byType(AspectRatio)));
-  expect(cover.left, card.left);
-  expect(cover.right, card.right);
-  expect(cover.top, card.top);
+/// The cover is the card's top and sides, rounded and lifted off the page.
+void expectPlainCard(WidgetTester tester) {
+  final card = tester.getRect(find.byType(GridFace));
+  final cover = coverRect(tester);
+  expect(
+    [cover.left, cover.right, cover.top],
+    [card.left, card.right, card.top],
+  );
+  final box = tester.widget<CoverBox>(find.byType(CoverBox));
+  expect(box.key, const Key('grid-cover'));
+  final boxes = find.descendant(
+    of: find.byType(GridFace),
+    matching: find.byType(DecoratedBox),
+  );
+  for (var i = 0; i < boxes.evaluate().length; i++) {
+    // Badges on the cover have edges of their own; a card's face is as wide
+    // as the card.
+    if (tester.getRect(boxes.at(i)).width < card.width) continue;
+    final decoration = tester.widget<DecoratedBox>(boxes.at(i)).decoration;
+    if (decoration is! BoxDecoration) continue;
+    expect(decoration.gradient, isNull, reason: 'no filled card face');
+    expect(decoration.border, isNull, reason: 'no frame');
+  }
 }
+
+BoxDecoration rowFrame(WidgetTester tester) =>
+    tester
+            .widget<DecoratedBox>(
+              find
+                  .descendant(
+                    of: find.byType(RowFace),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first,
+            )
+            .decoration
+        as BoxDecoration;
+
+double opacityOfRow(WidgetTester tester) => tester
+    .widget<Opacity>(
+      find.descendant(of: find.byType(RowFace), matching: find.byType(Opacity)),
+    )
+    .opacity;
 
 const file = LocalFile(
   location: 'content://x/Moons.cbz',
@@ -107,29 +140,26 @@ const file = LocalFile(
 );
 
 void main() {
-  group('the card face', () {
-    testWidgets('is the library gradient with no border', (tester) async {
+  group('a grid card', () {
+    testWidgets('is the cover and the words under it, with no frame', (
+      tester,
+    ) async {
       await pump(tester, CoverCard(data: data()));
 
-      final decoration = face(tester);
-      expect(decoration.border, isNull);
-      expect(decoration.borderRadius, BorderRadius.circular(5));
-      expect((decoration.gradient! as LinearGradient).colors,
-          const [Color(0xFF1B2028), Color(0xFF12161D)]);
+      expectPlainCard(tester);
+      final title = tester.getRect(find.text('Arcadia'));
+      expect(title.top, greaterThan(coverRect(tester).bottom));
+      expect(title.left, coverRect(tester).left);
     });
 
-    testWidgets('takes the light card colour in the light theme',
-        (tester) async {
+    testWidgets('looks the same in the light theme', (tester) async {
       await pump(tester, CoverCard(data: data()), theme: buildLightTheme());
 
-      expect((face(tester).gradient! as LinearGradient).colors,
-          [AppColors.light.surfaceCard, AppColors.light.surfaceCard]);
-    });
-
-    testWidgets('has the cover flush with its top and sides', (tester) async {
-      await pump(tester, CoverCard(data: data()));
-
-      expectFlushCover(tester);
+      expectPlainCard(tester);
+      expect(
+        tester.widget<Text>(find.text('Arcadia')).style!.color,
+        AppColors.light.textPrimary,
+      );
     });
 
     testWidgets('can be tapped', (tester) async {
@@ -143,19 +173,29 @@ void main() {
   });
 
   group('a library card', () {
-    testWidgets('shows the title, year, first genre and count', (tester) async {
+    testWidgets('shows the title, "year · genre" and the count', (
+      tester,
+    ) async {
       await pump(tester, CoverCard(data: data()));
 
-      for (final words in ['Arcadia', '2016', 'FICTION', '211 pages']) {
+      for (final words in ['Arcadia', '2016 · Fiction', '211 pages']) {
         expect(find.text(words), findsOneWidget, reason: words);
       }
-      expect(find.textContaining('HORROR'), findsNothing);
+      expect(find.textContaining('Horror'), findsNothing);
     });
 
     testWidgets('without a genre or rating leaves them out', (tester) async {
       await pump(tester, CoverCard(data: data(genres: const [], rating: 0)));
 
-      expect(find.byKey(const Key('genre-ribbon')), findsNothing);
+      expect(find.text('2016'), findsOneWidget);
+      expect(find.textContaining('★'), findsNothing);
+    });
+
+    testWidgets('on a Home strip says only the count and year', (tester) async {
+      await pump(tester, CoverCard(data: data(strip: true, rating: 4)));
+
+      expect(find.text('211 pages · 2016'), findsOneWidget);
+      expect(find.textContaining('Fiction'), findsNothing);
       expect(find.textContaining('★'), findsNothing);
     });
 
@@ -165,70 +205,75 @@ void main() {
       expect(find.text('★★★★'), findsOneWidget);
     });
 
-    testWidgets('underlines the genre blue while unread', (tester) async {
+    testWidgets('unread has no bar', (tester) async {
       await pump(tester, CoverCard(data: data()));
 
-      expect(ribbonLine(tester), AppColors.dark.accent);
       expect(find.byKey(const Key('progress-track')), findsNothing);
     });
 
-    testWidgets('part-read has a flush bar as full as the place reached',
-        (tester) async {
-      await pump(
-          tester, CoverCard(data: data(state: 'progress', percent: 25)));
+    testWidgets('part-read has a flush bar as full as the place reached', (
+      tester,
+    ) async {
+      await pump(tester, CoverCard(data: data(state: 'progress', percent: 25)));
 
       expectFlushBar(tester, coverRect(tester), 0.25);
       expect(find.bySemanticsLabel('25% Read'), findsOneWidget);
       expect(find.text('25% Read'), findsNothing);
-      expect(ribbonLine(tester), AppColors.dark.readGreen);
     });
 
-    testWidgets('read has a full bar and a green underline', (tester) async {
+    testWidgets('read has a full bar', (tester) async {
       await pump(tester, CoverCard(data: data(state: 'read')));
 
       expectFlushBar(tester, coverRect(tester), 1);
       expect(find.bySemanticsLabel('Read'), findsOneWidget);
-      expect(ribbonLine(tester), AppColors.dark.readGreen);
     });
 
-    testWidgets('marks a favourite with a star at the top right',
-        (tester) async {
+    testWidgets('marks a favourite with a star at the top right', (
+      tester,
+    ) async {
       await pump(tester, CoverCard(data: data(favourite: true)));
 
       expect(find.bySemanticsLabel('Favourite'), findsOneWidget);
       final cover = coverRect(tester);
       final star = tester.getRect(find.byKey(const Key('favourite-mark')));
-      expect([cover.right - star.right, star.top - cover.top, star.width],
-          [6, 6, AppMarks.size]);
+      expect(
+        [cover.right - star.right, star.top - cover.top, star.width],
+        [6, 6, AppMarks.size],
+      );
       expect(find.byKey(const Key('flag-mark')), findsNothing);
     });
 
-    testWidgets('marks a comic flagged for review at the bottom right',
-        (tester) async {
+    testWidgets('marks a comic flagged for review at the bottom right', (
+      tester,
+    ) async {
       await pump(tester, CoverCard(data: data(flagged: true)));
 
       expect(find.bySemanticsLabel('Flagged for review'), findsOneWidget);
       final cover = coverRect(tester);
       final flag = tester.getRect(find.byKey(const Key('flag-mark')));
-      expect([cover.right - flag.right, cover.bottom - flag.bottom, flag.width],
-          [6, 9, AppMarks.size]);
+      expect(
+        [cover.right - flag.right, cover.bottom - flag.bottom, flag.width],
+        [6, 9, AppMarks.size],
+      );
     });
 
     for (final width in [150.0, 160.0, 188.0]) {
-      testWidgets('fits long words and large text at $width wide',
-          (tester) async {
+      testWidgets('fits long words and large text at $width wide', (
+        tester,
+      ) async {
         tester.platformDispatcher.textScaleFactorTestValue = 1.5;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
         await pump(
           tester,
           CoverCard(
-              data: data(
-            title: 'The Extraordinarily Long Adventures of Somebody #100',
-            count: '1,000 pages',
-            rating: 5,
-            genres: const ['Science Fiction and Fantasy'],
-          )),
+            data: data(
+              title: 'The Extraordinarily Long Adventures of Somebody #100',
+              count: '1,000 pages',
+              rating: 5,
+              genres: const ['Science Fiction and Fantasy'],
+            ),
+          ),
           width: width,
         );
 
@@ -239,46 +284,71 @@ void main() {
 
   group('a list row', () {
     Future<void> row(WidgetTester tester, CoverCardData card) => pump(
-        tester, CoverListRow(data: card),
-        width: 600, height: 160);
+      tester,
+      Column(children: [CoverListRow(data: card)]),
+      width: 600,
+      height: 400,
+    );
 
-    testWidgets('has the face, with the cover flush beside its side bar',
-        (tester) async {
-      await row(tester, data());
+    testWidgets(
+      'is framed, with a cover as wide as the web\'s filling its height',
+      (tester) async {
+        await row(tester, data());
 
-      expect(face(tester).border, isNull);
-      final card = tester.getRect(find.byType(CardFace));
-      final cover = tester.getRect(find.byKey(const Key('list-cover')));
-      expect(cover.left, card.left + 3);
-      expect(cover.top, card.top);
-      expect(cover.bottom, card.bottom);
-    });
+        expect(rowFrame(tester).border, isNotNull);
+        expect(rowFrame(tester).borderRadius, BorderRadius.circular(10));
+        expect(rowFrame(tester).color, AppColors.dark.surfaceCard);
+        final card = tester.getRect(find.byType(RowFace));
+        final cover = tester.getRect(find.byKey(const Key('list-cover')));
+        expect(cover.width, RowFace.coverWidth);
+        expect(RowFace.coverWidth, 115);
+        // Inside the frame's line, and past the side bar.
+        expect(cover.left, card.left + 1 + 3);
+        expect([cover.top, cover.bottom], [card.top + 1, card.bottom - 1]);
+      },
+    );
 
-    testWidgets('keeps the year and count on one line, and says how far',
-        (tester) async {
-      await row(tester, data(state: 'progress', percent: 25));
+    testWidgets('says the count and year on one line, and how far', (
+      tester,
+    ) async {
+      await row(tester, data(state: 'progress', percent: 25, rating: 3));
 
-      expect(find.text('2016 · 211 pages'), findsOneWidget);
+      expect(find.text('211 pages · 2016'), findsOneWidget);
       expect(find.text('Fiction · Horror'), findsOneWidget);
       expect(find.text('25% Read'), findsOneWidget);
+      expect(find.text('★★★'), findsOneWidget);
     });
 
-    testWidgets('has a bar down its left edge and none on its cover',
-        (tester) async {
+    testWidgets('is dimmed once read, and not before', (tester) async {
+      await row(tester, data(state: 'read'));
+      expect(opacityOfRow(tester), 0.8);
+
+      await row(tester, data(state: 'progress', percent: 25));
+      expect(opacityOfRow(tester), 1);
+    });
+
+    testWidgets('has a bar down its left edge and none on its cover', (
+      tester,
+    ) async {
       await row(tester, data(state: 'progress', percent: 25));
 
       expect(find.byKey(const Key('progress-track')), findsNothing);
-      final card = tester.getRect(find.byType(CardFace));
+      final card = tester.getRect(find.byType(RowFace));
       final stripe = tester.getRect(find.byKey(const Key('row-stripe')));
-      expect([stripe.left, stripe.top, stripe.bottom],
-          [card.left, card.top, card.bottom]);
-      expect(tester.getRect(find.byKey(const Key('list-cover'))).left,
-          stripe.right);
+      expect(
+        [stripe.left, stripe.top, stripe.bottom],
+        [card.left + 1, card.top + 1, card.bottom - 1],
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('list-cover'))).left,
+        stripe.right,
+      );
       expect(stripeColour(tester), AppMarks.progress);
     });
 
-    testWidgets('has a green side bar once read and a plain one while unread',
-        (tester) async {
+    testWidgets('has a green side bar once read and a plain one while unread', (
+      tester,
+    ) async {
       await row(tester, data(state: 'read'));
       expect(stripeColour(tester), AppMarks.progress);
 
@@ -288,13 +358,10 @@ void main() {
   });
 
   group('device cards', () {
-    testWidgets('a file has the face, a flush cover and a progress bar',
-        (tester) async {
-      await pump(tester, LocalFileCard(file: file, onTap: () {}),
-          height: 360);
+    testWidgets('a file is a plain card with a progress bar', (tester) async {
+      await pump(tester, LocalFileCard(file: file, onTap: () {}), height: 360);
 
-      expect(face(tester).border, isNull);
-      expectFlushCover(tester);
+      expectPlainCard(tester);
       expectFlushBar(tester, coverRect(tester), 0.5);
       expect(find.bySemanticsLabel('50% Read'), findsOneWidget);
       expect(find.text('50% Read'), findsNothing);
@@ -303,35 +370,44 @@ void main() {
       }
     });
 
-    testWidgets('a file row has its cover full height and a side bar only',
-        (tester) async {
-      await pump(tester, LocalFileRow(file: file, onTap: () {}),
-          width: 700, height: 160);
+    testWidgets('a file row has the same frame, cover and side bar', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        Column(
+          children: [LocalFileRow(file: file, onTap: () {})],
+        ),
+        width: 700,
+        height: 400,
+      );
 
-      final card = tester.getRect(find.byType(CardFace));
+      expect(rowFrame(tester).border, isNotNull);
+      final card = tester.getRect(find.byType(RowFace));
       final cover = tester.getRect(find.byKey(const Key('list-cover')));
-      expect([cover.top, cover.bottom], [card.top, card.bottom]);
+      expect(cover.width, RowFace.coverWidth);
+      expect([cover.top, cover.bottom], [card.top + 1, card.bottom - 1]);
       expect(find.byKey(const Key('progress-track')), findsNothing);
       expect(stripeColour(tester), AppMarks.progress);
     });
 
-    testWidgets('a folder has the face', (tester) async {
+    testWidgets('a folder is a plain card', (tester) async {
       await pump(
         tester,
         FolderTile(
           tile: const FolderEntryTile(
-              name: 'Scans',
-              folder: 'content://x',
-              path: '',
-              folderCount: 0,
-              fileCount: 2),
+            name: 'Scans',
+            folder: 'content://x',
+            path: '',
+            folderCount: 0,
+            fileCount: 2,
+          ),
           onTap: () {},
         ),
         height: 360,
       );
 
-      expect(face(tester).border, isNull);
-      expectFlushCover(tester);
+      expectPlainCard(tester);
       expect(find.text('2 files'), findsOneWidget);
     });
   });
@@ -341,8 +417,9 @@ void main() {
       await pump(tester, const PageBackdrop(), theme: theme, height: 300);
       return find
           .descendant(
-              of: find.byType(PageBackdrop),
-              matching: find.byType(DecoratedBox))
+            of: find.byType(PageBackdrop),
+            matching: find.byType(DecoratedBox),
+          )
           .evaluate()
           .length;
     }
@@ -357,16 +434,14 @@ void main() {
   });
 
   group('the words for a card', () {
-    Series series(Map<String, dynamic> more) => Series.fromJson({
-          'series_anchor_id': 1,
-          'series': 'Arcadia',
-          ...more,
-        });
+    Series series(Map<String, dynamic> more) =>
+        Series.fromJson({'series_anchor_id': 1, 'series': 'Arcadia', ...more});
 
     test('a single says how many pages', () {
       expect(
-          libraryCount(series({'format_group': 'Singles', 'page_count': 211})),
-          '211 pages');
+        libraryCount(series({'format_group': 'Singles', 'page_count': 211})),
+        '211 pages',
+      );
       expect(libraryCount(series({'format_group': 'Singles'})), isNull);
     });
 
@@ -377,9 +452,11 @@ void main() {
 
     test('one issue standing for itself gives its number', () {
       expect(
-          libraryCount(series(
-              {'issue_count': 1, 'link_as_issue': true, 'number': '4'})),
-          '#4');
+        libraryCount(
+          series({'issue_count': 1, 'link_as_issue': true, 'number': '4'}),
+        ),
+        '#4',
+      );
     });
 
     test('a title flagged for review says so', () {
@@ -388,8 +465,10 @@ void main() {
     });
 
     test('a home strip card gives pages for a single, else the number', () {
-      expect(stripCount({'format_group': 'Singles', 'page_count': 96}),
-          '96 pages');
+      expect(
+        stripCount({'format_group': 'Singles', 'page_count': 96}),
+        '96 pages',
+      );
       expect(stripCount({'format_group': 'Series', 'number': '7'}), '#7');
       expect(stripCount({'format_group': 'Series', 'number': ''}), isNull);
     });
