@@ -1,7 +1,7 @@
 // The library side of the app: the side menu, the top bar and the screen. While no comic is being read this is
 // the whole window. The screens themselves arrive step by step (v2.12 Item 4); until then Home and Folder View show a short note.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Navigation } from '../../../shared/types.ts';
+import type { FieldScope, Navigation } from '../../../shared/types.ts';
 import { Browse } from '../browse/Browse.tsx';
 import { Home } from '../browse/Home.tsx';
 import { IssuePage } from '../browse/IssuePage.tsx';
@@ -15,7 +15,7 @@ import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
 import { Welcome } from './Welcome.tsx';
-import { folderParent, HOME, LOCAL, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
+import { backFrom, fieldScreen, folderParent, HOME, LOCAL, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 import { useSettings } from './useSettings.ts';
 import './shell.css';
@@ -100,6 +100,25 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
     }
   }, [covered]);
 
+  // A genre, format, writer or artist pressed on a series or issue page, and Back from the list it opens. Both are a
+  // new list to the eye, so it starts at the top whatever the one behind it was scrolled to.
+  const toTop = () => {
+    savedScroll.current = 0;
+    if (scroller.current) scroller.current.scrollTop = 0;
+  };
+  const filter = (scope: FieldScope) => {
+    toTop();
+    const next = fieldScreen(scope, screen, detail);
+    onDetail([]);
+    onScreen(next);
+  };
+  const leaveViewAll = () => {
+    toTop();
+    const back = backFrom(screen);
+    onDetail(back.detail);
+    onScreen(back.screen);
+  };
+
   // Esc goes back from a page (or from a "view all" page to Home, or up a folder), unless it is being used to leave a field
   // or close a menu. With a search in the field it clears the search first.
   const onViewAll = screen.kind === 'strip';
@@ -113,7 +132,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
         else if (screen.kind === 'library') {
           if (search !== '') setSearch('');
           else onScreen({ ...screen, path: folderParent(screen.path ?? '') });
-        } else select(HOME);
+        } else leaveViewAll();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -230,6 +249,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
               onOpen={open}
               onReplace={(next) => onDetail([...detail.slice(0, -1), next])}
               onChanged={() => setChanges((n) => n + 1)}
+              onFilter={filter}
             />
           )}
           <div hidden={covered}>
@@ -243,7 +263,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
             onClearSearch={() => setSearch('')}
             onFolder={(path) => screen.kind === 'library' && onScreen({ ...screen, path })}
             onLeaveScope={() => select({ kind: 'browse', list: 'all' })}
-            onBack={() => select(HOME)}
+            onBack={leaveViewAll}
             onViewAll={select}
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
@@ -363,12 +383,13 @@ interface DetailProps {
   onOpen(next: Detail): void;
   onReplace(next: Detail): void;
   onChanged(): void;
+  onFilter(scope: FieldScope): void;
 }
 
-function DetailPage({ detail, server, refresh, onBack, onOpen, onReplace, onChanged }: DetailProps) {
+function DetailPage({ detail, server, refresh, onBack, onOpen, onReplace, onChanged, onFilter }: DetailProps) {
   if (!server) return null;
   if (detail.kind === 'series') {
-    return <SeriesPage server={server} anchor={detail.anchor} scope={detail.scope} refresh={refresh} onBack={onBack} onOpenIssue={(id) => onOpen({ kind: 'issue', id })} onChanged={onChanged} />;
+    return <SeriesPage server={server} anchor={detail.anchor} scope={detail.scope} refresh={refresh} onBack={onBack} onOpenIssue={(id) => onOpen({ kind: 'issue', id })} onChanged={onChanged} onFilter={onFilter} />;
   }
-  return <IssuePage server={server} id={detail.id} refresh={refresh} onBack={onBack} onNavigate={(id) => onReplace({ kind: 'issue', id })} onChanged={onChanged} />;
+  return <IssuePage server={server} id={detail.id} refresh={refresh} onBack={onBack} onNavigate={(id) => onReplace({ kind: 'issue', id })} onChanged={onChanged} onFilter={onFilter} onOpenSeries={(anchor) => onOpen({ kind: 'series', anchor })} />;
 }

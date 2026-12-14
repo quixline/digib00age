@@ -57,15 +57,18 @@ test('an issue page reads credits from the people lists, falling back to the pla
     genres: ['Noir'], age_rating: '12+', page_count: 30, cover_path: '/api/cover/3', read_status: 'read', current_page: 0, favorites: true,
     personal_rating: 3, missing: false, flagged_for_review: true, prev_issue_id: 2, next_issue_id: null,
   });
-  assert.deepEqual(full?.writers, ['Maya Okafor', 'Pat']);
-  assert.deepEqual(full?.pencillers, ['Tomas Reyes']);
+  // Each name keeps the server's id for the person, which its link needs; a plain-text credit has none.
+  assert.deepEqual(full?.writers, [{ id: 1, name: 'Maya Okafor' }, { id: 2, name: 'Pat' }]);
+  assert.deepEqual(full?.pencillers, [{ id: null, name: 'Tomas Reyes' }]);
   assert.equal(full?.prevIssueId, 2);
   assert.equal(full?.nextIssueId, null);
   assert.equal(full?.readStatus, 'read');
   assert.equal(full?.flagged, true);
   assert.equal(parseIssueDetail({ id: 1 }), null);
   assert.equal(parseIssueDetail({ series: 'X' }), null);
-  assert.deepEqual(parseIssueDetail({ id: 1, series: 'X', writer: 'Solo' })?.writers, ['Solo']);
+  assert.deepEqual(parseIssueDetail({ id: 1, series: 'X', writer: 'Solo' })?.writers, [{ id: null, name: 'Solo' }]);
+  assert.equal(parseIssueDetail({ id: 1, series: 'X', count: 4 })?.count, 4);
+  assert.equal(parseIssueDetail({ id: 1, series: 'X' })?.count, null);
 });
 
 test('series and issue are fetched, and a missing one says so', async () => {

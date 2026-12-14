@@ -3,6 +3,9 @@
 .backdrop { position: absolute; left: -24px; right: -24px; top: -4px; overflow: hidden; pointer-events: none; z-index: 0; }
 .backdrop img { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(46px); opacity: 0.5; }
 .backdrop-fade { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--canvas) 20%, transparent), var(--canvas)); }
+/* An issue page's backdrop is the web's: the cover barely blurred and faint, fading in from the top and out again. */
+.backdrop.issue img { inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-position: center 10%; filter: blur(var(--blur-backdrop)); opacity: var(--backdrop-opacity); }
+.backdrop.issue .backdrop-fade { background: linear-gradient(to bottom, var(--canvas) 0%, transparent 30%, var(--canvas) 100%); }
 .detail > *:not(.backdrop) { position: relative; z-index: 1; }
 .detail-top { display: flex; justify-content: space-between; align-items: center; }
 .pill-btn { height: 30px; padding: 0 14px; border: 0; border-radius: 15px; background: var(--accent); color: var(--on-accent); font: 700 13px var(--font-body); }
@@ -13,7 +16,13 @@
 .series-head h1 { margin: 0; font: 800 28px/1.15 var(--font-body); letter-spacing: -0.01em; }
 .head-line { margin-top: 8px; color: var(--text-2); font-size: 14px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.tag { padding: 4px 10px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-raised); color: var(--text-2); font-size: 12px; }
+/* A genre, the format, a writer or an artist: each a link to everything that has it. */
+.tag { padding: 4px 10px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-raised); color: var(--text-2); font: 12px var(--font-body); }
+button.tag:hover { border-color: var(--accent-text); background: var(--surface-raised); color: var(--accent-text); }
+button.badge { border: 0; }
+button.badge.accent:hover { background: var(--accent-hover); }
+.credit-link { width: auto; height: auto; padding: 0; border: 0; background: transparent; color: var(--accent-text); font: inherit; }
+.credit-link:hover { background: transparent; text-decoration: underline; }
 .head-count { display: flex; align-items: center; gap: 10px; margin: 12px 0 14px; color: var(--text-muted); font-size: 12px; }
 
 /* Issue rows in a series */
@@ -23,7 +32,7 @@
 .issue-row.missing { opacity: 0.55; }
 .issue-row .stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border); }
 .issue-row.read .stripe, .issue-row.reading .stripe { background: var(--dg-progress); }
-.cover.small { flex: none; width: 64px; min-height: 96px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.cover.small { flex: none; width: 115px; min-height: 172px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
 .cover.small img { position: absolute; inset: 0; }
 .issue-row .dg-bar { display: none; }
 .issue-row .issue-number, .issue-row .status-btn { align-self: center; }
@@ -63,9 +72,10 @@
 .issue-main { flex: 1; min-width: 0; max-width: 640px; }
 .issue-main h1 { margin: 0; font: 800 30px/1.1 var(--font-body); letter-spacing: -0.01em; }
 .pills { display: flex; gap: 8px; margin-top: 12px; }
-.pill { padding: 4px 12px; border-radius: 14px; font-size: 12px; font-weight: 700; }
-.pill.neutral { background: var(--surface-sunken); color: var(--text); }
-.pill.accent { background: var(--accent); color: var(--on-accent); }
+/* `badge`, not `pill`: the shell's buttons are `button.pill`, and much bigger. */
+.badge { padding: 4px 12px; border-radius: 14px; font: 700 12px var(--font-body); }
+.badge.neutral { background: var(--surface-sunken); color: var(--text); }
+.badge.accent { background: var(--accent); color: var(--on-accent); }
 .issue-main .eyebrow { margin: 22px 0 8px; }
 .summary { margin: 0; color: var(--text); font-size: 14px; line-height: 1.55; opacity: 0.9; }
 .credit { display: flex; gap: 12px; margin-top: 6px; font-size: 13px; }

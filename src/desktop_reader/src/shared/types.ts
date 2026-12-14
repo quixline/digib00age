@@ -404,6 +404,12 @@ export interface SeriesDetail {
 }
 
 /** One issue's page (`GET /api/issue/{id}`). */
+/** A writer or artist. [id] is the server's person, which a link to their comics needs; a plain-text credit has none. */
+export interface Credit {
+  id: number | null;
+  name: string;
+}
+
 export interface IssueDetail {
   id: number;
   series: string;
@@ -415,8 +421,10 @@ export interface IssueDetail {
   format: string | null;
   formatGroup: string;
   summary: string | null;
-  writers: string[];
-  pencillers: string[];
+  writers: Credit[];
+  pencillers: Credit[];
+  /** How many issues the series says it has, if it says. */
+  count: number | null;
   genres: string[];
   ageRating: string | null;
   pageCount: number | null;

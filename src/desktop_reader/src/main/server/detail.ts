@@ -1,7 +1,7 @@
 // A series with its issues (GET /api/series/{id}) and one issue (GET /api/issue/{id}), for the Series and Issue screens.
 // Read field by field, like the library, so one odd value never blanks the page.
 import { ShownError } from '../../../../electron_shared/server-request.ts';
-import type { FieldScope, IssueDetail, ReadStatus, SeriesDetail, SeriesIssue } from '../../shared/types.ts';
+import type { Credit, FieldScope, IssueDetail, ReadStatus, SeriesDetail, SeriesIssue } from '../../shared/types.ts';
 import { getJson } from './api.ts';
 import { coverAddress, fieldQuery } from './library.ts';
 
@@ -71,8 +71,15 @@ export function parseSeries(data: unknown): SeriesDetail | null {
   };
 }
 
-const credits = (value: unknown): string[] =>
-  Array.isArray(value) ? value.flatMap((c) => (isObject(c) && text(c.name) ? [text(c.name) as string] : [])) : [];
+const credits = (value: unknown): Credit[] =>
+  Array.isArray(value) ? value.flatMap((c) => (isObject(c) && text(c.name) ? [{ id: whole(c.person_id), name: text(c.name) as string }] : [])) : [];
+
+/** The people listed, or the file's own words where the issue hasn't been matched to any yet. */
+const creditsOr = (list: unknown, plain: unknown): Credit[] => {
+  const people = credits(list);
+  const words = text(plain);
+  return people.length > 0 || !words ? people : [{ id: null, name: words }];
+};
 
 export function parseIssueDetail(data: unknown): IssueDetail | null {
   if (!isObject(data)) return null;
@@ -80,9 +87,6 @@ export function parseIssueDetail(data: unknown): IssueDetail | null {
   if (id === null || id <= 0) return null;
   const series = text(data.series);
   if (series === null) return null;
-  // The server fills `writers` from the credits table, but an issue not yet matched has only the plain `writer` text.
-  const writers = credits(data.writers);
-  const pencillers = credits(data.pencillers);
   return {
     id,
     series,
@@ -94,8 +98,9 @@ export function parseIssueDetail(data: unknown): IssueDetail | null {
     format: text(data.format),
     formatGroup: text(data.format_group) ?? 'Series',
     summary: text(data.summary),
-    writers: writers.length > 0 ? writers : text(data.writer) ? [text(data.writer) as string] : [],
-    pencillers: pencillers.length > 0 ? pencillers : text(data.penciller) ? [text(data.penciller) as string] : [],
+    writers: creditsOr(data.writers, data.writer),
+    pencillers: creditsOr(data.pencillers, data.penciller),
+    count: whole(data.count),
     genres: words(data.genres),
     ageRating: text(data.age_rating),
     pageCount: whole(data.page_count),

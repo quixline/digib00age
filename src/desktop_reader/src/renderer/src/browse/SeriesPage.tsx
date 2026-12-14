@@ -30,9 +30,11 @@ interface Props {
   onOpenIssue(id: number): void;
   /** Tell the lists behind this page that a read state changed. */
   onChanged(): void;
+  /** A genre was pressed: show everything that has it. */
+  onFilter(scope: FieldScope): void;
 }
 
-export function SeriesPage({ server, anchor, scope, refresh, onBack, onOpenIssue, onChanged }: Props) {
+export function SeriesPage({ server, anchor, scope, refresh, onBack, onOpenIssue, onChanged, onFilter }: Props) {
   const remote = useRemote<SeriesDetail>(`${server}|series|${anchor}|${scope ? `${scope.field}=${scope.value ?? ''}` : ''}`, () => window.reader.getSeries(anchor, scope), refresh);
   const [bar, setBar] = useState<Organise>({ ...SERIES_DEFAULT, ...sortThisRun });
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list'));
@@ -95,7 +97,7 @@ export function SeriesPage({ server, anchor, scope, refresh, onBack, onOpenIssue
       <header class="series-head">
         <h1>{series.name}</h1>
         {(series.publisher || series.year) && <div class="head-line">{[series.publisher, series.year].filter(Boolean).join(' · ')}</div>}
-        {series.genres.length > 0 && <div class="tags">{series.genres.map((g) => <span class="tag" key={g}>{g}</span>)}</div>}
+        {series.genres.length > 0 && <div class="tags">{series.genres.map((g) => <button type="button" class="tag" key={g} onClick={() => onFilter({ field: 'genre', value: g })}>{g}</button>)}</div>}
         <div class="head-count">
           {shown.length === cards.length ? `${cards.length} issue${cards.length === 1 ? '' : 's'}` : `${shown.length} of ${cards.length} issues`}
           {remote.loading && <span class="spinner small" role="status" aria-label="Updating" />}

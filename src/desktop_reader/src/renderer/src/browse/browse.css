@@ -89,7 +89,7 @@ button.link:hover { background: transparent; }
 .row-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border-strong); }
 .row-stripe.live { background: var(--dg-progress); }
 .row.folder-row { align-items: stretch; padding: 0 14px 0 3px; }
-.cover.large { flex: none; width: 96px; min-height: 144px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.cover.large { flex: none; width: 115px; min-height: 172px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
 /* Out of the flow, so the picture's own size can't make the row taller. */
 .cover.large img { position: absolute; inset: 0; }
 .row .dg-bar { display: none; }

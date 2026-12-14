@@ -1,6 +1,6 @@
 // The screens of the library side of the app, and what the side menu and the search field say about them.
 // Plain data and functions, so they can be tested without a window.
-import type { FieldScope, LibraryTab } from '../../../shared/types.ts';
+import type { Credit, FieldScope, LibraryTab } from '../../../shared/types.ts';
 
 /** The lists the side menu opens as a Browse screen. */
 export type BrowseList = 'all' | 'singles' | 'series' | 'unread' | 'reading' | 'read';
@@ -10,8 +10,11 @@ export type Screen =
   | { kind: 'browse'; list: BrowseList }
   /** A Libraries tab: Folder View if its `viewMode` is `folder` (at [path], names joined by "/", '' or none for the root), otherwise Browse scoped to the tab. */
   | { kind: 'library'; tab: LibraryTab; path?: string }
-  /** "View all" on a Home strip the admin added from a field: All, narrowed to that field's value, named after the strip. */
-  | { kind: 'strip'; title: string; scope: FieldScope }
+  /**
+   * All, narrowed to one field's value: "View all" on a Home strip the admin added (named after the strip), or a genre,
+   * format, writer or artist pressed on a series or issue page, which [from] says how to go back to.
+   */
+  | { kind: 'strip'; title: string; scope: FieldScope; from?: { screen: Screen; detail: Detail[] } }
   /** The comics on this PC (File > Local files). It needs no server, and has no entry in the side menu. */
   | { kind: 'local' };
 
@@ -20,6 +23,28 @@ export const LOCAL: Screen = { kind: 'local' };
 
 /** A page opened from a list, shown over it until Back: a series with its issues, or one issue. */
 export type Detail = { kind: 'series'; anchor: number; scope?: FieldScope } | { kind: 'issue'; id: number };
+
+/** The screen a link on a series or issue page opens. [detail] is the pages open over [from] when it was pressed. */
+export function fieldScreen(scope: FieldScope, from: Screen, detail: Detail[]): Screen {
+  return { kind: 'strip', title: scope.label ?? scope.value ?? '', scope, from: { screen: from, detail } };
+}
+
+/** Where Back goes from a "view all" page: to the page whose link opened it, or Home. */
+export function backFrom(screen: Screen): { screen: Screen; detail: Detail[] } {
+  return (screen.kind === 'strip' && screen.from) || { screen: HOME, detail: [] };
+}
+
+/** What pressing a writer or artist narrows to, or null for a name the server has no person for. */
+export function creditScope(field: 'writer' | 'artist', person: Credit): FieldScope | null {
+  return person.id === null ? null : { field, value: String(person.id), label: person.name };
+}
+
+/** What an issue page's format pill opens, as the web's does: the series, for a series of several issues. */
+export function formatTarget(issue: { id: number; format: string | null; count: number | null }): { kind: 'series'; anchor: number } | { kind: 'field'; scope: FieldScope } | null {
+  if (!issue.format) return null;
+  if (issue.format === 'Series' && (issue.count ?? 0) > 1) return { kind: 'series', anchor: issue.id };
+  return { kind: 'field', scope: { field: 'format', value: issue.format } };
+}
 
 /** The scope a screen narrows its titles by, if it does: what a series opened from it lists only the matching issues of. */
 export function screenScope(screen: Screen): FieldScope | undefined {

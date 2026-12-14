@@ -107,7 +107,7 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
       {field && (
         <button type="button" class="back-link" onClick={onBack}>
           <ChevronLeft size={14} />
-          Home
+          {screen.kind === 'strip' && screen.from ? 'Back' : 'Home'}
         </button>
       )}
       <header class="browse-head">

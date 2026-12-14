@@ -1,7 +1,8 @@
 // One issue: its cover, details and credits, with the Read button that opens it in the reader, and the read,
 // favourite and star-rating controls. Previous and Next step through the series from here.
 import { useState } from 'preact/hooks';
-import type { IssueDetail } from '../../../shared/types.ts';
+import type { FieldScope, IssueDetail } from '../../../shared/types.ts';
+import { creditScope, formatTarget } from '../shell/screens.ts';
 import { Backdrop } from './Backdrop.tsx';
 import { CoverMarks } from './CoverMarks.tsx';
 import { barPercent, stripProgress } from './organise.ts';
@@ -18,13 +19,16 @@ interface Props {
   /** Steps to the previous or next issue in this series, in place of this page. */
   onNavigate(id: number): void;
   onChanged(): void;
+  /** A genre, format, writer or artist was pressed: show everything that has it. */
+  onFilter(scope: FieldScope): void;
+  onOpenSeries(anchor: number): void;
 }
 
 export function readLabel(issue: Pick<IssueDetail, 'readStatus'>): string {
   return issue.readStatus === 'read' ? 'Read Again' : issue.readStatus === 'reading' ? 'Continue Reading' : 'Start Reading';
 }
 
-export function IssuePage({ server, id, refresh, onBack, onNavigate, onChanged }: Props) {
+export function IssuePage({ server, id, refresh, onBack, onNavigate, onChanged, onFilter, onOpenSeries }: Props) {
   const remote = useRemote<IssueDetail>(`${server}|issue|${id}`, () => window.reader.getIssueDetail(id), refresh);
   const [trouble, setTrouble] = useState<string | null>(null);
   const issue = remote.data;
@@ -64,10 +68,18 @@ export function IssuePage({ server, id, refresh, onBack, onNavigate, onChanged }
   const percent = barPercent(issue.readStatus === 'reading' ? 'progress' : issue.readStatus, stripProgress(issue));
   const title = issue.title ?? issue.series;
   const lines = [issue.publisher, issue.year, issue.language].filter(Boolean).join(' · ');
+  const format = formatTarget(issue);
+  const openFormat = () => format && (format.kind === 'series' ? onOpenSeries(format.anchor) : onFilter(format.scope));
+  const credits = (
+    [
+      ['Writer', 'writer', issue.writers],
+      ['Artist', 'artist', issue.pencillers],
+    ] as const
+  ).filter(([, , people]) => people.length > 0);
 
   return (
     <div class="detail">
-      <Backdrop cover={issue.cover} height={360} />
+      <Backdrop cover={issue.cover} height={440} issue />
       <div class="detail-top"><button type="button" class="pill-btn" onClick={onBack}>← Back</button></div>
       {remote.problem && (
         <p class="stale" role="alert">
@@ -95,23 +107,41 @@ export function IssuePage({ server, id, refresh, onBack, onNavigate, onChanged }
         <div class="issue-main">
           <h1>{title}</h1>
           <div class="pills">
-            {!single && issue.number && <span class="pill neutral">#{issue.number}</span>}
-            <span class="pill accent">{issue.format ?? (single ? 'Single' : 'Series')}</span>
+            {!single && issue.number && <span class="badge neutral">#{issue.number}</span>}
+            {format ? (
+              <button type="button" class="badge accent" title={format.kind === 'series' ? "Go to this issue's series" : 'Browse other issues in this format'} onClick={openFormat}>{issue.format}</button>
+            ) : (
+              <span class="badge accent">{single ? 'Single' : 'Series'}</span>
+            )}
           </div>
           {lines && <div class="head-line">{lines}</div>}
           {issue.missing && <p class="stale bad-note">The server can't find this comic's file, so it can't be opened.</p>}
-          {issue.genres.length > 0 && <div class="tags">{issue.genres.map((g) => <span class="tag" key={g}>{g}</span>)}</div>}
+          {issue.genres.length > 0 && <div class="tags">{issue.genres.map((g) => <button type="button" class="tag" key={g} onClick={() => onFilter({ field: 'genre', value: g })}>{g}</button>)}</div>}
           {issue.summary && (
             <>
               <div class="eyebrow">Summary</div>
               <p class="summary">{issue.summary}</p>
             </>
           )}
-          {(issue.writers.length > 0 || issue.pencillers.length > 0) && (
+          {credits.length > 0 && (
             <>
               <div class="eyebrow">Credits</div>
-              {issue.writers.length > 0 && <div class="credit"><span>Writer</span>{issue.writers.join(', ')}</div>}
-              {issue.pencillers.length > 0 && <div class="credit"><span>Penciller</span>{issue.pencillers.join(', ')}</div>}
+              {credits.map(([label, field, people]) => (
+                <div class="credit" key={field}>
+                  <span>{label}</span>
+                  <div>
+                    {people.map((person, at) => {
+                      const scope = creditScope(field, person);
+                      return (
+                        <span key={person.id ?? person.name}>
+                          {at > 0 && ', '}
+                          {scope ? <button type="button" class="credit-link" onClick={() => onFilter(scope)}>{person.name}</button> : person.name}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </>
           )}
           <div class="rated">Rated: {issue.ageRating ?? 'Unrated'}{issue.pageCount ? ` · ${issue.pageCount} pages` : ''}</div>
