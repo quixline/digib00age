@@ -26,6 +26,8 @@ const DRAG_FROM = 4;
 const WHEEL_REST_MS = 250;
 /** What a double-click zooms to. */
 const DOUBLE_CLICK_ZOOM = 2;
+/** With the bars hidden by a click, the pointer goes once the mouse has been still this long, and comes back when it moves. */
+const CURSOR_HIDE_MS = 1500;
 /** A click in the middle waits this long for a second click before it shows or hides the bars, so a double-click only zooms. */
 const DOUBLE_CLICK_MS = 300;
 
@@ -54,6 +56,8 @@ interface State {
   idle: boolean;
   /** The bars were hidden by a click in the middle: they stay hidden, whatever the mouse or keys do, until the next such click. */
   hidden: boolean;
+  /** The mouse has been still for a moment while the bars are hidden by a click: the pointer is hidden too. */
+  still: boolean;
   fitOpen: boolean;
   fullScreen: boolean;
   failed: boolean;
@@ -98,6 +102,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     view: { w: 0, h: 0 },
     idle: false,
     hidden: false,
+    still: false,
     fitOpen: false,
     fullScreen: false,
     failed: false,
@@ -121,6 +126,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const lastWheel = useRef(0);
   const drag = useRef<{ x: number; y: number; at: Point; moved: boolean; menu: boolean } | null>(null);
   const pendingToggle = useRef(0);
+  const cursorTimer = useRef(0);
   const lastMiddle = useRef(-Infinity);
   const ahead = useRef<HTMLImageElement | null>(null);
   const scroll = useRef<ScrollApi | null>(null);
@@ -265,15 +271,25 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     }, BARS_STAY_MS);
   }
 
+  // The mouse moved (or was clicked): the pointer is shown, and goes again after a moment if the bars are hidden by a click.
+  function mouseActive(): void {
+    clearTimeout(cursorTimer.current);
+    if (state.still) update({ still: false });
+    cursorTimer.current = window.setTimeout(() => {
+      if (state.hidden) update({ still: true });
+    }, CURSOR_HIDE_MS);
+  }
+
   // A click in the middle: bars showing go and stay gone; bars hidden or faded come back (and fade again once the mouse is still).
   function toggleBars(): void {
     clearTimeout(hideTimer.current);
     if (state.fitOpen) return void update({ fitOpen: false });
     if (state.hidden || state.idle) {
-      update({ hidden: false, idle: false });
+      update({ hidden: false, idle: false, still: false });
       showBars();
     } else {
       update({ hidden: true });
+      mouseActive();
     }
   }
 
@@ -359,6 +375,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
       stopSettings();
       clearTimeout(hideTimer.current);
       clearTimeout(pendingToggle.current);
+      clearTimeout(cursorTimer.current);
     };
   }, []);
 
@@ -473,10 +490,11 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   return (
     <div
-      class={`rd${state.idle || state.hidden ? ' is-idle' : ''}${state.idle ? ' is-still' : ''}${state.byKey ? ' by-key' : ''}`}
+      class={`rd${state.idle || state.hidden ? ' is-idle' : ''}${state.idle || state.still ? ' is-still' : ''}${state.byKey ? ' by-key' : ''}`}
       onMouseMove={() => {
         if (state.byKey) update({ byKey: false });
         showBars();
+        mouseActive();
       }}
     >
       {state.mode === 'scroll' && (
