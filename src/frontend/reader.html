@@ -9,13 +9,13 @@
   <link rel="stylesheet" href="/static/css/tokens-dark.css">
   <link rel="stylesheet" href="/static/css/tokens-light.css">
   <link rel="stylesheet" href="/static/css/style.css">
+  <!-- The reader is the Desktop Reader's, built from src/desktop_reader (npm run build:web there). -->
+  <link rel="stylesheet" href="/static/css/reader-app.css">
 </head>
-<body data-page="reader" class="reader-body">
+<body data-page="reader">
 
-  <div id="readerRoot" class="reader-root">
-    <div class="reader-loading" id="readerLoading">Loading…</div>
-  </div>
+  <div id="readerRoot"></div>
 
-  <script src="/static/js/reader.js"></script>
+  <script src="/static/js/reader-app.js"></script>
 </body>
 </html>

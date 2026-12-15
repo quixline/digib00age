@@ -2,6 +2,7 @@
 // Item 0 mock-up, and board 32 for a comic read from this PC). Enter takes it, Esc or "Stay here" leaves it. The keys are the reader's.
 import { useEffect, useState } from 'preact/hooks';
 import type { NextOffer } from '../../../shared/types.ts';
+import { readerHost } from './host.ts';
 import { Check } from './icons.tsx';
 
 export function NextPrompt({ offer, busy, onStay, onNext }: { offer: NextOffer; busy: boolean; onStay: () => void; onNext: () => void }) {
@@ -12,7 +13,7 @@ export function NextPrompt({ offer, busy, onStay, onNext }: { offer: NextOffer; 
   useEffect(() => {
     if (!needsName) return;
     let current = true;
-    void window.reader.getIssueLabel(issue).then((name) => current && setAsked(name));
+    void readerHost().getIssueLabel(issue).then((name) => current && setAsked(name));
     return () => {
       current = false;
     };

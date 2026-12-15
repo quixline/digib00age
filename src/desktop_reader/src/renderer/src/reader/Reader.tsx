@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { NextOffer, OpenComic, ReaderAction, ReadingMode } from '../../../shared/types.ts';
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, FullScreen, Minus, PageMode, Plus, ScrollMode } from './icons.tsx';
+import { readerHost } from './host.ts';
 import { commandFor } from './keys.ts';
 import type { Command } from './keys.ts';
 import { clampZoom, DEFAULT_SCROLL_FIT, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAround, ZOOM_STEP } from './layout.ts';
@@ -150,7 +151,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     if (state.offer !== null) return update({ asking: true });
     if (!comic.askNext) return;
     update({ looking: true });
-    void window.reader.findNextIssue().then((offer) => {
+    void readerHost().findNextIssue().then((offer) => {
       // Back out of this comic while the server was asked: nothing to show.
       if (gone.current) return;
       update({ looking: false, offer, asking: offer !== null });
@@ -166,8 +167,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     const { offer } = state;
     if (offer === null || state.opening) return;
     update({ opening: true });
-    if (offer.source === 'server') await window.reader.openIssue(offer.issue);
-    else await window.reader.readLocalFile(offer.location);
+    if (offer.source === 'server') await readerHost().openIssue(offer.issue);
+    else await readerHost().readLocalFile(offer.location);
     // If it opened, this reader is gone; if it couldn't, the app has said why and the prompt stays.
     update({ opening: false });
   }
@@ -175,7 +176,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   async function connect(): Promise<void> {
     if (state.connecting) return;
     update({ connecting: true });
-    await window.reader.connectOffered();
+    await readerHost().connectOffered();
     // If the comic opened again, this reader is gone; if it couldn't, the app has said why and the offer stays.
     update({ connecting: false });
   }
@@ -184,7 +185,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     if (mode === state.mode) return;
     // The page being read stays; the zoom starts again, and the page view waits for its picture.
     update({ mode, zoom: 1, shown: null, fitOpen: false, failed: false });
-    if (save) void window.reader.updateSettings({ readingMode: mode });
+    if (save) void readerHost().updateSettings({ readingMode: mode });
   }
 
   function zoomTo(zoom: number, focal?: Point): void {
@@ -210,7 +211,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   }
 
   function setFullScreen(on: boolean): void {
-    void window.reader.setFullScreen(on);
+    void readerHost().setFullScreen(on);
   }
 
   function run(command: Command): void {
@@ -334,7 +335,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     window.addEventListener('keydown', keys);
     window.addEventListener('keyup', keyUp);
     window.addEventListener('pointerup', release);
-    const stopMenu = window.reader.onMenuAction((action: ReaderAction) => {
+    const stopMenu = readerHost().onMenuAction((action: ReaderAction) => {
       const { run, setFit, setMode } = live.current;
       if (action === 'readingScroll') setMode('scroll');
       else if (action === 'readingPage') setMode('page');
@@ -343,11 +344,11 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
       else if (action === 'actualSize') run({ type: 'zoomReset' });
       else setFit(action === 'fitPage' ? 'page' : action === 'fitWidth' ? 'width' : action === 'fitHeight' ? 'height' : 'actual');
     });
-    const stopFull = window.reader.onFullScreen((on) => update({ fullScreen: on }));
-    void window.reader.isFullScreen().then((on) => update({ fullScreen: on }));
+    const stopFull = readerHost().onFullScreen((on) => update({ fullScreen: on }));
+    void readerHost().isFullScreen().then((on) => update({ fullScreen: on }));
     // The way pages are shown is the saved setting, and follows it if it changes elsewhere.
-    void window.reader.getSettings().then(({ settings }) => live.current.setMode(settings.readingMode, false));
-    const stopSettings = window.reader.onSettings((settings) => live.current.setMode(settings.readingMode, false));
+    void readerHost().getSettings().then(({ settings }) => live.current.setMode(settings.readingMode, false));
+    const stopSettings = readerHost().onSettings((settings) => live.current.setMode(settings.readingMode, false));
     live.current.showBars();
     return () => {
       window.removeEventListener('keydown', keys);
@@ -380,7 +381,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   useEffect(() => {
     if (state.page === lastSent.current && comic.pageCount > 1) return;
     lastSent.current = state.page;
-    void window.reader.pageChanged(state.page);
+    void readerHost().pageChanged(state.page);
   }, [state.page]);
 
   // The next page is asked for before it is turned to.

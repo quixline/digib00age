@@ -278,6 +278,8 @@ function typedColours(root) {
       // tokens.json is where colours are meant to be; the web's components.css is a copy.
       if (path.startsWith('src/design/') && path !== COMPONENTS) continue;
       if (path === COMPONENTS_WEB) continue;
+      // The web reader's script and stylesheet are built from desktop_reader's reader sources, which are scanned.
+      if (path === 'src/frontend/js/reader-app.js' || path === 'src/frontend/css/reader-app.css') continue;
       let text = read(root, path);
       if (generated.has(path)) text = mapRegions(text, () => []);
       for (const colour of findColours(text, kind)) {

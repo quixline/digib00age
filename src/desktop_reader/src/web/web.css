@@ -1,0 +1,3 @@
+/* The web's reader page: the reader view brings its own look (reader.css); this only gives it the web's font. */
+.rd { --font-body: var(--font-sans); }
+body { margin: 0; }
