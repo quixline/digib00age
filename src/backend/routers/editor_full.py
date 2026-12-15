@@ -117,15 +117,18 @@ def _is_comic_file(filename: str) -> bool:
 
 def _is_within_library(path: str) -> bool:
     """
-    Path-validity guard, now backed by config.json's library_root instead of
-    a hardcoded string (EDITOR_SPEC.md Section 5.1 bug fix — the old CAPT
-    code checked against a typo'd example path in some routes and the
-    correct one only loosely in others).
+    Path-validity guard, backed by every library folder in config.json
+    (library_roots) — not just the first. Checking only library_root meant a
+    file in a second folder was silently refused, so "Send to Full Editor"
+    sent nothing for it.
     """
     try:
         norm_path = os.path.normpath(os.path.abspath(path)).lower()
-        norm_root = os.path.normpath(os.path.abspath(config.get_library_root())).lower()
-        return norm_path == norm_root or norm_path.startswith(norm_root + os.sep)
+        for root in config.get_library_roots():
+            norm_root = os.path.normpath(os.path.abspath(root)).lower()
+            if norm_path == norm_root or norm_path.startswith(norm_root + os.sep):
+                return True
+        return False
     except Exception:
         return False
 
