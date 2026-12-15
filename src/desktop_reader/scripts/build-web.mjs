@@ -13,12 +13,14 @@ const app = resolve(here, '..');
 const frontend = resolve(app, '..', 'frontend');
 const FILES = ['js/reader-app.js', 'css/reader-app.css'];
 const check = argv.includes('--check');
+// Git may have changed the line endings of the committed copy on this machine; only the text is compared.
+const text = (path) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
 
 const out = check ? mkdtempSync(join(tmpdir(), 'reader-web-')) : frontend;
 try {
   await build({ configFile: join(app, 'vite.web.config.ts'), root: app, logLevel: 'warn', build: { outDir: out, emptyOutDir: false } });
   if (check) {
-    const stale = FILES.filter((file) => !existsSync(join(frontend, file)) || readFileSync(join(frontend, file), 'utf8') !== readFileSync(join(out, file), 'utf8'));
+    const stale = FILES.filter((file) => !existsSync(join(frontend, file)) || text(join(frontend, file)) !== text(join(out, file)));
     if (stale.length) {
       console.error(`The web reader is out of date: ${stale.map((f) => `src/frontend/${f}`).join(', ')}. Run: npm run build:web (in src/desktop_reader)`);
       exit(1);
