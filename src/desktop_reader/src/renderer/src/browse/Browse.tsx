@@ -2,7 +2,6 @@
 // Singles, Unread, Reading, Read and the Libraries tabs that are not Folder View.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibraryCard } from '../../../shared/types.ts';
-import { ChevronLeft } from '../reader/icons.tsx';
 import { GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
@@ -105,10 +104,11 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
   return (
     <div class="browse" ref={root}>
       {field && (
-        <button type="button" class="back-link" onClick={onBack}>
-          <ChevronLeft size={14} />
-          {screen.kind === 'strip' && screen.from ? 'Back' : 'Home'}
-        </button>
+        <div class="back-row">
+          <button type="button" class="pill-btn" onClick={onBack}>
+            ← {screen.kind === 'strip' && screen.from ? 'Back' : 'Home'}
+          </button>
+        </div>
       )}
       <header class="browse-head">
         <h1>{screenTitle(screen)}</h1>

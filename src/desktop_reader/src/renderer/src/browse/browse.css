@@ -118,8 +118,8 @@ button.link:hover { background: transparent; }
 .spinner.small { width: 14px; height: 14px; border-width: 2px; align-self: center; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } .card { transition: none; } }
-.back-link { display: inline-flex; align-items: center; gap: 4px; height: 28px; margin: 0 0 4px -4px; padding: 0 8px 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font: 600 13px var(--font-body); }
-.back-link:hover { background: var(--surface-sunken); color: var(--text); }
+/* The Back button above a "view all" or field list: the same pill as a series or issue page's. */
+.back-row { margin: 0 0 12px; }
 
 /* Folder View */
 .folder-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
