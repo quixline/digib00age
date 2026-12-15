@@ -1032,7 +1032,12 @@ async function loadPickerDirectory(path) {
   let data;
   try {
     data = await apiFetch(url);
-  } catch (_) { return; }
+  } catch (err) {
+    // Up and the breadcrumb can point above a library folder, which the server
+    // refuses. Go Home rather than sit on the same folder with no word.
+    if (path && err.status === 403) return loadPickerDirectory(null);
+    return;
+  }
   pickerPath = data.path;
   pickerSelected.clear();
   renderPickerTree(data.items || []);
@@ -1049,6 +1054,10 @@ function renderPickerBreadcrumb(path) {
   const parts = path.split(/[\\/]/).filter(Boolean);
   let accumulated = '';
   breadcrumb.innerHTML = '';
+  if (!path) {
+    breadcrumb.textContent = 'Library folders';
+    return;
+  }
   parts.forEach((part, index) => {
     accumulated += (index === 0 && sep === '\\' ? '' : sep) + part;
     const isLast = index === parts.length - 1;

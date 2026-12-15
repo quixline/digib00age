@@ -146,8 +146,22 @@ def _get_working_file_or_404(file_id: str) -> dict:
 
 @router.get("/editor/full/browse")
 def browse_directory(path: str = None):
-    """Directory listing for the tree-view picker, scoped to library_root."""
-    target = path or config.get_library_root()
+    """Directory listing for the tree-view picker, scoped to the library folders.
+
+    With no path, one library folder opens straight away; with several, the
+    top level is a list of them (path "") so the picker can reach each one."""
+    if not path:
+        roots = [r for r in config.get_library_roots() if os.path.isdir(r)]
+        if len(roots) != 1:
+            return {
+                "path": "",
+                "items": [
+                    {"name": r, "type": "folder", "path": r, "has_comics": True}
+                    for r in roots
+                ],
+            }
+        path = roots[0]
+    target = path
 
     if not _is_within_library(target):
         raise HTTPException(status_code=403, detail="Path is outside library_root")
