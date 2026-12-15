@@ -35,6 +35,10 @@ interface Props {
   onPage(page: number): void;
   /** Zooms by this factor, around the focal point; the reader keeps the zoom level and its limits. */
   onZoomBy(factor: number): void;
+  /** The window was clicked (not dragged): in scroll mode there are no zones, so a click anywhere is the middle's. */
+  onClick(): void;
+  /** The window was double-clicked, which zooms (here), so the click before it is not a click of its own. */
+  onDoubleClick(): void;
   /** The wheel has been turned further down at the very end of the column, after a rest. */
   onPastEnd(): void;
 }
@@ -52,7 +56,7 @@ const WHEEL_REST_MS = 250;
 /** What a double-click zooms to. */
 export const DOUBLE_CLICK_ZOOM = 2;
 
-export function ScrollView({ comic, fit, zoom, focal, start, apiRef, onPage, onZoomBy, onPastEnd }: Props) {
+export function ScrollView({ comic, fit, zoom, focal, start, apiRef, onPage, onZoomBy, onPastEnd, onClick, onDoubleClick: onDouble }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const wraps = useRef<(HTMLDivElement | null)[]>([]);
   const [, redraw] = useState(0);
@@ -78,8 +82,8 @@ export function ScrollView({ comic, fit, zoom, focal, start, apiRef, onPage, onZ
   const fitChanged = useRef(false);
   const last = comic.pageCount - 1;
   const lastWheel = useRef(0);
-  const props = useRef({ onPage, onZoomBy, onPastEnd });
-  props.current = { onPage, onZoomBy, onPastEnd };
+  const props = useRef({ onPage, onZoomBy, onPastEnd, onClick, onDouble });
+  props.current = { onPage, onZoomBy, onPastEnd, onClick, onDouble };
 
   // A page changing fit changes every page's height: the place is noted before they are drawn, and restored after.
   if (lastFit.current !== fit) {
@@ -288,9 +292,12 @@ export function ScrollView({ comic, fit, zoom, focal, start, apiRef, onPage, onZ
     el.scrollTop = from.top - dy;
   }
 
-  function onPointerUp(): void {
+  function onPointerUp(event: PointerEvent): void {
+    const from = drag.current;
     drag.current = null;
     box.current?.classList.remove('is-panning');
+    // A press that wasn't dragged, let go of normally (not a cancelled one), is a click.
+    if (from && !from.moved && event.type === 'pointerup' && event.button === 0) props.current.onClick();
   }
 
   function onWheel(event: WheelEvent): void {
@@ -309,6 +316,7 @@ export function ScrollView({ comic, fit, zoom, focal, start, apiRef, onPage, onZ
   }
 
   function onDoubleClick(event: MouseEvent): void {
+    props.current.onDouble();
     const box_ = (event.currentTarget as HTMLElement).getBoundingClientRect();
     focal.current = { x: event.clientX - box_.left, y: event.clientY - box_.top };
     props.current.onZoomBy(zoom > 1.001 ? 1 / zoom : DOUBLE_CLICK_ZOOM / zoom);

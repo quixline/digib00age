@@ -25,6 +25,8 @@ const DRAG_FROM = 4;
 const WHEEL_REST_MS = 250;
 /** What a double-click zooms to. */
 const DOUBLE_CLICK_ZOOM = 2;
+/** A click in the middle waits this long for a second click before it shows or hides the bars, so a double-click only zooms. */
+const DOUBLE_CLICK_MS = 300;
 
 const FITS: { fit: Fit; name: string; key: string }[] = [
   { fit: 'page', name: 'Fit page', key: '1' },
@@ -47,7 +49,10 @@ interface State {
   /** Where the page was put in the window; see `place`. */
   at: Point;
   view: Size;
+  /** The bars have faded because the mouse is still; moving it brings them back. */
   idle: boolean;
+  /** The bars were hidden by a click in the middle: they stay hidden, whatever the mouse or keys do, until the next such click. */
+  hidden: boolean;
   fitOpen: boolean;
   fullScreen: boolean;
   failed: boolean;
@@ -91,6 +96,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     at: { x: 0, y: 0 },
     view: { w: 0, h: 0 },
     idle: false,
+    hidden: false,
     fitOpen: false,
     fullScreen: false,
     failed: false,
@@ -112,7 +118,9 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const overBars = useRef(false);
   const hideTimer = useRef<number>(0);
   const lastWheel = useRef(0);
-  const drag = useRef<{ x: number; y: number; at: Point; moved: boolean } | null>(null);
+  const drag = useRef<{ x: number; y: number; at: Point; moved: boolean; menu: boolean } | null>(null);
+  const pendingToggle = useRef(0);
+  const lastMiddle = useRef(-Infinity);
   const ahead = useRef<HTMLImageElement | null>(null);
   const scroll = useRef<ScrollApi | null>(null);
   const scrollFocal = useRef<Point | null>(null);
@@ -249,13 +257,36 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   function showBars(): void {
     clearTimeout(hideTimer.current);
+    if (state.hidden) return;
     if (state.idle) update({ idle: false });
     hideTimer.current = window.setTimeout(() => {
       if (!overBars.current && !state.fitOpen) update({ idle: true });
     }, BARS_STAY_MS);
   }
 
+  // A click in the middle: bars showing go and stay gone; bars hidden or faded come back (and fade again once the mouse is still).
+  function toggleBars(): void {
+    clearTimeout(hideTimer.current);
+    if (state.fitOpen) return void update({ fitOpen: false });
+    if (state.hidden || state.idle) {
+      update({ hidden: false, idle: false });
+      showBars();
+    } else {
+      update({ hidden: true });
+    }
+  }
+
+  // The click waits a moment in case it is the first of a double-click, which zooms and leaves the bars as they are.
+  function middleClicked(): void {
+    const now = performance.now();
+    const second = now - lastMiddle.current < DOUBLE_CLICK_MS;
+    lastMiddle.current = now;
+    clearTimeout(pendingToggle.current);
+    if (!second) pendingToggle.current = window.setTimeout(toggleBars, DOUBLE_CLICK_MS);
+  }
+
   // The latest of these, for the listeners set up once below.
+
   const live = useRef({ run, showBars, setFit, setMode, openNext, connect });
   live.current = { run, showBars, setFit, setMode, openNext, connect };
 
@@ -326,6 +357,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
       stopFull();
       stopSettings();
       clearTimeout(hideTimer.current);
+      clearTimeout(pendingToggle.current);
     };
   }, []);
 
@@ -373,9 +405,11 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   function onPointerDown(event: PointerEvent): void {
     if (event.button !== 0) return;
-    if (state.fitOpen) update({ fitOpen: false });
+    // A press that closes the Fit menu is only that: its click doesn't also hide the bars.
+    const menu = state.fitOpen;
+    if (menu) update({ fitOpen: false });
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, at: place(state.view, sizeNow(), state.at), moved: false };
+    drag.current = { x: event.clientX, y: event.clientY, at: place(state.view, sizeNow(), state.at), moved: false, menu };
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -397,10 +431,12 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     const zone = zoneOf(event.clientX - box.left, box.width);
     if (zone === 'previous') goTo(state.page - 1);
     else if (zone === 'next') advance();
+    else if (!from.menu) middleClicked();
   }
 
   // A double-click in the middle zooms in on that spot, or back out.
   function onDoubleClick(event: MouseEvent): void {
+    clearTimeout(pendingToggle.current);
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     if (zoneOf(event.clientX - box.left, box.width) !== 'middle') return;
     zoomTo(state.zoom > 1.001 ? 1 : DOUBLE_CLICK_ZOOM, { x: event.clientX - box.left, y: event.clientY - box.top });
@@ -436,7 +472,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
 
   return (
     <div
-      class={`rd${state.idle ? ' is-idle' : ''}${state.byKey ? ' by-key' : ''}`}
+      class={`rd${state.idle || state.hidden ? ' is-idle' : ''}${state.idle ? ' is-still' : ''}${state.byKey ? ' by-key' : ''}`}
       onMouseMove={() => {
         if (state.byKey) update({ byKey: false });
         showBars();
@@ -454,6 +490,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
           onPastEnd={askNext}
           onPage={(page) => update({ page })}
           onZoomBy={(factor) => zoomTo(state.zoom * factor, scrollFocal.current ?? undefined)}
+          onClick={middleClicked}
+          onDoubleClick={() => clearTimeout(pendingToggle.current)}
         />
       )}
       {state.mode === 'page' && (

@@ -66,7 +66,7 @@
 /* Both bars fade out when the mouse is still. */
 .rd-top, .rd-bottom { transition: opacity 160ms; }
 .rd.is-idle .rd-top, .rd.is-idle .rd-bottom { opacity: 0; pointer-events: none; }
-.rd.is-idle .rd-view { cursor: none; }
+.rd.is-still .rd-view { cursor: none; }
 
 .rd-top {
   position: absolute;
@@ -192,7 +192,7 @@
 .rd-scroll::-webkit-scrollbar-track { background: transparent; }
 .rd-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
 .rd-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); background-clip: padding-box; }
-.rd.is-idle .rd-scroll { cursor: none; }
+.rd.is-still .rd-scroll { cursor: none; }
 /* As wide as the widest page, and at least the window, so a zoomed column scrolls sideways from its left edge. */
 .rd-col { width: max-content; min-width: 100%; }
 .rd-sp { position: relative; margin: 0 auto; background: #14161a; }
