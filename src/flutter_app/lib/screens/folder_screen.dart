@@ -7,7 +7,7 @@ import '../models/folder_entry.dart';
 import '../models/issue.dart';
 import '../services/api_service.dart';
 import '../theme/tokens.dart';
-import '../widgets/app_top_bar.dart';
+
 import '../widgets/card_face.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/page_backdrop.dart';
@@ -25,13 +25,11 @@ class FolderFilter {
 class FolderScreen extends StatefulWidget {
   final ApiService api;
   final FolderFilter filter;
-  final VoidCallback onSettingsReturn;
 
   const FolderScreen({
     super.key,
     required this.api,
     required this.filter,
-    required this.onSettingsReturn,
   });
 
   @override
@@ -116,7 +114,6 @@ class _FolderScreenState extends State<FolderScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppTopBar(api: widget.api, onSettingsReturn: widget.onSettingsReturn),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Row(

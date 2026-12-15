@@ -2,18 +2,16 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/cover_card.dart';
-import '../widgets/app_top_bar.dart';
+
 import '../widgets/page_backdrop.dart';
 import '../widgets/empty_library_notice.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService api;
-  final VoidCallback onSettingsReturn;
   final VoidCallback onBrowseLocal;
   const HomeScreen({
     super.key,
     required this.api,
-    required this.onSettingsReturn,
     required this.onBrowseLocal,
   });
 
@@ -51,7 +49,6 @@ class _HomeScreenState extends State<HomeScreen> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppTopBar(api: widget.api, onSettingsReturn: widget.onSettingsReturn),
             Expanded(child: _buildBody()),
           ],
         ),

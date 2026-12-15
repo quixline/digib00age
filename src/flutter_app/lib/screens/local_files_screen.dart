@@ -16,7 +16,7 @@ import '../services/local_files.dart';
 import '../services/match_service.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
-import '../widgets/app_top_bar.dart';
+import '../widgets/app_header.dart' show SearchHook;
 import '../widgets/card_face.dart';
 import '../widgets/folder_tile.dart';
 import '../widgets/local_file_card.dart';
@@ -47,7 +47,7 @@ class LocalFilesScreen extends StatefulWidget {
     required this.onOpenIssue,
     required this.onRead,
     this.onAddFile,
-    required this.onSettingsReturn,
+    this.searchHook,
     required this.onRetry,
     this.mover,
   });
@@ -73,7 +73,9 @@ class LocalFilesScreen extends StatefulWidget {
 
   /// Null where the platform can't pick a file.
   final VoidCallback? onAddFile;
-  final VoidCallback onSettingsReturn;
+
+  /// The header's search comes here while this page is showing.
+  final SearchHook? searchHook;
 
   /// Asks for the server again.
   final VoidCallback onRetry;
@@ -105,6 +107,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   void initState() {
     super.initState();
     widget.refresh.addListener(_reload);
+    widget.searchHook?.open = _search;
     // What is saved shows at once; the folders are listed behind it.
     _reload();
     unawaited(_rescan());
@@ -125,6 +128,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   void dispose() {
     contentRouteObserver.unsubscribe(this);
     widget.refresh.removeListener(_reload);
+    if (widget.searchHook?.open == _search) widget.searchHook!.open = null;
     super.dispose();
   }
 
@@ -408,9 +412,6 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppTopBar(
-                    onSearch: _search,
-                    onSettingsReturn: widget.onSettingsReturn),
                 ValueListenableBuilder<bool>(
                   valueListenable: widget.online,
                   builder: (_, online, _) => online

@@ -238,7 +238,6 @@ void main() {
           ),
           viewMode: ViewMode.list,
           onViewModeChanged: (_) {},
-          onSettingsReturn: () {},
         ),
       );
 

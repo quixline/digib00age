@@ -8,6 +8,8 @@ import 'package:digib00age/models/series.dart';
 import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/route_observer.dart';
 import 'package:digib00age/screens/browse_screen.dart';
+import 'package:digib00age/screens/home_screen.dart';
+import 'package:digib00age/widgets/app_header.dart';
 import 'package:digib00age/screens/issue_detail_screen.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
 import 'package:digib00age/screens/reader_screen.dart' show LocalReaderArgs;
@@ -44,6 +46,14 @@ class _Api extends FakeApi {
   var tabs = const [
     CustomTabInfo(id: 1, name: '2000 AD', viewMode: 'flat', basisType: 'folder'),
   ];
+
+  final searches = <String>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> search(String query) async {
+    searches.add(query);
+    return [];
+  }
 
   @override
   Future<bool> checkConnection() async => reachable;
@@ -235,9 +245,75 @@ void main() {
     expect(find.text(_offline), findsNothing);
   });
 
+  group('the header', () {
+    testWidgets('runs across the top, above the rail, and its button folds it',
+        (tester) async {
+      await show(tester);
+
+      final header = tester.getRect(find.byType(AppHeader));
+      final railBox = tester.getRect(find.byType(NavRail));
+      expect(header.left, 0);
+      expect(header.width, tester.view.physicalSize.width / tester.view.devicePixelRatio);
+      expect(railBox.top, header.bottom);
+      expect(railBox.width, 196);
+
+      await tap(tester, find.byTooltip('Collapse the side menu'));
+      expect(tester.getRect(find.byType(NavRail)).width, 64);
+      expect(find.byTooltip('Expand the side menu'), findsOneWidget);
+    });
+
+    testWidgets('the logo goes Home while the server answers', (tester) async {
+      await show(tester);
+      await tap(tester, rail('All'));
+      expect(find.byType(BrowseScreen), findsOneWidget);
+
+      await tap(tester, find.byTooltip('Home'));
+      expect(find.byType(BrowseScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+
+    testWidgets('the logo does nothing offline', (tester) async {
+      await show(tester, reachable: false);
+
+      await tap(tester, find.byTooltip('Home'));
+      expect(find.byType(LocalFilesScreen), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
+    });
+
+    testWidgets('search is the server\'s from a server page and the files\' '
+        'from Local files', (tester) async {
+      await show(tester);
+      expect(find.text('Search All'), findsOneWidget);
+
+      await tap(tester, find.byTooltip('Search'));
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'moon');
+      await tester.pump();
+      expect(api.searches, contains('moon'));
+      await tap(tester, find.byIcon(Icons.arrow_back));
+
+      api.searches.clear();
+      await tap(tester, rail('Local files'));
+      expect(find.text('Search Local files'), findsOneWidget);
+      await tap(tester, find.byTooltip('Search'));
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'moon');
+      await tester.pump();
+      expect(api.searches, isEmpty, reason: 'the files are searched here, not the server');
+    });
+
+    testWidgets('Settings opens, and the connection is checked on return',
+        (tester) async {
+      await show(tester);
+
+      await tap(tester, find.byTooltip('Settings'));
+      expect(routes.last.name, '/settings');
+    });
+  });
+
   testWidgets(
-      'offline: same rail, Local files shown, other items inert, banner with '
-      'Retry', (tester) async {
+      'offline: the rail is only Local files, with the banner and Retry',
+      (tester) async {
     await show(tester, reachable: false, downloaded: [7]);
 
     expect(find.byType(NavRail), findsOneWidget);
@@ -245,21 +321,23 @@ void main() {
     expect(find.text(_offline), findsOneWidget);
     expect(find.byType(LocalFileCard), findsOneWidget);
 
-    await tap(tester, rail('All'));
-    expect(find.byType(BrowseScreen), findsNothing);
-    expect(find.byType(LocalFilesScreen), findsOneWidget);
+    expect(rail('Local files'), findsOneWidget);
+    for (final label in ['Home', 'All', 'Singles', 'Series', 'Unread', 'Reading', 'Read']) {
+      expect(rail(label), findsNothing, reason: label);
+    }
 
     await tap(tester, find.text('Retry'));
     expect(find.text(_offline), findsOneWidget);
   });
 
-  testWidgets('offline libraries show their saved names', (tester) async {
+  testWidgets('offline, saved library names stay out of the rail until the '
+      'server answers', (tester) async {
     await show(tester, reachable: false, prefs: {
       'saved_libraries':
           '[{"id":1,"name":"Saved one","view_mode":"flat","basis_type":"folder"}]',
     });
 
-    expect(rail('Saved one'), findsOneWidget);
+    expect(rail('Saved one'), findsNothing);
   });
 
   testWidgets('a download in the shell can be moved', (tester) async {

@@ -4,7 +4,7 @@ import '../route_observer.dart';
 import '../services/api_service.dart';
 import '../services/settings_service.dart';
 import '../theme/tokens.dart';
-import '../widgets/app_top_bar.dart';
+
 import '../widgets/card_face.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/nav_rail.dart' show NavKind;
@@ -40,7 +40,6 @@ class BrowseScreen extends StatefulWidget {
   final BrowseFilter filter;
   final ViewMode viewMode;
   final ValueChanged<ViewMode> onViewModeChanged;
-  final VoidCallback onSettingsReturn;
   // Bumped by ShellScreen when a route on the root navigator (reader, settings)
   // is popped back to it. Read state changes there, and this screen stays
   // mounted underneath, so it must re-fetch quietly.
@@ -53,7 +52,6 @@ class BrowseScreen extends StatefulWidget {
     required this.filter,
     required this.viewMode,
     required this.onViewModeChanged,
-    required this.onSettingsReturn,
     this.refreshSignal,
   });
 
@@ -200,7 +198,6 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppTopBar(api: widget.api, onSettingsReturn: widget.onSettingsReturn),
         if (widget.filter.field != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),

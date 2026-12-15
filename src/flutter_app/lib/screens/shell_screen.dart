@@ -18,6 +18,8 @@ import '../services/match_store.dart';
 import '../models/local_file.dart';
 import '../route_observer.dart';
 import '../theme/tokens.dart';
+import '../widgets/app_header.dart';
+import '../widgets/comic_search_delegate.dart';
 import '../widgets/nav_rail.dart';
 import '../widgets/on_app_resume.dart';
 import '../widgets/pick_device_comic.dart';
@@ -74,6 +76,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   // screen, so the visible Browse or Local files list re-fetches quietly.
   final _libraryRefresh = ValueNotifier<int>(0);
   final _online = ValueNotifier<bool>(false);
+  // Local files' own search, for the header's search while that page is showing.
+  final _localSearch = SearchHook();
 
   late final _folders = FolderService(
       DeviceFolders(onAndroid: widget.localCbz.canPickFiles), widget.files);
@@ -229,6 +233,20 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _search() {
+    final local = _localSearch.open;
+    if (_active.kind == NavKind.local && local != null) {
+      local();
+    } else {
+      showSearch(context: context, delegate: ComicSearchDelegate(api: widget.api));
+    }
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context, rootNavigator: true).pushNamed('/settings');
+    _checkAndLoad();
+  }
+
   bool _railCollapsed(BuildContext context) {
     if (_collapsedOverride != null) return _collapsedOverride!;
     return MediaQuery.orientationOf(context) == Orientation.portrait;
@@ -280,7 +298,6 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
         return MaterialPageRoute(
           builder: (_) => HomeScreen(
             api: widget.api,
-            onSettingsReturn: _checkAndLoad,
             onBrowseLocal: () => _onSelect(_localTarget),
           ),
         );
@@ -301,7 +318,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
                 ?.pushNamed('/issue', arguments: id),
             onRead: _read,
             onAddFile: widget.localCbz.canPickFiles ? _addFile : null,
-            onSettingsReturn: _checkAndLoad,
+            searchHook: _localSearch,
             onRetry: _checkAndLoad,
             mover: _mover,
           ),
@@ -315,14 +332,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             filter: filter,
             viewMode: _viewMode,
             onViewModeChanged: (m) => setState(() => _viewMode = m),
-            onSettingsReturn: _checkAndLoad,
             refreshSignal: _libraryRefresh,
           ),
         );
       case '/folder':
         final filter = routeSettings.arguments as FolderFilter;
         return MaterialPageRoute(
-          builder: (_) => FolderScreen(api: widget.api, filter: filter, onSettingsReturn: _checkAndLoad),
+          builder: (_) => FolderScreen(api: widget.api, filter: filter),
         );
       case '/series':
         final argument = routeSettings.arguments;
@@ -366,37 +382,57 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
       child: Scaffold(
         backgroundColor: AppColors.of(context).canvas,
         body: SafeArea(
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ValueListenableBuilder<bool>(
                 valueListenable: _online,
-                builder: (context, online, _) => NavRail(
+                builder: (context, online, _) => AppHeader(
                   collapsed: _railCollapsed(context),
-                  active: _active,
-                  customTabs: _customTabs,
-                  online: online,
+                  homeEnabled: online,
+                  searchLabel: _active.kind == NavKind.local
+                      ? 'Search Local files'
+                      : 'Search All',
                   onToggle: () => setState(
                       () => _collapsedOverride = !_railCollapsed(context)),
-                  onSelect: _onSelect,
+                  onHome: () => _onSelect(homeTarget),
+                  onSearch: _search,
+                  onSettings: _openSettings,
                 ),
               ),
               Expanded(
-                // Android's Back reaches Local files, for folder view, and
-                // the pages opened from it.
-                child: NavigatorPopHandler(
-                  enabled: _active.kind == NavKind.local,
-                  onPopWithResult: (_) =>
-                      _contentNavKey.currentState?.maybePop(),
-                  child: Navigator(
-                    key: _contentNavKey,
-                    // Lets BrowseScreen's RouteAware see series/issue pages
-                    // popped back to it (the root navigator's observer can't
-                    // see these).
-                    observers: [contentRouteObserver],
-                    initialRoute: _routeFor(_active).name,
-                    onGenerateRoute: _onGenerateRoute,
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _online,
+                      builder: (context, online, _) => NavRail(
+                        collapsed: _railCollapsed(context),
+                        active: _active,
+                        customTabs: _customTabs,
+                        online: online,
+                        onSelect: _onSelect,
+                      ),
+                    ),
+                    Expanded(
+                      // Android's Back reaches Local files, for folder view,
+                      // and the pages opened from it.
+                      child: NavigatorPopHandler(
+                        enabled: _active.kind == NavKind.local,
+                        onPopWithResult: (_) =>
+                            _contentNavKey.currentState?.maybePop(),
+                        child: Navigator(
+                          key: _contentNavKey,
+                          // Lets BrowseScreen's RouteAware see series/issue
+                          // pages popped back to it (the root navigator's
+                          // observer can't see these).
+                          observers: [contentRouteObserver],
+                          initialRoute: _routeFor(_active).name,
+                          onGenerateRoute: _onGenerateRoute,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -19,6 +19,7 @@ import 'package:digib00age/services/matched_copies.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
+import 'package:digib00age/widgets/app_header.dart' show SearchHook;
 import 'package:digib00age/widgets/folder_tile.dart';
 import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/local_file_panel.dart';
@@ -167,6 +168,7 @@ void main() {
       matches: page.matches,
     );
     page.copies = copies;
+    final hook = SearchHook();
     final service = LocalFilesService(
       folders: page.folders,
       settings: settings,
@@ -181,7 +183,13 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: buildDarkTheme(),
       home: Scaffold(
-        body: LocalFilesScreen(
+        // The header's search button, as the shell draws it.
+        body: Column(children: [
+          IconButton(
+              tooltip: 'Search',
+              icon: const Icon(Icons.search),
+              onPressed: () => hook.open?.call()),
+          Expanded(child: LocalFilesScreen(
           folders: page.folders,
           service: service,
           matcher: MatchService(
@@ -202,10 +210,11 @@ void main() {
           onOpenIssue: page.opened.add,
           onRead: page.read.add,
           onAddFile: canPick ? () => page.picks++ : null,
-          onSettingsReturn: () {},
+          searchHook: hook,
           onRetry: () => page.retries++,
           mover: page.mover,
-        ),
+        )),
+        ]),
       ),
     ));
     await tester.pumpAndSettle();

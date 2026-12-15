@@ -1,8 +1,8 @@
-// The side menu, as drawn in the approved mock-up: Home, All, Singles, Series, then Unread, Reading, Read, then
-// one entry for each of the server's Libraries tabs. There is no Local files entry here: that is in the File menu.
+// The side menu, as drawn in the approved mock-up: Home, All, Singles, Series, then Unread, Reading, Read and Local files,
+// then one entry for each of the server's Libraries tabs. It opens under the header, whose button collapses it.
 import type { ComponentChildren } from 'preact';
 import type { LibraryTab } from '../../../shared/types.ts';
-import { BookIcon, FolderIcon, GridIcon, HomeIcon, LayersIcon, ServerIcon, SidebarIcon } from './icons.tsx';
+import { BookIcon, FolderIcon, GridIcon, HomeIcon, LayersIcon, ServerIcon } from './icons.tsx';
 import { HOME, LOCAL, menuScreen, sameScreen, tabGlyph } from './screens.ts';
 import type { BrowseList, Screen } from './screens.ts';
 
@@ -15,7 +15,6 @@ interface Props {
   /** No server is set: the menu is only Local files, with a way to connect (board 29). */
   noServer?: boolean;
   onConnect?(): void;
-  onToggle(): void;
   onSelect(screen: Screen): void;
 }
 
@@ -23,19 +22,19 @@ function Entry(props: { label: string; active: boolean; enabled: boolean; collap
   return (
     <button
       type="button"
-      class={`side-entry${props.active ? ' active' : ''}`}
+      class={`side-entry${props.active ? ' active' : ''}${props.children ? '' : ' plain'}`}
       disabled={!props.enabled}
       aria-current={props.active ? 'page' : undefined}
       title={props.collapsed ? props.label : undefined}
       onClick={props.onClick}
     >
-      <span class="side-glyph">{props.children}</span>
+      {props.children && <span class="side-glyph">{props.children}</span>}
       {!props.collapsed && <span class="side-label">{props.label}</span>}
     </button>
   );
 }
 
-export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect, onToggle, onSelect }: Props) {
+export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect, onSelect }: Props) {
   const entry = (label: string, screen: Screen, glyph: ComponentChildren) => (
     <Entry label={label} active={sameScreen(menuScreen(active), screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
       {glyph}
@@ -45,15 +44,6 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect
 
   return (
     <nav class={`side-menu${collapsed ? ' collapsed' : ''}`} aria-label="Library">
-      <button
-        type="button"
-        class="side-toggle"
-        aria-label={collapsed ? 'Expand the side menu' : 'Collapse the side menu'}
-        aria-expanded={!collapsed}
-        onClick={onToggle}
-      >
-        <SidebarIcon />
-      </button>
       {noServer ? (
         <>
           <Entry label="Local files" active enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
@@ -85,6 +75,9 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect
       {list('Unread', 'unread', '○')}
       {list('Reading', 'reading', '◐')}
       {list('Read', 'read', '✓')}
+      <Entry label="Local files" active={sameScreen(menuScreen(active), LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
+        <FolderIcon size={18} />
+      </Entry>
       {tabs.length > 0 && (
         <>
           <hr />
@@ -98,7 +91,7 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect
               collapsed={collapsed}
               onClick={() => onSelect({ kind: 'library', tab })}
             >
-              <span class="side-circle">{tabGlyph(tab.name)}</span>
+              {collapsed && <span class="side-circle">{tabGlyph(tab.name)}</span>}
             </Entry>
           ))}
         </>

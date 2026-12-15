@@ -1,8 +1,11 @@
 // Persistent left nav rail (design_handoff_tablet_app/README.md §"Nav rail").
-// Collapsed 64px / expanded 196px, animates over 180ms.
+// Collapsed 64px / expanded 196px, animates over 180ms. It opens under the header (app_header.dart), whose button
+// collapses it. Without the server there is only Local files, drawn as the tablet.
 import 'package:flutter/material.dart';
 import '../models/custom_tab.dart';
+import '../theme/icons.g.dart';
 import '../theme/tokens.dart';
+import 'dig_icon.dart';
 
 enum NavKind { home, all, singles, series, unread, reading, read, local, library }
 
@@ -14,9 +17,8 @@ class NavRail extends StatelessWidget {
   final bool collapsed;
   final NavTarget active;
   final List<CustomTabInfo> customTabs;
-  /// While false, everything but Local files is dimmed and can't be chosen.
+  /// While false (no server, or one that doesn't answer) the rail is only Local files.
   final bool online;
-  final VoidCallback onToggle;
   final void Function(NavTarget target) onSelect;
 
   const NavRail({
@@ -25,7 +27,6 @@ class NavRail extends StatelessWidget {
     required this.active,
     required this.customTabs,
     this.online = true,
-    required this.onToggle,
     required this.onSelect,
   });
 
@@ -48,66 +49,58 @@ class NavRail extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _ToggleButton(onTap: onToggle),
-            const SizedBox(height: 4),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.home),
-              enabled: online,
-              icon: Icons.home_outlined,
-              label: 'Home',
-              onTap: () => onSelect((kind: NavKind.home, tabId: null)),
-            ),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.all),
-              enabled: online,
-              icon: Icons.grid_view_outlined,
-              label: 'All',
-              onTap: () => onSelect((kind: NavKind.all, tabId: null)),
-            ),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.singles),
-              enabled: online,
-              icon: Icons.menu_book_outlined,
-              label: 'Singles',
-              onTap: () => onSelect((kind: NavKind.singles, tabId: null)),
-            ),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.series),
-              enabled: online,
-              icon: Icons.layers_outlined,
-              label: 'Series',
-              onTap: () => onSelect((kind: NavKind.series, tabId: null)),
-            ),
-            _Divider(collapsed: collapsed),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.unread),
-              enabled: online,
-              glyph: '○',
-              label: 'Unread',
-              onTap: () => onSelect((kind: NavKind.unread, tabId: null)),
-            ),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.reading),
-              enabled: online,
-              glyph: '◐',
-              label: 'Reading',
-              onTap: () => onSelect((kind: NavKind.reading, tabId: null)),
-            ),
-            _Row(
-              collapsed: collapsed,
-              active: _isActive(NavKind.read),
-              enabled: online,
-              glyph: '✓',
-              label: 'Read',
-              onTap: () => onSelect((kind: NavKind.read, tabId: null)),
-            ),
-            _Divider(collapsed: collapsed),
+            if (online) ...[
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.home),
+                svg: DigIcons.home,
+                label: 'Home',
+                onTap: () => onSelect((kind: NavKind.home, tabId: null)),
+              ),
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.all),
+                svg: DigIcons.grid,
+                label: 'All',
+                onTap: () => onSelect((kind: NavKind.all, tabId: null)),
+              ),
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.singles),
+                svg: DigIcons.book,
+                label: 'Singles',
+                onTap: () => onSelect((kind: NavKind.singles, tabId: null)),
+              ),
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.series),
+                svg: DigIcons.layers,
+                label: 'Series',
+                onTap: () => onSelect((kind: NavKind.series, tabId: null)),
+              ),
+              _Divider(collapsed: collapsed),
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.unread),
+                glyph: '○',
+                label: 'Unread',
+                onTap: () => onSelect((kind: NavKind.unread, tabId: null)),
+              ),
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.reading),
+                glyph: '◐',
+                label: 'Reading',
+                onTap: () => onSelect((kind: NavKind.reading, tabId: null)),
+              ),
+              _Row(
+                collapsed: collapsed,
+                active: _isActive(NavKind.read),
+                glyph: '✓',
+                label: 'Read',
+                onTap: () => onSelect((kind: NavKind.read, tabId: null)),
+              ),
+            ],
             _Row(
               collapsed: collapsed,
               active: _isActive(NavKind.local),
@@ -115,7 +108,7 @@ class NavRail extends StatelessWidget {
               label: 'Local files',
               onTap: () => onSelect((kind: NavKind.local, tabId: null)),
             ),
-            if (customTabs.isNotEmpty) ...[
+            if (online && customTabs.isNotEmpty) ...[
               _Divider(collapsed: collapsed),
               if (!collapsed)
                 Padding(
@@ -127,28 +120,11 @@ class NavRail extends StatelessWidget {
                   collapsed: collapsed,
                   active: _isActive(NavKind.library, tabId: tab.id),
                   tab: tab,
-                  enabled: online,
                   onTap: () => onSelect((kind: NavKind.library, tabId: tab.id)),
                 ),
             ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ToggleButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _ToggleButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 36,
-      child: IconButton(
-        onPressed: onTap,
-        icon: Icon(Icons.view_sidebar_outlined, size: 18, color: AppColors.of(context).textMuted),
       ),
     );
   }
@@ -168,57 +144,47 @@ class _Divider extends StatelessWidget {
   }
 }
 
-// The space around a row, dimmed while it can't be chosen.
-class _Choice extends StatelessWidget {
-  final bool enabled;
-  final Widget child;
-  const _Choice({required this.enabled, required this.child});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 2),
-        child: Opacity(opacity: enabled ? 1 : 0.38, child: child),
-      );
-}
-
 class _Row extends StatelessWidget {
   final bool collapsed;
   final bool active;
   final IconData? icon;
+  /// One of the shared drawings (DigIcons).
+  final String? svg;
   final String? glyph;
   final String label;
   final VoidCallback onTap;
-  final bool enabled;
 
   const _Row({
     required this.collapsed,
     required this.active,
     this.icon,
+    this.svg,
     this.glyph,
     required this.label,
     required this.onTap,
-    this.enabled = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final fg = active ? colors.accent : colors.textSecondary;
-    final iconWidget = icon != null
+    final iconWidget = svg != null
+        ? DigIcon(svg!, size: 19, color: fg)
+        : icon != null
         ? Icon(icon, size: 19, color: fg)
         : SizedBox(
             width: 19,
             child: Text(glyph!, textAlign: TextAlign.center, style: TextStyle(color: fg, fontSize: 15, height: 1)),
           );
 
-    return _Choice(
-      enabled: enabled,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: active ? colors.accentTint : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
-          onTap: enabled ? onTap : null,
+          onTap: onTap,
           child: Padding(
             padding: collapsed
                 ? const EdgeInsets.symmetric(vertical: 10)
@@ -250,27 +216,25 @@ class _LibraryRow extends StatelessWidget {
   final bool active;
   final CustomTabInfo tab;
   final VoidCallback onTap;
-  final bool enabled;
 
   const _LibraryRow({
     required this.collapsed,
     required this.active,
     required this.tab,
     required this.onTap,
-    required this.enabled,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return _Choice(
-      enabled: enabled,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: active ? colors.accentTint : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
-          onTap: enabled ? onTap : null,
+          onTap: onTap,
           child: Padding(
             padding: collapsed
                 ? const EdgeInsets.symmetric(vertical: 8)

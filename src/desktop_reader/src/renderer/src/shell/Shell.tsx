@@ -219,7 +219,20 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   }
 
   return (
-    <div class="shell">
+    <div class="shell framed">
+      <TopBar
+        placeholder={searchPlaceholder(shown)}
+        value={search}
+        enabled={usable || shown.kind === 'local'}
+        focusRequest={focusRequest}
+        collapsed={collapsed}
+        homeEnabled={usable}
+        onToggle={toggleMenu}
+        onHome={() => select(HOME)}
+        onSettings={() => setSettingsOpen(true)}
+        onChange={setSearch}
+      />
+      <div class="shell-body">
       <SideMenu
         collapsed={collapsed}
         active={shown}
@@ -227,17 +240,9 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
         enabled={usable}
         noServer={noServer}
         onConnect={() => setSettingsOpen(true)}
-        onToggle={toggleMenu}
         onSelect={select}
       />
       <div class="main">
-        <TopBar
-          placeholder={searchPlaceholder(shown)}
-          value={search}
-          enabled={usable || shown.kind === 'local'}
-          focusRequest={focusRequest}
-          onChange={setSearch}
-        />
         <main class="screen" ref={scroller}>
           {top && (
             <DetailPage
@@ -274,6 +279,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
           />
           </div>
         </main>
+      </div>
       </div>
       {settingsOpen && settings && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
       {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
