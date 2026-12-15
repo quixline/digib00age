@@ -117,9 +117,6 @@
   "src/flutter_app/lib/widgets/blurred_backdrop.dart": {
     "colors.black": 1
   },
-  "src/flutter_app/lib/widgets/comic_page_view.dart": {
-    "colors.white24": 3
-  },
   "src/flutter_app/lib/widgets/comic_search_delegate.dart": {
     "colors.white38": 2,
     "colors.redaccent": 1

@@ -4,10 +4,25 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_cbz_service.dart';
 import '../services/unpacked_page_image.dart';
 import 'comic_page_image.dart';
+import 'fitted_page.dart';
 import 'page_scroll_list.dart';
+import 'reader_fit.dart';
 import 'reader_zoom.dart';
 
 enum ReadingMode { scroll, page }
+
+extension ReadingModeFit on ReadingMode {
+  /// What a mode starts on: a page at a time fits the page, a column fits the
+  /// width. Each mode keeps its own fit (v2.13 Item 7).
+  ReaderFit get defaultFit =>
+      this == ReadingMode.scroll ? ReaderFit.width : ReaderFit.page;
+}
+
+// An attempt to go on past the last page: a swipe in page mode, a scroll down
+// in scroll mode (not sideways along a page wider than the screen).
+bool _pastTheEnd(OverscrollNotification n, ReadingMode mode) =>
+    n.overscroll > 0 &&
+    (mode == ReadingMode.page || n.metrics.axis == Axis.vertical);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Server-mode reader (URL-based pages)
@@ -16,6 +31,8 @@ enum ReadingMode { scroll, page }
 class ComicPageView extends StatefulWidget {
   final List<String> pageUrls;
   final ReadingMode mode;
+  // How big a page is drawn; null is the mode's own start (ReadingMode.defaultFit).
+  final ReaderFit? fit;
   final int initialPage;
   final ValueChanged<int> onPageChanged;
   // Fired when the reader tries to go past the last page — a forward swipe
@@ -34,6 +51,7 @@ class ComicPageView extends StatefulWidget {
     super.key,
     required this.pageUrls,
     required this.mode,
+    this.fit,
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
@@ -45,7 +63,8 @@ class ComicPageView extends StatefulWidget {
   State<ComicPageView> createState() => ComicPageViewState();
 }
 
-class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
+class ComicPageViewState extends State<ComicPageView>
+    with ReaderZoom, PageFitting {
   late PageController _pageController;
   late ScrollController _scrollController;
 
@@ -57,6 +76,14 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
   String? _sharpUrl;
   late int _page = widget.initialPage;
   final _listKey = GlobalKey<PageScrollListState>();
+
+  ReaderFit _fitOf(ComicPageView w) => w.fit ?? w.mode.defaultFit;
+
+  @override
+  ReaderFit get currentFit => _fitOf(widget);
+
+  @override
+  int get visiblePageIndex => _visiblePage;
 
   @override
   void initState() {
@@ -77,6 +104,7 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
   void didUpdateWidget(ComicPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mode != widget.mode) {
+      _page = widget.initialPage;
       if (widget.mode == ReadingMode.page) {
         _openPageModeAtCurrentPage();
       }
@@ -84,14 +112,30 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadAhead();
       });
+    } else if (_fitOf(oldWidget) != currentFit) {
+      _fitChanged();
     }
+  }
+
+  // A change of fit keeps the page being read at the top of the window.
+  void _fitChanged() {
+    resetZoom();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.mode == ReadingMode.scroll) {
+        if (sideways.hasClients) sideways.jumpTo(0);
+        _listKey.currentState?.jumpTo(_page);
+      }
+      _loadAhead();
+    });
   }
 
   // ── Page images ───────────────────────────────────────────────────────────
 
   ImageProvider _pageImage(String url) {
     final source = widget.pageSource(url);
-    if (url == _sharpUrl) return source;
+    // Actual size needs the picture's own pixels.
+    if (url == _sharpUrl || currentFit == ReaderFit.actual) return source;
     return ResizeImage(source, width: _decodeWidth);
   }
 
@@ -204,9 +248,11 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
 
   void jumpToPage(int page) {
     resetZoom();
+    _page = page;
     if (widget.mode == ReadingMode.page) {
       _pageController.jumpToPage(page);
     } else {
+      if (sideways.hasClients) sideways.jumpTo(0);
       _listKey.currentState?.jumpTo(page);
     }
   }
@@ -237,7 +283,7 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
     if (widget.onOverscrollNext == null) return child;
     return NotificationListener<OverscrollNotification>(
       onNotification: (notification) {
-        if (notification.overscroll > 0) widget.onOverscrollNext!();
+        if (_pastTheEnd(notification, widget.mode)) widget.onOverscrollNext!();
         return false;
       },
       child: child,
@@ -252,20 +298,26 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
       scaleEnabled: false,
       // Pan is only the viewer's while zoomed, so an unzoomed drag scrolls.
       panEnabled: zoomed && !pinching,
-      child: PageScrollList(
-        key: _listKey,
-        controller: _scrollController,
-        physics: pinching ? const NeverScrollableScrollPhysics() : null,
-        itemCount: urls.length,
-        initialIndex: widget.initialPage,
-        onIndexChanged: (i) => widget.onPageChanged(i),
-        itemBuilder: (context, i) => ComicPageImage(
-          key: ValueKey(urls[i]),
-          image: _pageImage(urls[i]),
-          fit: BoxFit.fitWidth,
-          width: double.infinity,
-          placeholder: const _ScrollPlaceholder(),
-          error: const _ScrollError(),
+      child: LayoutBuilder(
+        builder: (context, constraints) => scrollColumn(
+          constraints,
+          PageScrollList(
+            key: _listKey,
+            controller: _scrollController,
+            physics: pinching ? const NeverScrollableScrollPhysics() : null,
+            itemCount: urls.length,
+            initialIndex: widget.initialPage,
+            onIndexChanged: (i) {
+              _page = i;
+              widget.onPageChanged(i);
+            },
+            itemBuilder: (context, i) => scrollPage(
+              constraints,
+              i,
+              _pageImage(urls[i]),
+              key: ValueKey(urls[i]),
+            ),
+          ),
         ),
       ),
     );
@@ -274,8 +326,11 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
   Widget _buildPageMode() {
     return PageView.builder(
       controller: _pageController,
-      // Zoomed, a drag moves around the page rather than turning it.
-      physics: zoomed || pinching ? const NeverScrollableScrollPhysics() : null,
+      // Zoomed, or with a page bigger than the screen, a drag moves around the
+      // page rather than turning it.
+      physics: zoomed || pinching || pageOverflows
+          ? const NeverScrollableScrollPhysics()
+          : null,
       itemCount: widget.pageUrls.length,
       onPageChanged: (p) {
         _page = p;
@@ -286,49 +341,16 @@ class ComicPageViewState extends State<ComicPageView> with ReaderZoom {
       itemBuilder: (context, i) => LayoutBuilder(
         builder: (context, constraints) {
           _pageConstraints = constraints;
-          return InteractiveViewer(
-            transformationController: zoomController,
-            maxScale: ReaderZoom.maxZoom,
-            scaleEnabled: false,
-            panEnabled: !pinching,
-            child: ComicPageImage(
-              key: ValueKey(widget.pageUrls[i]),
-              image: _pageImage(widget.pageUrls[i]),
-              fit: BoxFit.contain,
-              placeholder: const Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              error: const Center(
-                child: Icon(Icons.broken_image, color: Colors.white24, size: 64),
-              ),
-            ),
+          return fittedPage(
+            constraints,
+            i,
+            _pageImage(widget.pageUrls[i]),
+            key: ValueKey(widget.pageUrls[i]),
           );
         },
       ),
     );
   }
-}
-
-// What stands in a page's place in scroll mode until it arrives, or if it
-// can't be shown.
-class _ScrollPlaceholder extends StatelessWidget {
-  const _ScrollPlaceholder();
-
-  @override
-  Widget build(BuildContext context) => const AspectRatio(
-        aspectRatio: 0.67,
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
-}
-
-class _ScrollError extends StatelessWidget {
-  const _ScrollError();
-
-  @override
-  Widget build(BuildContext context) => const AspectRatio(
-        aspectRatio: 0.67,
-        child: Icon(Icons.broken_image, color: Colors.white24, size: 48),
-      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -340,6 +362,8 @@ class LocalComicPageView extends StatefulWidget {
   final LocalCbzService localCbz;
   final int pageCount;
   final ReadingMode mode;
+  // See ComicPageView.fit.
+  final ReaderFit? fit;
   final int initialPage;
   final ValueChanged<int> onPageChanged;
   // See ComicPageView.onOverscrollNext — same meaning, same detection.
@@ -354,6 +378,7 @@ class LocalComicPageView extends StatefulWidget {
     required this.localCbz,
     required this.pageCount,
     required this.mode,
+    this.fit,
     required this.initialPage,
     required this.onPageChanged,
     this.onOverscrollNext,
@@ -364,12 +389,29 @@ class LocalComicPageView extends StatefulWidget {
   State<LocalComicPageView> createState() => LocalComicPageViewState();
 }
 
-class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom {
+class LocalComicPageViewState extends State<LocalComicPageView>
+    with ReaderZoom, PageFitting {
   late PageController _pageController;
   late ScrollController _scrollController;
 
   BoxConstraints? _pageConstraints;
   final _listKey = GlobalKey<PageScrollListState>();
+  late int _page = widget.initialPage;
+
+  ReaderFit _fitOf(LocalComicPageView w) => w.fit ?? w.mode.defaultFit;
+
+  @override
+  ReaderFit get currentFit => _fitOf(widget);
+
+  // The page on screen in page mode. The controller is the authority once
+  // attached: after a mode switch it may not match the last reported page.
+  @override
+  int get visiblePageIndex {
+    if (_pageController.hasClients && _pageController.position.hasContentDimensions) {
+      return _pageController.page!.round();
+    }
+    return _page;
+  }
 
   @override
   void initState() {
@@ -385,9 +427,22 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
   @override
   void didUpdateWidget(LocalComicPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.mode != widget.mode && widget.mode == ReadingMode.page) {
-      _pageController.dispose();
-      _pageController = _newPageController();
+    if (oldWidget.mode != widget.mode) {
+      _page = widget.initialPage;
+      if (widget.mode == ReadingMode.page) {
+        _pageController.dispose();
+        _pageController = _newPageController();
+      }
+    } else if (_fitOf(oldWidget) != currentFit) {
+      // A change of fit keeps the page being read at the top of the window.
+      resetZoom();
+      if (widget.mode == ReadingMode.scroll) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (sideways.hasClients) sideways.jumpTo(0);
+          _listKey.currentState?.jumpTo(_page);
+        });
+      }
     }
   }
 
@@ -440,9 +495,11 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
 
   void jumpToPage(int page) {
     resetZoom();
+    _page = page;
     if (widget.mode == ReadingMode.page) {
       _pageController.jumpToPage(page);
     } else {
+      if (sideways.hasClients) sideways.jumpTo(0);
       _listKey.currentState?.jumpTo(page);
     }
   }
@@ -487,7 +544,7 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
     if (widget.onOverscrollNext == null) return child;
     return NotificationListener<OverscrollNotification>(
       onNotification: (notification) {
-        if (notification.overscroll > 0) widget.onOverscrollNext!();
+        if (_pastTheEnd(notification, widget.mode)) widget.onOverscrollNext!();
         return false;
       },
       child: child,
@@ -499,12 +556,14 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
     // A CBR's pages are unpacked first, so each waits for its page (v2.9
     // Item 4); a CBZ's are in hand at once.
     final unpacked = widget.localCbz.pagesAreAsync(widget.filePath);
-    ImageProvider pageImage(int i) => ResizeImage(
-          unpacked
-              ? UnpackedPageImage(widget.localCbz, widget.filePath, i)
-              : MemoryImage(_pageAt(i)),
-          width: cacheWidth,
-        );
+    final actual = currentFit == ReaderFit.actual;
+    ImageProvider pageImage(int i) {
+      final ImageProvider source = unpacked
+          ? UnpackedPageImage(widget.localCbz, widget.filePath, i)
+          : MemoryImage(_pageAt(i));
+      // Actual size needs the picture's own pixels.
+      return actual ? source : ResizeImage(source, width: cacheWidth);
+    }
 
     if (widget.mode == ReadingMode.scroll) {
       return InteractiveViewer(
@@ -512,21 +571,24 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
         maxScale: ReaderZoom.maxZoom,
         scaleEnabled: false,
         panEnabled: zoomed && !pinching,
-        child: PageScrollList(
-          key: _listKey,
-          controller: _scrollController,
-          physics: pinching ? const NeverScrollableScrollPhysics() : null,
-          itemCount: widget.pageCount,
-          initialIndex: widget.initialPage,
-          onIndexChanged: (i) => widget.onPageChanged(i),
-          // A page takes up room before it is decoded; at no height the list
-          // would build, and decode, far more pages than are on screen.
-          itemBuilder: (context, i) => ComicPageImage(
-            image: pageImage(i),
-            fit: BoxFit.fitWidth,
-            width: double.infinity,
-            placeholder: const _ScrollPlaceholder(),
-            error: const _ScrollError(),
+        child: LayoutBuilder(
+          builder: (context, constraints) => scrollColumn(
+            constraints,
+            PageScrollList(
+              key: _listKey,
+              controller: _scrollController,
+              physics: pinching ? const NeverScrollableScrollPhysics() : null,
+              itemCount: widget.pageCount,
+              initialIndex: widget.initialPage,
+              onIndexChanged: (i) {
+                _page = i;
+                widget.onPageChanged(i);
+              },
+              // A page takes up room before it is decoded; at no height the list
+              // would build, and decode, far more pages than are on screen.
+              itemBuilder: (context, i) =>
+                  scrollPage(constraints, i, pageImage(i)),
+            ),
           ),
         ),
       );
@@ -534,35 +596,21 @@ class LocalComicPageViewState extends State<LocalComicPageView> with ReaderZoom 
 
     return PageView.builder(
       controller: _pageController,
-      physics: zoomed || pinching ? const NeverScrollableScrollPhysics() : null,
+      // Zoomed, or with a page bigger than the screen, a drag moves around the
+      // page rather than turning it.
+      physics: zoomed || pinching || pageOverflows
+          ? const NeverScrollableScrollPhysics()
+          : null,
       itemCount: widget.pageCount,
       onPageChanged: (p) {
+        _page = p;
         resetZoom();
         widget.onPageChanged(p);
       },
       itemBuilder: (context, i) => LayoutBuilder(
         builder: (context, constraints) {
           _pageConstraints = constraints;
-          return InteractiveViewer(
-            transformationController: zoomController,
-            maxScale: ReaderZoom.maxZoom,
-            scaleEnabled: false,
-            panEnabled: !pinching,
-            child: unpacked
-                ? ComicPageImage(
-                    image: pageImage(i),
-                    fit: BoxFit.contain,
-                    placeholder: const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    error: const Center(
-                      child: Icon(Icons.broken_image,
-                          color: Colors.white24, size: 64),
-                    ),
-                  )
-                : Image.memory(_pageAt(i),
-                    fit: BoxFit.contain, cacheWidth: cacheWidth),
-          );
+          return fittedPage(constraints, i, pageImage(i));
         },
       ),
     );

@@ -36,6 +36,10 @@ mixin ReaderZoom<T extends StatefulWidget> on State<T> {
   /// The view has moved and no finger is on the screen.
   void onZoomSettled() {}
 
+  /// How big what is being zoomed is when not zoomed: the area it is shown in,
+  /// unless a page may be bigger than that (a fit that overflows the screen).
+  Size zoomContentSize(Size area) => area;
+
   void resetZoom() => zoomController.value = Matrix4.identity();
 
   void _zoomMoved() {
@@ -66,10 +70,11 @@ mixin ReaderZoom<T extends StatefulWidget> on State<T> {
     final scale = (_startScale * (a - b).distance / _startSpread).clamp(1.0, maxZoom);
     // Keep the held point under the fingers, without leaving a gap at any edge.
     final wanted = (a + b) / 2 - _held * scale;
+    final content = zoomContentSize(size);
     zoomController.value = Matrix4.diagonal3Values(scale, scale, 1)
       ..setTranslationRaw(
-        wanted.dx.clamp(math.min(0.0, size.width * (1 - scale)), 0.0),
-        wanted.dy.clamp(math.min(0.0, size.height * (1 - scale)), 0.0),
+        wanted.dx.clamp(math.min(0.0, size.width - content.width * scale), 0.0),
+        wanted.dy.clamp(math.min(0.0, size.height - content.height * scale), 0.0),
         0,
       );
   }

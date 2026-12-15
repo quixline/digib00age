@@ -22,6 +22,7 @@ import '../models/matched_issue.dart';
 import '../services/issue_check.dart';
 import '../services/next_issue.dart';
 import '../widgets/comic_page_view.dart';
+import '../widgets/reader_fit.dart';
 import '../widgets/download_notices.dart';
 import '../widgets/toolbar_overlay.dart';
 import '../widgets/unreadable_message.dart';
@@ -59,6 +60,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   String? _error;
   int _currentPage = 0;
   late ReadingMode _mode;
+  // Each mode keeps its own fit, for this comic only (v2.13 Item 7).
+  final _fits = {for (final m in ReadingMode.values) m: m.defaultFit};
   bool _zoomed = false;
 
   @override
@@ -133,6 +136,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
     widget.settings.readingMode = m.name;
     _pageViewKey.currentState?.resetZoom();
   }
+
+  void _onFitChanged(ReaderFit fit) => setState(() => _fits[_mode] = fit);
 
   void _onPrevPage() => _pageViewKey.currentState?.prevPage();
 
@@ -219,6 +224,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
             pageCount: pageCount,
             mode: _mode,
             onModeChanged: _onModeChanged,
+            fit: _fits[_mode]!,
+            onFitChanged: _onFitChanged,
             onSliderChanged: (v) {
               _sliderMoved = true;
               setState(() => _currentPage = v);
@@ -230,6 +237,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
             key: _pageViewKey,
             pageUrls: _pageUrls,
             mode: _mode,
+            fit: _fits[_mode],
             initialPage: _currentPage,
             onPageChanged: _onPageChanged,
             onOverscrollNext: _handleOverscrollNext,
@@ -360,6 +368,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
   bool _holding = false;
   int _currentPage = 0;
   late ReadingMode _mode;
+  // See _ReaderScreenState._fits.
+  final _fits = {for (final m in ReadingMode.values) m: m.defaultFit};
   bool _zoomed = false;
   bool _downloading = false;
   // The saved place of a file that isn't a download; null if it couldn't be
@@ -693,6 +703,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
     _pageViewKey.currentState?.resetZoom();
   }
 
+  void _onFitChanged(ReaderFit fit) => setState(() => _fits[_mode] = fit);
+
   void _onPrevPage() => _pageViewKey.currentState?.prevPage();
 
   // See ReaderScreen._onNextPage — same fix, same reasoning: only offer the
@@ -814,6 +826,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             pageCount: pageCount,
             mode: _mode,
             onModeChanged: _onModeChanged,
+            fit: _fits[_mode]!,
+            onFitChanged: _onFitChanged,
             onSliderChanged: (v) {
               _sliderMoved = true;
               setState(() => _currentPage = v);
@@ -827,7 +841,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             localCbz: widget.localCbz,
             pageCount: pageCount,
             mode: _mode,
-              initialPage: _currentPage,
+            fit: _fits[_mode],
+            initialPage: _currentPage,
             onPageChanged: _onPageChanged,
             onOverscrollNext: _handleOverscrollNext,
             onZoomChanged: (z) => setState(() => _zoomed = z),
@@ -905,6 +920,8 @@ class _BottomBar extends StatelessWidget {
   final int pageCount;
   final ReadingMode mode;
   final ValueChanged<ReadingMode> onModeChanged;
+  final ReaderFit fit;
+  final ValueChanged<ReaderFit> onFitChanged;
   final ValueChanged<int> onSliderChanged;
   final VoidCallback onSliderReleased;
 
@@ -913,6 +930,8 @@ class _BottomBar extends StatelessWidget {
     required this.pageCount,
     required this.mode,
     required this.onModeChanged,
+    required this.fit,
+    required this.onFitChanged,
     required this.onSliderChanged,
     required this.onSliderReleased,
   });
@@ -946,32 +965,157 @@ class _BottomBar extends StatelessWidget {
               onChangeEnd: (_) => onSliderReleased(),
             ),
           const SizedBox(height: 4),
-          // Mode toggle — segmented pill control
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white24),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _ModeButton(
-                  icon: Icons.swap_vert,
-                  label: 'Scroll',
-                  selected: mode == ReadingMode.scroll,
-                  onTap: () => onModeChanged(ReadingMode.scroll),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Mode toggle — segmented pill control
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: Colors.white24),
                 ),
-                _ModeButton(
-                  icon: Icons.chrome_reader_mode,
-                  label: 'Page',
-                  selected: mode == ReadingMode.page,
-                  onTap: () => onModeChanged(ReadingMode.page),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ModeButton(
+                      icon: Icons.swap_vert,
+                      label: 'Scroll',
+                      selected: mode == ReadingMode.scroll,
+                      onTap: () => onModeChanged(ReadingMode.scroll),
+                    ),
+                    _ModeButton(
+                      icon: Icons.chrome_reader_mode,
+                      label: 'Page',
+                      selected: mode == ReadingMode.page,
+                      onTap: () => onModeChanged(ReadingMode.page),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 14),
+              _FitPill(fit: fit, onChanged: onFitChanged),
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The fit in use, which opens the four choices upward when tapped.
+class _FitPill extends StatefulWidget {
+  final ReaderFit fit;
+  final ValueChanged<ReaderFit> onChanged;
+
+  const _FitPill({required this.fit, required this.onChanged});
+
+  @override
+  State<_FitPill> createState() => _FitPillState();
+}
+
+class _FitPillState extends State<_FitPill> {
+  static const _rowHeight = 48.0;
+  static const _menuWidth = 224.0;
+  bool _open = false;
+
+  Future<void> _show() async {
+    final pill = context.findRenderObject()! as RenderBox;
+    final screen =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final corner = pill.localToGlobal(Offset.zero, ancestor: screen);
+    final height = ReaderFit.values.length * _rowHeight + 8;
+    final menu = Rect.fromLTWH(corner.dx, corner.dy - height - 8, _menuWidth, height);
+    const colours = AppColors.dark;
+    setState(() => _open = true);
+    final chosen = await showMenu<ReaderFit>(
+      context: context,
+      position: RelativeRect.fromRect(menu, Offset.zero & screen.size),
+      constraints: const BoxConstraints.tightFor(width: _menuWidth),
+      color: colours.surfaceRaised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colours.borderStrong),
+      ),
+      menuPadding: const EdgeInsets.all(4),
+      items: [
+        for (final fit in ReaderFit.values)
+          PopupMenuItem<ReaderFit>(
+            value: fit,
+            height: _rowHeight,
+            padding: EdgeInsets.zero,
+            child: Container(
+              height: _rowHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: fit == widget.fit
+                    ? colours.accent.withValues(alpha: 0.22)
+                    : null,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 30,
+                    child: fit == widget.fit
+                        ? Icon(Icons.check, size: 18, color: colours.accentHover)
+                        : null,
+                  ),
+                  Flexible(
+                    child: Text(
+                      fit.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: colours.textPrimary,
+                        fontWeight:
+                            fit == widget.fit ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+    if (mounted) setState(() => _open = false);
+    if (chosen != null && chosen != widget.fit) widget.onChanged(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The reader is dark whatever the theme: the dark palette's own colours.
+    const colours = AppColors.dark;
+    return GestureDetector(
+      onTap: _show,
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        decoration: BoxDecoration(
+          color: colours.textPrimary.withValues(alpha: _open ? 0.22 : 0.1),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: colours.borderStrong),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.fit.label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: colours.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              _open ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+              size: 20,
+              color: colours.textPrimary,
+            ),
+          ],
+        ),
       ),
     );
   }
