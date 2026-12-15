@@ -14,6 +14,8 @@ interface Props {
   enabled: boolean;
   /** No server is set: the menu is only Local files, with a way to connect (board 29). */
   noServer?: boolean;
+  /** A server is set but doesn't answer: like no server, the menu is only Local files (and no Connect block). */
+  offline?: boolean;
   onConnect?(): void;
   onSelect(screen: Screen): void;
 }
@@ -34,7 +36,7 @@ function Entry(props: { label: string; active: boolean; enabled: boolean; collap
   );
 }
 
-export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect, onSelect }: Props) {
+export function SideMenu({ collapsed, active, tabs, enabled, noServer, offline, onConnect, onSelect }: Props) {
   const entry = (label: string, screen: Screen, glyph: ComponentChildren) => (
     <Entry label={label} active={sameScreen(menuScreen(active), screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
       {glyph}
@@ -44,7 +46,11 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect
 
   return (
     <nav class={`side-menu${collapsed ? ' collapsed' : ''}`} aria-label="Library">
-      {noServer ? (
+      {offline && !noServer ? (
+        <Entry label="Local files" active={sameScreen(menuScreen(active), LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
+          <FolderIcon size={18} />
+        </Entry>
+      ) : noServer ? (
         <>
           <Entry label="Local files" active enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
             <FolderIcon size={18} />
@@ -75,6 +81,7 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, onConnect
       {list('Unread', 'unread', '○')}
       {list('Reading', 'reading', '◐')}
       {list('Read', 'read', '✓')}
+      <hr />
       <Entry label="Local files" active={sameScreen(menuScreen(active), LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
         <FolderIcon size={18} />
       </Entry>

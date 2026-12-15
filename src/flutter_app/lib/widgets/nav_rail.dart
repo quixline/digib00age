@@ -100,6 +100,7 @@ class NavRail extends StatelessWidget {
                 label: 'Read',
                 onTap: () => onSelect((kind: NavKind.read, tabId: null)),
               ),
+              _Divider(collapsed: collapsed),
             ],
             _Row(
               collapsed: collapsed,

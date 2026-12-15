@@ -239,6 +239,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
         tabs={navigation?.tabs ?? []}
         enabled={usable}
         noServer={noServer}
+        offline={offline}
         onConnect={() => setSettingsOpen(true)}
         onSelect={select}
       />
