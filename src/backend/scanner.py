@@ -740,14 +740,15 @@ def scan_single_file(file_path: str, db: Session, details: dict | None = None,
 
     if existing:
         # UPDATE
+        old_page_count = existing.page_count
+        new_page_count = meta["page_count"]
+        change_type = (
+            f"archive changed (pages: {old_page_count} → {new_page_count})"
+            if new_page_count != old_page_count
+            else "metadata updated"
+        )
         if details is not None:
-            old_page_count = existing.page_count
-            new_page_count = meta["page_count"]
-            details["change_type"] = (
-                f"archive changed (pages: {old_page_count} → {new_page_count})"
-                if new_page_count != old_page_count
-                else "metadata updated"
-            )
+            details["change_type"] = change_type
         _apply_metadata(existing, meta, source, file_path, mtime, file_size)
         db.flush()
         _sync_genres(db, existing, meta["genres"])
@@ -758,6 +759,13 @@ def scan_single_file(file_path: str, db: Session, details: dict | None = None,
         else:
             db.flush()
         _since_scan_count += 1
+        if details is None:
+            # Not from scan_library(), which logs what it finds itself: an
+            # editor save or POST /api/scan/file. Logged here so the Changed
+            # Files log lists the files the tile counts.
+            scan_logs.append_changed_files_entry(
+                Path(file_path).name, change_type, edited=True
+            )
         return "updated"
     else:
         # INSERT

@@ -78,8 +78,19 @@ def append_last_scan_entry(started_at: datetime, finished_at: datetime) -> None:
     append_log_line("last_scan", line)
 
 
-def append_changed_files_entry(filename: str, change_type: str = "metadata updated") -> None:
-    append_log_line("changed_files", f"{filename} — {change_type}")
+# A save made in the app (editor, Processing Tools) is logged the moment it is
+# rescanned, so it carries this mark. The next full scan then finds the file
+# already up to date and has nothing to log for it.
+_EDITED_MARK = " — edited ("
+
+
+def append_changed_files_entry(
+    filename: str, change_type: str = "metadata updated", edited: bool = False
+) -> None:
+    if edited:
+        append_log_line("changed_files", f"{filename}{_EDITED_MARK}{change_type})")
+    else:
+        append_log_line("changed_files", f"{filename} — {change_type}")
 
 
 def append_new_files_entry(filename: str, location: str) -> None:
@@ -116,8 +127,26 @@ def read_recent_log(log_name: str) -> tuple[str, bool]:
 
     for i in range(len(lines) - 1, -1, -1):
         if lines[i].startswith(_SCAN_MARKER_PREFIX):
+            if log_name == "changed_files":
+                return _changed_files_with_earlier_edits(lines, i), True
             return "".join(lines[i:]), True
 
     # No marker found — pre-existing log from before this feature shipped.
     # Fall back to full content rather than hiding history with no way to reach it.
     return "".join(lines), True
+
+
+def _changed_files_with_earlier_edits(lines: list[str], marker_index: int) -> str:
+    """The latest scan's entries, plus the in-app edits made since the scan
+    before it began. Those edits are in the file before this scan's marker, yet
+    the Changed Files tile counts them in this scan's number, so the log has to
+    show them too or the tile and the log disagree."""
+    previous = next(
+        (j for j in range(marker_index - 1, -1, -1)
+         if lines[j].startswith(_SCAN_MARKER_PREFIX)),
+        -1,
+    )
+    earlier_edits = [
+        line for line in lines[previous + 1:marker_index] if _EDITED_MARK in line
+    ]
+    return lines[marker_index] + "".join(earlier_edits) + "".join(lines[marker_index + 1:])
