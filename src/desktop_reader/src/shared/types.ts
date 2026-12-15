@@ -37,8 +37,6 @@ export interface ReaderApi {
   onComicOpened(callback: (comic: OpenComic) => void): () => void;
   /** Called when the View menu asks the reader to do something. */
   onMenuAction(callback: (action: ReaderAction) => void): () => void;
-  /** Tells the app which mode the reader is in, so the menu can grey out what doesn't apply (the Fit items in scroll mode). */
-  setReaderMode(mode: ReadingMode): Promise<void>;
   setFullScreen(on: boolean): Promise<void>;
   isFullScreen(): Promise<boolean>;
   /** Called when the window enters or leaves full screen, by any means. */

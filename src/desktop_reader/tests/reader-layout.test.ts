@@ -13,6 +13,8 @@ import {
   roomToMove,
   scrollFor,
   startAt,
+  typicalPage,
+  DEFAULT_SCROLL_FIT,
   zoneOf,
   zoomAround,
 } from '../src/renderer/src/reader/layout.ts';
@@ -203,6 +205,32 @@ test('a page whose size was guessed keeps the window where it was when the real 
 test('an empty column has no place to keep', () => {
   assert.deepEqual(anchorAt([], [], 100), { page: 0, within: 0 });
   assert.equal(scrollFor({ page: 0, within: 0.5 }, 0, 0), 0);
+});
+
+// --- scroll mode's fit (v2.13 Item 7) ---
+
+test('in scroll mode every page is sized by the fit and the zoom, whatever its own size', () => {
+  const small = { w: 400, h: 600 };
+  const big = { w: 2000, h: 3000 };
+  for (const page of [small, big]) {
+    near(drawnSize('width', 1, view, page).w, 1000, 'fit width: as wide as the window');
+    near(drawnSize('height', 1, view, page).h, 600, 'fit height: as tall as the window');
+    const whole = drawnSize('page', 1, view, page);
+    assert.ok(whole.w <= 1000 + 1e-6 && whole.h <= 600 + 1e-6, 'fit page: the whole page in the window');
+    assert.deepEqual(drawnSize('actual', 1, view, page), page);
+    near(drawnSize('width', 2, view, page).w, 2000, 'zoom is on top of the fit');
+  }
+});
+
+test('scroll mode starts on fit width', () => {
+  assert.equal(DEFAULT_SCROLL_FIT, 'width');
+});
+
+test('a page not seen yet is taken to be the average of those seen, or a portrait page', () => {
+  assert.deepEqual(typicalPage([]), { w: 1000, h: 1500 });
+  const guess = typicalPage([{ w: 1000, h: 1500 }, { w: 2000, h: 2000 }, { w: 0, h: 0 }]);
+  near(guess.w, 1500);
+  near(guess.h / guess.w, 1.25, 'average height-to-width');
 });
 
 // --- what the title bar says ---

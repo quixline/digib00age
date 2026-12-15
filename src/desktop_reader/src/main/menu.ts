@@ -2,7 +2,7 @@
 // An item with nothing behind it yet is shown greyed out: `enabled` lists the actions that work so far.
 import type { MenuItemConstructorOptions } from 'electron';
 import { basename } from 'node:path';
-import type { ReaderAction, ReadingMode } from '../shared/types.ts';
+import type { ReaderAction } from '../shared/types.ts';
 
 export type MenuAction =
   | 'openFile'
@@ -137,19 +137,16 @@ const READER_ACTIONS: readonly (MenuAction & ReaderAction)[] = [
   'zoomOut',
   'actualSize',
 ];
-// Fit is for page mode: in scroll mode each page keeps its own width.
-const FIT_ACTIONS: readonly MenuAction[] = ['fitPage', 'fitWidth', 'fitHeight', 'fitActual'];
-
 export const isReaderAction = (action: MenuAction): action is MenuAction & ReaderAction =>
   (READER_ACTIONS as readonly string[]).includes(action);
 
 /**
  * The menu items that work now: always a few; Settings, Local files and Manage folders while the library screens show (they are shown
  * over them); and
- * while a comic is open the reader's, less Fit in scroll mode. Welcome is for when no server is set (with one, there is nothing
+ * while a comic is open the reader's (Fit too, in either mode). Welcome is for when no server is set (with one, there is nothing
  * for it to offer).
  */
-export function enabledActions(comicOpen: boolean, mode: ReadingMode, serverSet = false): ReadonlySet<MenuAction> {
+export function enabledActions(comicOpen: boolean, serverSet = false): ReadonlySet<MenuAction> {
   if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders', 'localFiles', ...(serverSet ? [] : (['welcome'] as const))]);
-  return new Set([...ALWAYS, ...READER_ACTIONS.filter((action) => mode === 'page' || !FIT_ACTIONS.includes(action))]);
+  return new Set([...ALWAYS, ...READER_ACTIONS]);
 }

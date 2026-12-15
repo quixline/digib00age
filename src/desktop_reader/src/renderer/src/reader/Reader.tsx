@@ -6,7 +6,7 @@ import type { NextOffer, OpenComic, ReaderAction, ReadingMode } from '../../../s
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, FullScreen, Minus, PageMode, Plus, ScrollMode } from './icons.tsx';
 import { commandFor } from './keys.ts';
 import type { Command } from './keys.ts';
-import { clampZoom, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAround, ZOOM_STEP } from './layout.ts';
+import { clampZoom, DEFAULT_SCROLL_FIT, drawnSize, panBy, place, roomToMove, startAt, zoneOf, zoomAround, ZOOM_STEP } from './layout.ts';
 import type { Fit, Point, Size } from './layout.ts';
 import { pageUrl } from './pageUrl.ts';
 import { NextPrompt } from './NextPrompt.tsx';
@@ -40,7 +40,9 @@ interface State {
   page: number;
   /** The page on show and its own size: a page asked for is shown once it has loaded. */
   shown: { page: number; w: number; h: number } | null;
+  /** The fit in page mode. Scroll mode has its own, below: each mode remembers the one it was left on. */
   fit: Fit;
+  scrollFit: Fit;
   zoom: number;
   /** Where the page was put in the window; see `place`. */
   at: Point;
@@ -84,6 +86,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     page: comic.startPage,
     shown: null,
     fit: 'page',
+    scrollFit: DEFAULT_SCROLL_FIT,
     zoom: 1,
     at: { x: 0, y: 0 },
     view: { w: 0, h: 0 },
@@ -173,7 +176,6 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
     if (mode === state.mode) return;
     // The page being read stays; the zoom starts again, and the page view waits for its picture.
     update({ mode, zoom: 1, shown: null, fitOpen: false, failed: false });
-    void window.reader.setReaderMode(mode);
     if (save) void window.reader.updateSettings({ readingMode: mode });
   }
 
@@ -188,7 +190,10 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   }
 
   function setFit(fit: Fit): void {
-    if (state.mode === 'scroll') return; // each page keeps its own width in scroll mode
+    if (state.mode === 'scroll') {
+      update({ scrollFit: fit, zoom: 1, fitOpen: false });
+      return;
+    }
     update({ fit, zoom: 1, fitOpen: false, at: startAt(state.view, drawnSize(fit, 1, state.view, pageSize())) });
   }
 
@@ -426,7 +431,8 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
   const room = roomToMove(state.view, size, state.at);
   const canPan = room.up || room.down || room.left || room.right;
   const share = last > 0 ? (state.page / last) * 100 : 100;
-  const fitName = FITS.find((f) => f.fit === state.fit)!.name;
+  const fitNow = state.mode === 'scroll' ? state.scrollFit : state.fit;
+  const fitName = FITS.find((f) => f.fit === fitNow)!.name;
 
   return (
     <div
@@ -440,6 +446,7 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
         <ScrollView
           key={comic.key}
           comic={comic}
+          fit={state.scrollFit}
           zoom={state.zoom}
           focal={scrollFocal}
           start={state.page}
@@ -535,18 +542,16 @@ export function Reader({ comic, onBack }: { comic: OpenComic; onBack: () => void
               aria-label="Fit"
               aria-haspopup="menu"
               aria-expanded={state.fitOpen}
-              disabled={state.mode === 'scroll'}
-              title={state.mode === 'scroll' ? 'Fit is for page mode. In scroll mode each page keeps its own width, shrunk to the window if it is wider.' : undefined}
               onClick={() => update({ fitOpen: !state.fitOpen })}
             >
-              <span>{state.mode === 'scroll' ? 'Page width' : fitName}</span>
+              <span>{fitName}</span>
               <ChevronDown />
             </button>
             {state.fitOpen && (
               <div class="rd-menu" role="menu">
                 {FITS.map(({ fit, name, key }) => (
-                  <button key={fit} role="menuitemradio" aria-checked={fit === state.fit} class={fit === state.fit ? 'is-on' : ''} onClick={() => setFit(fit)}>
-                    <span class="tick">{fit === state.fit && <Check />}</span>
+                  <button key={fit} role="menuitemradio" aria-checked={fit === fitNow} class={fit === fitNow ? 'is-on' : ''} onClick={() => setFit(fit)}>
+                    <span class="tick">{fit === fitNow && <Check />}</span>
                     <span class="name">{name}</span>
                     <span class="rd-key">{key}</span>
                   </button>

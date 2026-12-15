@@ -43,6 +43,18 @@ export function drawnSize(fit: Fit, zoom: number, view: Size, page: Size): Size 
   return { w: page.w * scale, h: page.h * scale };
 }
 
+/** What scroll mode starts on: each page as wide as the window. Page mode starts on Fit page; each mode remembers its own. */
+export const DEFAULT_SCROLL_FIT: Fit = 'width';
+
+/** What a page not seen yet is taken to be: the average of those seen (by width and by height-to-width), or a portrait page. */
+export function typicalPage(seen: Size[]): Size {
+  const known = seen.filter((s) => s.w > 0 && s.h > 0);
+  if (known.length === 0) return { w: 1000, h: 1500 };
+  const w = known.reduce((sum, s) => sum + s.w, 0) / known.length;
+  const aspect = known.reduce((sum, s) => sum + s.h / s.w, 0) / known.length;
+  return { w, h: w * aspect };
+}
+
 // A page that is a pixel or so too big is not worth scrolling.
 const SLACK = 1;
 

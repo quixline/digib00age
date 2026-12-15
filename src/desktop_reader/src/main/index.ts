@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
 import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
-import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic, ReadingMode } from '../shared/types.ts';
+import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
 import { COVER_WIDTH, CoverStore } from './library/covers.ts';
 import { DeviceStore } from './library/device-store.ts';
@@ -160,7 +160,6 @@ function run(): void {
   // The window says when it is listening; a comic named on the command line waits until then.
   let rendererReady = false;
   let pendingOpen: string | null = comicInArgv(process.argv, process.cwd());
-  let readerMode: ReadingMode = 'page';
 
   function createWindow(): void {
     window = new BrowserWindow({
@@ -350,7 +349,7 @@ function run(): void {
         buildMenu({
           platform: process.platform,
           recent: recentFiles(),
-          enabled: enabledActions(current !== null, readerMode, settings.get().server !== null),
+          enabled: enabledActions(current !== null, settings.get().server !== null),
           run: perform,
           openRecent: (file) => void openComic(file),
         }),
@@ -504,10 +503,6 @@ function run(): void {
     });
     // The reader moved on to another comic while the server was asked.
     return current === was ? offer : null;
-  });
-  ipcMain.handle('setReaderMode', (_event, mode: unknown) => {
-    readerMode = mode === 'scroll' ? 'scroll' : 'page';
-    applyMenu();
   });
   ipcMain.handle('setFullScreen', (_event, on: unknown) => window.setFullScreen(on === true));
   ipcMain.handle('isFullScreen', () => window.isFullScreen());

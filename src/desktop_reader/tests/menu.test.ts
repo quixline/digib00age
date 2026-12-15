@@ -120,24 +120,18 @@ test('no more than ten recent files are shown', () => {
 
 test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Welcome, Exit, Full screen and About work', () => {
   const now = ['about', 'clearRecent', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'settings', 'welcome'];
-  assert.deepEqual([...enabledActions(false, 'page')].sort(), now);
-  assert.deepEqual([...enabledActions(false, 'scroll')].sort(), now);
+  assert.deepEqual([...enabledActions(false)].sort(), now);
 });
 
 test('Welcome in the Help menu waits for there to be no server, and for the reader to be left', () => {
-  assert.ok(!enabledActions(false, 'page', true).has('welcome'));
-  assert.ok(!enabledActions(true, 'page', false).has('welcome'));
+  assert.ok(!enabledActions(false, true).has('welcome'));
+  assert.ok(!enabledActions(true, false).has('welcome'));
 });
 
-test('with a comic open the reader\'s items work, and Fit only in page mode', () => {
-  const page = enabledActions(true, 'page');
-  for (const action of ['readingScroll', 'readingPage', 'fitPage', 'fitWidth', 'fitHeight', 'fitActual', 'zoomIn', 'zoomOut', 'actualSize'] as const) {
-    assert.ok(page.has(action), `${action} in page mode`);
-  }
-  const scroll = enabledActions(true, 'scroll');
-  for (const action of ['fitPage', 'fitWidth', 'fitHeight', 'fitActual'] as const) assert.ok(!scroll.has(action), `${action} in scroll mode`);
-  for (const action of ['readingScroll', 'readingPage', 'zoomIn', 'zoomOut', 'actualSize', 'openFile'] as const) {
-    assert.ok(scroll.has(action), `${action} in scroll mode`);
+test('with a comic open the reader\'s items work, Fit in both modes', () => {
+  const page = enabledActions(true);
+  for (const action of ['readingScroll', 'readingPage', 'fitPage', 'fitWidth', 'fitHeight', 'fitActual', 'zoomIn', 'zoomOut', 'actualSize', 'openFile'] as const) {
+    assert.ok(page.has(action), action);
   }
   // Settings and Local files are library screens, so they wait until the reader is left.
   assert.ok(!page.has('settings') && !page.has('localFiles'));
