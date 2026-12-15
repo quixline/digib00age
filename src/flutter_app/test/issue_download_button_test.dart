@@ -168,8 +168,10 @@ void main() {
     expect([stripe.top, stripe.bottom], [row.top + 1, row.bottom - 1]);
     expect(cover.width, 115);
     expect(cover.left, stripe.right);
-    expect(tester.widget<Container>(find.byKey(const Key('row-stripe'))).color,
-        AppMarks.progress);
+    // 30 of its 68 pages (44%), from the bottom.
+    final fill = tester.getRect(find.byKey(const Key('row-stripe-fill')));
+    expect(fill.bottom, stripe.bottom);
+    expect(fill.height / stripe.height, closeTo(0.44, 0.001));
     expect(find.byKey(const Key('favourite-mark')), findsOneWidget);
     expect(find.byKey(const Key('flag-mark')), findsOneWidget);
     expect(find.byKey(const Key('progress-track')), findsNothing);

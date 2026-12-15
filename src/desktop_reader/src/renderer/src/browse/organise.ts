@@ -265,6 +265,11 @@ export function barPercent(state: ReadState, percent: number): number | null {
   return state === 'progress' ? percent : null;
 }
 
+/** The fill of the bar down a list row's left edge: the cover bar's figure (`barPercent`), or an empty track for none. */
+export function sideStyle(percent: number | null): Record<string, string> {
+  return { '--dg-pct': `${percent ?? 0}%` };
+}
+
 /** The count under a card, as the web and mobile libraries word it: "12 issues", "24 pages" or "#4". */
 export function countWords(c: LibraryCard): string | null {
   if (c.formatGroup === 'Singles') return c.pageCount === null ? null : `${c.pageCount} pages`;

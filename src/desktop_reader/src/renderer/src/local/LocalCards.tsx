@@ -4,7 +4,7 @@ import type { LocalFile } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
 import { FolderIcon } from '../shell/icons.tsx';
 import { CoverMarks } from '../browse/CoverMarks.tsx';
-import { barPercent } from '../browse/organise.ts';
+import { barPercent, sideStyle } from '../browse/organise.ts';
 import { cardLine, folderCountWords, placePercent, placeState, sizeWords } from './localfiles.ts';
 import type { CardTone, FolderItem } from './localfiles.ts';
 
@@ -76,7 +76,7 @@ export function LocalRow({ file, server, selected, onSelect, onRead, showPath }:
   const detail = [file.pageCount ? `${file.pageCount} pages` : null, sizeWords(file.size)].filter(Boolean).join(' · ');
   return (
     <div class={`row openable local-row${selected ? ' selected' : ''}${placeState(file) === 'read' ? ' is-read' : ''}`} aria-pressed={selected} {...opening(file, onSelect, onRead)}>
-      <span class={`row-stripe${placeState(file) === 'unread' ? '' : ' live'}`} />
+      <span class="dg-side" style={sideStyle(file.supported ? barPercent(placeState(file), placePercent(file)) : null)} />
       <Cover file={file} large />
       <div class="row-body">
         <div class="row-title">
@@ -124,7 +124,7 @@ export function FolderTile({ folder, onOpen }: FolderProps) {
 export function FolderLine({ folder, onOpen }: FolderProps) {
   return (
     <div class="row openable folder-row" {...openingFolder(folder, onOpen)}>
-      <span class="row-stripe" />
+      <span class="dg-side" />
       <div class="cover large">
         {folder.cover ? <img src={folder.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="folder-mark"><FolderIcon size={28} /></span>}
       </div>

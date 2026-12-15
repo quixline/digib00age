@@ -261,7 +261,7 @@ class CoverListRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RowStripe(d.state),
+            RowStripe(d.state, percent: d.progressPercent),
             SizedBox(
               key: const Key('list-cover'),
               width: RowFace.coverWidth,

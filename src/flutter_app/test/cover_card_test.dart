@@ -69,8 +69,16 @@ Future<void> pump(
 Rect coverRect(WidgetTester tester) =>
     tester.getRect(find.byKey(const Key('grid-cover')));
 
-Color? stripeColour(WidgetTester tester) =>
-    tester.widget<Container>(find.byKey(const Key('row-stripe'))).color;
+/// How much of a list row's side bar is filled, 0 to 1, from its bottom end.
+double stripeFill(WidgetTester tester) {
+  final track = tester.getRect(find.byKey(const Key('row-stripe')));
+  final filled = find.byKey(const Key('row-stripe-fill'));
+  if (filled.evaluate().isEmpty) return 0;
+  final fill = tester.getRect(filled);
+  expect(fill.bottom, track.bottom, reason: 'fills from the bottom');
+  expect(fill.width, track.width);
+  return fill.height / track.height;
+}
 
 void expectFlushBar(WidgetTester tester, Rect cover, double full) {
   final track = tester.getRect(find.byKey(const Key('progress-track')));
@@ -343,17 +351,20 @@ void main() {
         tester.getRect(find.byKey(const Key('list-cover'))).left,
         stripe.right,
       );
-      expect(stripeColour(tester), AppMarks.progress);
+      expect(stripeFill(tester), closeTo(0.25, 0.001));
     });
 
-    testWidgets('has a green side bar once read and a plain one while unread', (
+    testWidgets('fills its side bar as far as the comic is read', (
       tester,
     ) async {
+      await row(tester, data(state: 'progress', percent: 40));
+      expect(stripeFill(tester), closeTo(0.4, 0.001));
+
       await row(tester, data(state: 'read'));
-      expect(stripeColour(tester), AppMarks.progress);
+      expect(stripeFill(tester), 1);
 
       await row(tester, data());
-      expect(stripeColour(tester), isNot(AppMarks.progress));
+      expect(stripeFill(tester), 0);
     });
   });
 
@@ -388,7 +399,7 @@ void main() {
       expect(cover.width, RowFace.coverWidth);
       expect([cover.top, cover.bottom], [card.top + 1, card.bottom - 1]);
       expect(find.byKey(const Key('progress-track')), findsNothing);
-      expect(stripeColour(tester), AppMarks.progress);
+      expect(stripeFill(tester), closeTo(0.5, 0.001));
     });
 
     testWidgets('a folder is a plain card', (tester) async {

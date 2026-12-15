@@ -167,7 +167,7 @@ class LocalFileRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              RowStripe(file.readState),
+              RowStripe(file.readState, percent: file.progressPercent),
               SizedBox(
                 key: const Key('list-cover'),
                 width: RowFace.coverWidth,

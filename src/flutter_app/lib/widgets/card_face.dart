@@ -135,22 +135,56 @@ List<Widget> coverMarks({
   if (flagged) const Positioned(right: 6, bottom: 9, child: FlagMark()),
 ];
 
-/// The bar down the left of a list row, green once a comic is begun. A list row
-/// has this in place of the bar at the foot of its cover.
+/// How far through a comic is by its pages, 0 to 100: none when its page count
+/// isn't known.
+int pagesPercent(int currentPage, int? pageCount) =>
+    (pageCount ?? 0) > 0
+    ? (currentPage * 100 / pageCount!).round().clamp(0, 100)
+    : 0;
+
+/// The bar down the left of a list row: a track that fills from the bottom to
+/// the same figure as the bar at the foot of a grid cover (full when read, empty
+/// when unread). A list row has this in place of that bar.
 class RowStripe extends StatelessWidget {
-  const RowStripe(this.state, {super.key});
+  const RowStripe(this.state, {this.percent = 0, super.key});
 
   /// 'unread', 'progress' or 'reading', or 'read'.
   final String state;
 
+  /// How far through, for a comic that is part-read.
+  final int percent;
+
   @override
-  Widget build(BuildContext context) => Container(
-    key: const Key('row-stripe'),
-    width: 3,
-    color: barPercent(state, 0) == null
-        ? AppColors.of(context).border
-        : AppMarks.progress,
-  );
+  Widget build(BuildContext context) {
+    final fill = (barPercent(state, percent) ?? 0).clamp(0, 100);
+    // A column of two parts, so the row's own height decides how tall the bar is
+    // and the fill, last, sits at the bottom.
+    return SizedBox(
+      width: 3,
+      child: Column(
+        key: const Key('row-stripe'),
+        children: [
+          if (fill < 100)
+            Expanded(
+              flex: 100 - fill,
+              child: ColoredBox(
+                color: AppColors.of(context).borderStrong,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          if (fill > 0)
+            Expanded(
+              flex: fill,
+              child: const ColoredBox(
+                key: Key('row-stripe-fill'),
+                color: AppMarks.progress,
+                child: SizedBox.expand(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 // An icon on its own disc, so that it reads over any cover.

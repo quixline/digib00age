@@ -23,6 +23,7 @@ import {
   stripCount,
   stripProgress,
   barPercent,
+  sideStyle,
   organise,
   pageCount,
   pageWindow,
@@ -243,6 +244,14 @@ test('the bar at the foot of a cover is full when read, as far as it has got whe
   assert.equal(barPercent('progress', 25), 25);
   assert.equal(barPercent('progress', 0), 0);
   assert.equal(barPercent('unread', 0), null);
+});
+
+test("the bar down a list row's edge fills to the cover bar's figure: full when read, part-way when part-read, empty when unread", () => {
+  assert.deepEqual(sideStyle(barPercent('read', 0)), { '--dg-pct': '100%' });
+  assert.deepEqual(sideStyle(barPercent('progress', 40)), { '--dg-pct': '40%' });
+  assert.deepEqual(sideStyle(barPercent('progress', 0)), { '--dg-pct': '0%' });
+  assert.deepEqual(sideStyle(barPercent('unread', 0)), { '--dg-pct': '0%' });
+  assert.deepEqual(sideStyle(null), { '--dg-pct': '0%' });
 });
 
 test('the count under a card is words: issues for a series, pages for a single, a number for a queued issue', () => {

@@ -1161,16 +1161,22 @@ select.filter-select:focus,
 }
 
 .cover-grid.list-view .cover-card {
+  position: relative;
   background: var(--surface-card);
   border: 1px solid var(--border);
-  border-left-width: 3px;
+  /* Room for the bar down the left edge (.dg-side), which says how far through a comic is. */
+  padding-left: 3px;
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
-.cover-grid.list-view .cover-card.state-read,
-.cover-grid.list-view .cover-card.state-part-read {
-  border-left-color: var(--dg-progress);
+/* The bar down a row's left edge is for list rows only; coverMarks.js adds it to every card. */
+.cover-card > .dg-side {
+  display: none;
+}
+
+.cover-grid.list-view .cover-card > .dg-side {
+  display: block;
 }
 
 .cover-grid.list-view .cover-card.state-read {
@@ -1179,9 +1185,7 @@ select.filter-select:focus,
 
 .cover-grid.list-view .cover-card:hover {
   transform: none;
-  border-top-color: var(--border-strong);
-  border-right-color: var(--border-strong);
-  border-bottom-color: var(--border-strong);
+  border-color: var(--border-strong);
 }
 
 .cover-grid.list-view .cover-card.selected {
@@ -1606,13 +1610,13 @@ select.filter-select:focus,
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border);
-  border-left-width: 3px;
+  /* Room for the bar down the left edge (.dg-side). */
+  padding-left: 3px;
+  position: relative;
 }
 
 .issue-row:hover {
-  border-top-color: var(--border-strong);
-  border-right-color: var(--border-strong);
-  border-bottom-color: var(--border-strong);
+  border-color: var(--border-strong);
 }
 
 .issue-row.missing,
@@ -1621,12 +1625,7 @@ select.filter-select:focus,
   pointer-events: none;
 }
 
-/* Read-state colours — left border carries the state; status button also reflects it */
-.issue-row.state-read,
-.issue-row.state-reading {
-  border-left-color: var(--dg-progress);
-}
-
+/* Read state: the bar down the left edge (.dg-side) fills as the comic is read; the status button also reflects it */
 .issue-row.state-reading {
   background: color-mix(in srgb, var(--dg-progress) 8%, var(--surface-card));
 }

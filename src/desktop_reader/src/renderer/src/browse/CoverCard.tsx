@@ -3,7 +3,7 @@
 import type { FolderEntry, LibraryCard } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
 import { CoverMarks } from './CoverMarks.tsx';
-import { barPercent, countWords, folderCountWords, progressPercent, readState } from './organise.ts';
+import { barPercent, countWords, folderCountWords, progressPercent, readState, sideStyle } from './organise.ts';
 
 function Stars({ rating }: { rating: number | null }) {
   if (!rating) return null;
@@ -71,7 +71,7 @@ export function ListRow({ card, onOpen }: Openable) {
   const percent = progressPercent(card);
   return (
     <div {...opening(card, onOpen)} class={`row${state === 'read' ? ' is-read' : ''}${onOpen ? ' openable' : ''}`}>
-      <span class={`row-stripe${state === 'unread' ? '' : ' live'}`} />
+      <span class="dg-side" style={sideStyle(barPercent(state, percent))} />
       <Cover card={card} large />
       <div class="row-body">
         <div class="row-title">
@@ -135,7 +135,7 @@ export function FolderCard({ folder, onOpen }: FolderProps) {
 export function FolderRow({ folder, onOpen }: FolderProps) {
   return (
     <div class="row openable folder-row" {...openingFolder(folder, onOpen)}>
-      <span class="row-stripe" />
+      <span class="dg-side" />
       <div class="cover large">
         {folder.cover ? <img src={folder.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="folder-mark"><FolderIcon size={28} /></span>}
       </div>

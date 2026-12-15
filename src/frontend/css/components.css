@@ -29,3 +29,14 @@
 }
 .dg-bar[hidden] { display: none; }
 .dg-bar > span { display: block; height: 100%; background: var(--dg-progress); }
+/* The bar down a list row's left edge: a track that fills from the bottom to --dg-pct (0% to 100%),
+   the same figure as the bar at the foot of the cover in a grid. */
+.dg-side {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(to top, var(--dg-progress) var(--dg-pct, 0%), var(--border-strong) var(--dg-pct, 0%));
+}

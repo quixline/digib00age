@@ -40,7 +40,23 @@ function setCoverMark(box, kind, on) {
   else if (!on && existing) existing.remove();
 }
 
+/** The bar down a list row's left edge, in the card or row round `box`: the same figure as the bar at
+    the foot of the cover. A card in a grid carries it too, hidden by CSS. */
+function setSideBar(box, percent) {
+  const card = box.closest('.cover-card, .issue-row');
+  if (!card) return;
+  let side = card.querySelector(':scope > .dg-side');
+  if (!side) {
+    side = document.createElement('span');
+    side.className = 'dg-side';
+    side.setAttribute('aria-hidden', 'true');
+    card.prepend(side);
+  }
+  side.style.setProperty('--dg-pct', `${percent ?? 0}%`);
+}
+
 function setCoverBar(box, percent) {
+  setSideBar(box, percent);
   let bar = box.querySelector(':scope > .dg-bar');
   if (percent === null) {
     if (bar) bar.remove();
@@ -60,6 +76,8 @@ function addCoverMarks(box, { favourite, flagged, percent }) {
   setCoverMark(box, 'fav', !!favourite);
   setCoverMark(box, 'flag', !!flagged);
   setCoverBar(box, percent);
+  // The cover is not in its card yet, as the caller appends it next: draw the side bar once it is.
+  queueMicrotask(() => setSideBar(box, percent));
 }
 
-if (typeof module !== 'undefined') module.exports = { cardPercent, coverPercent };
+if (typeof module !== 'undefined') module.exports = { cardPercent, coverPercent, setCoverBar };

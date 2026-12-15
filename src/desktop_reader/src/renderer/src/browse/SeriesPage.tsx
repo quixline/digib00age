@@ -8,7 +8,7 @@ import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
 import { StatusButton } from './StatusButton.tsx';
 import { Loading, Trouble } from './States.tsx';
-import { barPercent, clearAll, filterOptions, groupCards, issueAsCard, organise, SERIES_DEFAULT, SERIES_SORTS, stripProgress } from './organise.ts';
+import { barPercent, clearAll, filterOptions, groupCards, issueAsCard, organise, SERIES_DEFAULT, SERIES_SORTS, sideStyle, stripProgress } from './organise.ts';
 import type { Organise } from './organise.ts';
 import { plainProblem } from './problem.ts';
 import { useRemote } from './useRemote.ts';
@@ -156,7 +156,7 @@ function IssueRow({ issue, series, onOpen, onToggle }: { issue: SeriesIssue; ser
       class={`issue-row ${issue.readStatus}${issue.missing ? ' missing' : ' openable'}`}
       {...(issue.missing ? {} : { role: 'button', tabIndex: 0, onClick: onOpen, onKeyDown: (e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen()) })}
     >
-      <span class="stripe" />
+      <span class="dg-side" style={sideStyle(barPercent(issue.readStatus === 'reading' ? 'progress' : issue.readStatus, stripProgress(issue)))} />
       <div class="cover small">
         {issue.cover ? <img src={issue.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="no-cover">{series}</span>}
         <CoverMarks favourite={issue.favourite} flagged={issue.flagged} percent={barPercent(issue.readStatus === 'reading' ? 'progress' : issue.readStatus, stripProgress(issue))} />

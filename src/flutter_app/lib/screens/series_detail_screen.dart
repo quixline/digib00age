@@ -259,7 +259,13 @@ class _IssueRowState extends State<_IssueRow> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RowStripe(readStatus),
+            RowStripe(
+              readStatus,
+              percent: pagesPercent(
+                issue['current_page'] as int? ?? 0,
+                pageCount,
+              ),
+            ),
             SizedBox(
               key: const Key('list-cover'),
               width: RowFace.coverWidth,
