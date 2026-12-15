@@ -86,6 +86,7 @@ include = ["backend", "backend.*", "tray", "frontend"]
     "sw.js",
     "css/*.css",
     "js/*.js",
+    "js/shared/*.js",
     "images/*.png",
     "images/icons/*.png",
 ]
