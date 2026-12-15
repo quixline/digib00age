@@ -328,6 +328,10 @@ function ensureSelectionToolbar() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ issue_ids: issueIds }),
       });
+      // The browser's Back button restores this page as it was left, selection
+      // and all, so without this the files just sent are still picked and go
+      // again with whatever is picked next.
+      exitSelectionMode();
       window.location.href = '/editor';
     } catch (_) {
       showLibraryToast('Failed to send files to Full Editor', true);
