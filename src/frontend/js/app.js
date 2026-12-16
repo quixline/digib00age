@@ -598,14 +598,23 @@ function applyFavoriteToDom(ids, value) {
     // rest of this bulk-patch family already accepts — a reload reflects
     // true server state, e.g. if another issue in the same series is still
     // favourited).
-    for (const tabId of Object.keys(tabLibraryCache)) {
-      if (tabBasisTypes[tabId] !== 'favorites') continue;
-      tabLibraryCache[tabId] = tabLibraryCache[tabId].filter(s => !ids.includes(s.series_anchor_id));
-    }
+    _dropFromTabCaches('favorites', ids);
   }
 
   if (!value && (activeFavorites || isFavoritesTab(activeSurface))) {
     renderBrowse();
+  }
+}
+
+// Drops cards from the cached lists of one kind of tab, searched or not.
+function _dropFromTabCaches(basisType, ids) {
+  const keep = s => !ids.includes(s.series_anchor_id);
+  for (const tabId of Object.keys(tabLibraryCache)) {
+    if (tabBasisTypes[tabId] === basisType) tabLibraryCache[tabId] = tabLibraryCache[tabId].filter(keep);
+  }
+  for (const key of Object.keys(searchLibraryCache)) {
+    const tabId = new URLSearchParams(key).get('tab_id');
+    if (tabBasisTypes[tabId] === basisType) searchLibraryCache[key] = searchLibraryCache[key].filter(keep);
   }
 }
 
@@ -632,10 +641,7 @@ function applyQueueReadingToDom(ids, value) {
   }
 
   if (!value) {
-    for (const tabId of Object.keys(tabLibraryCache)) {
-      if (tabBasisTypes[tabId] !== 'reading_queue') continue;
-      tabLibraryCache[tabId] = tabLibraryCache[tabId].filter(s => !ids.includes(s.series_anchor_id));
-    }
+    _dropFromTabCaches('reading_queue', ids);
   }
 
   if (!value && isReadingQueueTab(activeSurface)) {
@@ -795,9 +801,9 @@ function fieldviewValueDisplay(field, value, label) {
 }
 
 let viewLibraryCache = {};      // cache key (see loadBrowse) -> /api/library response
-let searchLibraryCache = {};    // query (lowercased) -> /api/library?q=… response (BUG-010:
-                                 // server-scoped so issue_count reflects only matching issues,
-                                 // not the whole series, unlike the old client-side aggregate filter)
+let searchLibraryCache = {};    // searchKey() -> /api/library?…&q=… response. Every search is the
+                                 // server's (BUG-010: issue_count reflects only the matching
+                                 // issues, not the whole series)
 
 // Folder View (Custom Tabs, view_mode='folder' — CUSTOM_TABS_SPEC.md §9)
 let tabViewModes        = {};   // custom tab id (string) -> 'flat' | 'folder', from /nav/config
@@ -1474,7 +1480,37 @@ async function loadBrowse() {
     }
   }
 
+  // A search can be in place before anything was typed here (Home's search
+  // lands on All), or have lost its results with the stale caches.
+  if (activeSearch) await fetchSearchResults(activeSearch);
+
   renderBrowse();
+}
+
+// The /library query for a search of the screen being shown: its own scope
+// (a custom tab, a "View all" field or folder, or the whole library) plus `q`.
+function searchKey(q) {
+  const params = new URLSearchParams();
+  if (activeSurface.startsWith('tab-')) {
+    params.set('tab_id', activeSurface.slice(4));
+  } else if (activeSurface === 'fieldview') {
+    params.set('field', viewField);
+    params.set('value', viewFieldValue);
+  } else if (activeSurface === 'folderview') {
+    params.set('folder_path', viewFolderPath);
+  }
+  params.set('q', q);
+  return params.toString();
+}
+
+async function fetchSearchResults(q) {
+  const key = searchKey(q);
+  if (searchLibraryCache[key]) return;
+  try {
+    searchLibraryCache[key] = await apiFetch(`/library?${key}`);
+  } catch (_) {
+    searchLibraryCache[key] = [];
+  }
 }
 
 // ── Filter dropdown population ────────────────────────────────────────────────
@@ -1507,45 +1543,24 @@ async function populateFilterDropdowns() {
 
 function getFilteredLibrary() {
   let pool;
-  let needsLocalSearchFilter = false;
 
-  if (activeSurface.startsWith('tab-')) {
+  if (activeSearch) {
+    // The server's search of this screen, already scoped to it.
+    pool = searchLibraryCache[searchKey(activeSearch)] || [];
+  } else if (activeSurface.startsWith('tab-')) {
     // Custom tab — already folder-scoped server-side; flat like 'all' (no
     // format_group split), per CUSTOM_TABS_SPEC.md 5.3.
     pool = tabLibraryCache[activeSurface.slice(4)] || [];
-    needsLocalSearchFilter = true;
   } else if (activeSurface === 'fieldview' || activeSurface === 'folderview') {
     // Home strip "view all" — already field/folder-scoped server-side,
     // flat like 'all', per HOME_STRIPS_SPEC.md 5.2.
     const cacheKey = activeSurface === 'fieldview' ? `field:${viewField}:${viewFieldValue}` : `folder:${viewFolderPath}`;
     pool = viewLibraryCache[cacheKey] || [];
-    needsLocalSearchFilter = true;
-  } else if (activeSearch) {
-    // BUG-010: server-scoped search (GET /library?q=) — issue_count on each
-    // series here already reflects only the matching issues, not the whole
-    // series, unlike the old client-side aggregate substring filter below.
-    pool = searchLibraryCache[activeSearch] || [];
-    if (activeSurface === 'series')  pool = pool.filter(s => s.format_group === 'Series');
-    if (activeSurface === 'singles') pool = pool.filter(s => s.format_group === 'Singles');
   } else {
     pool = allLibrary;
-    if (activeSurface === 'series')  pool = pool.filter(s => s.format_group === 'Series');
-    if (activeSurface === 'singles') pool = pool.filter(s => s.format_group === 'Singles');
-    // 'all' = both
   }
-
-  // Inline search — only for surfaces not already server-scoped above
-  // (custom tabs / fieldview / folderview don't have a search-aware backend
-  // call wired up here, so they keep the old aggregate substring filter).
-  if (activeSearch && needsLocalSearchFilter) {
-    const q = activeSearch.toLowerCase();
-    pool = pool.filter(s =>
-      s.series.toLowerCase().includes(q) ||
-      (s.publisher || '').toLowerCase().includes(q) ||
-      (s.genres || []).some(g => g.toLowerCase().includes(q)) ||
-      (s.writers || []).some(w => w.toLowerCase().includes(q))
-    );
-  }
+  if (activeSurface === 'series')  pool = pool.filter(s => s.format_group === 'Series');
+  if (activeSurface === 'singles') pool = pool.filter(s => s.format_group === 'Singles');
 
   // Status
   // Unread / Reading / Read membership is decided once, server-side
@@ -1571,7 +1586,7 @@ function getFilteredLibrary() {
   if (activeFavorites) pool = pool.filter(s => !!s.favorites);
   if (activeFlaggedReview) pool = pool.filter(s => !!s.flagged_for_review);
 
-  pool = [...pool].sort(sortComparator);
+  pool = [...pool].sort(activeSearch ? searchComparator : sortComparator);
   return pool;
 }
 
@@ -1608,6 +1623,12 @@ function sortComparator(a, b) {
   // Tie (e.g. a bulk scan stamped many series in the same instant): fall back
   // to A–Z in both directions so the order stays stable.
   return titleSortKey(a.series).localeCompare(titleSortKey(b.series));
+}
+
+// While searching, name matches lead (the server's search_rank, lowest first);
+// the chosen sort applies within each rank.
+function searchComparator(a, b) {
+  return (a.search_rank - b.search_rank) || sortComparator(a, b);
 }
 
 // BUG-015: deliberately blind to viewField/viewFieldValue (fieldview scoping)
@@ -2018,13 +2039,9 @@ function bindSearchEvents() {
     // BUG-010: scope search server-side (GET /library?q=) so a series with
     // only one matching issue out of many shows issue_count=1, not the whole
     // series — rather than the old client-side aggregate substring match.
-    if (q && !searchLibraryCache[q]) {
-      try {
-        searchLibraryCache[q] = await apiFetch(`/library?q=${encodeURIComponent(q)}`);
-      } catch (_) {
-        searchLibraryCache[q] = [];
-      }
-    }
+    if (q) await fetchSearchResults(q);
+    // The box moved on while that was fetching (more typing, another screen).
+    if (input.value.trim() !== q) return;
     activeSearch = q;
     renderBrowse();
   }, 260);
