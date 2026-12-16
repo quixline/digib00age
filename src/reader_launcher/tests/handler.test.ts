@@ -14,6 +14,7 @@ function memorySettings(start: Settings): SettingsStore {
     get: () => settings,
     damaged: () => false,
     setExternalReader: (path) => (settings = { ...settings, externalReader: path }),
+    setTheme: (theme) => (settings = { ...settings, theme }),
     trust: (origin) => (settings = { ...settings, trustedServers: [...settings.trustedServers, origin] }),
     remove: (origin) =>
       (settings = { ...settings, trustedServers: settings.trustedServers.filter((s) => s !== origin) }),
@@ -24,7 +25,7 @@ function memorySettings(start: Settings): SettingsStore {
 function setup(start: Partial<Settings> = {}, overrides: Partial<HandlerDeps> = {}) {
   const calls: string[] = [];
   const statuses: Status[] = [];
-  const settings = memorySettings({ externalReader: '/opt/reader', trustedServers: [SERVER], ...start });
+  const settings = memorySettings({ externalReader: '/opt/reader', trustedServers: [SERVER], theme: 'auto', ...start });
   const deps: HandlerDeps = {
     settings,
     confirmServer: async (origin) => {
@@ -43,6 +44,7 @@ function setup(start: Partial<Settings> = {}, overrides: Partial<HandlerDeps> = 
       calls.push(`open ${program} ${file}`);
     },
     programExists: () => true,
+    applyTheme: () => {},
     discard: async (file) => {
       calls.push(`discard ${file}`);
     },
@@ -289,7 +291,7 @@ test('a copy kept from an earlier Read is not removed when the reader program ca
 });
 
 test('a settings change that fails is reported, and the current settings stay', () => {
-  const current = { externalReader: null, trustedServers: [] };
+  const current = { externalReader: null, trustedServers: [], theme: 'auto' as const };
   const statuses: Status[] = [];
 
   const result = changeSettings(
@@ -305,7 +307,7 @@ test('a settings change that fails is reported, and the current settings stay', 
 });
 
 test('a settings change that works is returned and nothing is reported', () => {
-  const changed = { externalReader: '/opt/reader', trustedServers: [] };
+  const changed = { externalReader: '/opt/reader', trustedServers: [], theme: 'auto' as const };
   const statuses: Status[] = [];
   const result = changeSettings(() => changed, () => changed, (status) => statuses.push(status));
   assert.equal(result, changed);
@@ -357,36 +359,72 @@ test('a working report says how many links are waiting behind it', async () => {
 });
 
 test('adding a server allows it, as the address it will be known by', () => {
-  const settings = memorySettings({ externalReader: null, trustedServers: [] });
+  const settings = memorySettings({ externalReader: null, trustedServers: [], theme: 'auto' as const });
   const result = addServer('library:9800', settings);
   assert.deepEqual(result, {
     ok: true,
     origin: 'http://library:9800',
-    settings: { externalReader: null, trustedServers: ['http://library:9800'] },
+    settings: { externalReader: null, trustedServers: ['http://library:9800'], theme: 'auto' as const },
   });
   assert.deepEqual(settings.get().trustedServers, ['http://library:9800']);
 });
 
 test('adding a server that is already allowed says so and changes nothing', () => {
-  const settings = memorySettings({ externalReader: null, trustedServers: [SERVER] });
+  const settings = memorySettings({ externalReader: null, trustedServers: [SERVER], theme: 'auto' as const });
   const result = addServer('LIBRARY:9800/', settings);
   assert.deepEqual(result, { ok: false, message: 'That server is already allowed.' });
   assert.deepEqual(settings.get().trustedServers, [SERVER]);
 });
 
 test('an address that is not accepted saves nothing and gives the reason', () => {
-  const settings = memorySettings({ externalReader: null, trustedServers: [] });
+  const settings = memorySettings({ externalReader: null, trustedServers: [], theme: 'auto' as const });
   const result = addServer('library:9800/comics', settings);
   assert.ok(!result.ok && /nothing after the port/.test(result.message));
   assert.deepEqual(settings.get().trustedServers, []);
 });
 
 test('a server that cannot be saved is reported in the box, not lost', () => {
-  const settings = memorySettings({ externalReader: null, trustedServers: [] });
+  const settings = memorySettings({ externalReader: null, trustedServers: [], theme: 'auto' as const });
   settings.trust = () => {
     throw new Error("Couldn't save your settings (EACCES).");
   };
   const result = addServer('library:9800', settings);
   assert.deepEqual(result, { ok: false, message: "Couldn't save your settings (EACCES)." });
   assert.deepEqual(settings.get().trustedServers, []);
+});
+
+test('a link\'s theme is shown and remembered, and a link with none goes back to Auto', async () => {
+  const themes: string[] = [];
+  const { handle, settings } = setup({}, { applyTheme: (theme) => themes.push(theme) });
+
+  await handle(`${link(1)}&theme=dark`);
+  assert.equal(settings.get().theme, 'dark');
+  await handle(link(2));
+
+  assert.equal(settings.get().theme, 'auto');
+  assert.deepEqual(themes, ['dark', 'auto']);
+});
+
+test('a server that is not allowed changes no theme', async () => {
+  const themes: string[] = [];
+  const { handle, settings } = setup({ trustedServers: [] }, { confirmServer: async () => false, applyTheme: (theme) => themes.push(theme) });
+
+  await handle(`${link(1)}&theme=dark`);
+
+  assert.equal(settings.get().theme, 'auto');
+  assert.deepEqual(themes, []);
+});
+
+test('a theme that cannot be saved still shows, and the comic still opens', async () => {
+  const themes: string[] = [];
+  const { handle, calls, statuses, settings } = setup({}, { applyTheme: (theme) => themes.push(theme) });
+  settings.setTheme = () => {
+    throw new Error("Couldn't save your settings.");
+  };
+
+  await handle(`${link(1)}&theme=dark`);
+
+  assert.deepEqual(themes, ['dark']);
+  assert.ok(calls.includes('open /opt/reader /tmp/1.cbz'));
+  assert.equal(statuses.at(-1)?.kind, 'done');
 });

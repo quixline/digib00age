@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { createSettingsStore } from '../src/main/settings.ts';
 
-const empty = { externalReader: null, trustedServers: [] };
+const empty = { externalReader: null, trustedServers: [], theme: 'auto' };
 
 function settingsFile(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'db00-settings-'));
@@ -32,7 +32,7 @@ test('ignores values of the wrong type', (t) => {
   assert.deepEqual(createSettingsStore(file).get(), empty);
 
   writeFileSync(file, JSON.stringify({ externalReader: '', trustedServers: [1, 'http://a', null] }));
-  assert.deepEqual(createSettingsStore(file).get(), { externalReader: null, trustedServers: ['http://a'] });
+  assert.deepEqual(createSettingsStore(file).get(), { externalReader: null, trustedServers: ['http://a'], theme: 'auto' });
 });
 
 test('keeps the reader program for the next start, and can clear it', (t) => {
@@ -95,13 +95,13 @@ const DEFAULT = '/usr/bin/digib00age-reader';
 
 test('with no reader chosen the default one is used, and marked as the default', (t) => {
   const store = createSettingsStore(settingsFile(t), () => DEFAULT);
-  assert.deepEqual(store.get(), { externalReader: DEFAULT, trustedServers: [], defaultReader: true });
+  assert.deepEqual(store.get(), { externalReader: DEFAULT, trustedServers: [], theme: 'auto', defaultReader: true });
 });
 
 test('a chosen reader wins over the default, and clearing goes back to it', (t) => {
   const store = createSettingsStore(settingsFile(t), () => DEFAULT);
-  assert.deepEqual(store.setExternalReader('/usr/bin/CDisplayEx'), { externalReader: '/usr/bin/CDisplayEx', trustedServers: [] });
-  assert.deepEqual(store.setExternalReader(null), { externalReader: DEFAULT, trustedServers: [], defaultReader: true });
+  assert.deepEqual(store.setExternalReader('/usr/bin/CDisplayEx'), { externalReader: '/usr/bin/CDisplayEx', trustedServers: [], theme: 'auto' });
+  assert.deepEqual(store.setExternalReader(null), { externalReader: DEFAULT, trustedServers: [], theme: 'auto', defaultReader: true });
 });
 
 test('the default is never saved as a choice, so it follows what is installed', (t) => {
@@ -115,4 +115,12 @@ test('the default is never saved as a choice, so it follows what is installed', 
 
   there = null; // uninstalled
   assert.deepEqual(store.get(), empty);
+});
+
+test('remembers the theme, and reads anything else as Auto', (t) => {
+  const file = settingsFile(t);
+  assert.equal(createSettingsStore(file).setTheme('dark').theme, 'dark');
+  assert.equal(createSettingsStore(file).get().theme, 'dark');
+  writeFileSync(file, JSON.stringify({ theme: 'purple' }));
+  assert.equal(createSettingsStore(file).get().theme, 'auto');
 });

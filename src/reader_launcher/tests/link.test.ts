@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findLinkInArgv, parseLink } from '../src/shared/link.ts';
 
-const ok = { ok: true, link: { server: 'http://localhost:9800', issueId: 12 } };
+const ok = { ok: true, link: { server: 'http://localhost:9800', issueId: 12, theme: 'auto' } };
 
 test('reads the link the web page builds', () => {
   assert.deepEqual(parseLink('digib00age://open?server=http%3A%2F%2Flocalhost%3A9800&issue=12'), ok);
@@ -15,7 +15,7 @@ test('reads the same link with the slash Windows adds', () => {
 test('keeps an https server and an IPv6 address as they are', () => {
   for (const server of ['https://comics.example', 'http://[::1]:9800']) {
     const result = parseLink(`digib00age://open?server=${encodeURIComponent(server)}&issue=3`);
-    assert.deepEqual(result, { ok: true, link: { server, issueId: 3 } });
+    assert.deepEqual(result, { ok: true, link: { server, issueId: 3, theme: 'auto' } });
   }
 });
 
@@ -33,6 +33,11 @@ test('refuses anything else, with a reason', () => {
     'digib00age://open?server=http://a&server=http://b&issue=1',
     'digib00age://open?server=http://host&issue=1&issue=2',
     'digib00age://open?server=http://host&issue=1&extra=1',
+    'digib00age://open?server=http://host&issue=1&theme=blue',
+    'digib00age://open?server=http://host&issue=1&theme=auto', // Auto is said by naming none
+    'digib00age://open?server=http://host&issue=1&theme=',
+    'digib00age://open?server=http://host&issue=1&theme=dark&theme=light',
+    'digib00age://open?server=http://host&theme=dark',
     'digib00age://open/more?server=http://host&issue=1',
     'digib00age://open?server=http://host&issue=0',
     'digib00age://open?server=http://host&issue=1.5',
@@ -43,6 +48,13 @@ test('refuses anything else, with a reason', () => {
     const result = parseLink(bad);
     assert.equal(result.ok, false, bad);
     assert.ok(!result.ok && result.reason, bad);
+  }
+});
+
+test('a link may name the web page\'s theme, light or dark', () => {
+  for (const theme of ['light', 'dark']) {
+    const result = parseLink(`digib00age://open?server=http%3A%2F%2Flocalhost%3A9800&issue=12&theme=${theme}`);
+    assert.deepEqual(result, { ok: true, link: { server: 'http://localhost:9800', issueId: 12, theme } });
   }
 });
 

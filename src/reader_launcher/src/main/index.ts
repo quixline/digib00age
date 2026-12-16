@@ -1,13 +1,13 @@
 // The Electron part: the window, the link scheme and the wiring. The behaviour
 // itself is in the modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, session, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, session, Tray } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { pingServer, useFetch } from '../../../electron_shared/server-request.ts';
 import { findLinkInArgv } from '../shared/link.ts';
-import type { Status } from '../shared/types.ts';
+import type { Status, Theme } from '../shared/types.ts';
 import { watchForAttention, type AttentionDeps } from './attention.ts';
 import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload } from './download.ts';
 import { addServer, changeSettings, createLinkHandler } from './handler.ts';
@@ -19,6 +19,11 @@ import { comesOutOfTray, keepInTray, trayMenu } from './tray.ts';
 const TITLE = 'digib00age Reader Launcher';
 // Long enough to read, and for the reader's own window to come up first.
 const HIDE_AFTER_MS = 1500;
+
+// The window's CSS and the native dialogs follow this.
+const applyTheme = (theme: Theme) => {
+  nativeTheme.themeSource = theme === 'auto' ? 'system' : theme;
+};
 
 // Held here: a tray icon nothing refers to is removed.
 let tray: Tray | undefined;
@@ -110,6 +115,7 @@ function run(): void {
     programExists,
     discard: removeDownload,
     report,
+    applyTheme,
   });
 
   function createWindow(): void {
@@ -189,6 +195,7 @@ function run(): void {
 
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     Menu.setApplicationMenu(null);
+    applyTheme(settings.get().theme);
     createWindow();
     createTray();
     if (settings.get() && settings.damaged()) {

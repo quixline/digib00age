@@ -22,8 +22,12 @@ function resolveReaderChoice(serverChoice, userAgent, device) {
 }
 
 // Always names the server, so a link can't open a comic from another library.
-function buildDesktopLink(origin, issueId) {
-  return `digib00age://open?server=${encodeURIComponent(origin)}&issue=${issueId}`;
+// `theme` is the page's chosen theme (cv_theme). Only light and dark are sent:
+// for Auto the app follows the computer, and an installed app from before themes
+// still takes the link.
+function buildDesktopLink(origin, issueId, theme) {
+  const link = `digib00age://open?server=${encodeURIComponent(origin)}&issue=${issueId}`;
+  return theme === 'light' || theme === 'dark' ? `${link}&theme=${theme}` : link;
 }
 
 // For the Node tests; a browser has no `module`.

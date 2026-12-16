@@ -67,10 +67,10 @@ test('links waiting behind a download are counted, apart from the progress so th
 });
 
 test('the reader program box says where the program is, and Clear is for a chosen one', () => {
-  assert.deepEqual(readerField({ externalReader: null, trustedServers: [] }), { text: 'None chosen', canClear: false });
-  assert.deepEqual(readerField({ externalReader: '/opt/reader', trustedServers: [] }), { text: '/opt/reader', canClear: true });
+  assert.deepEqual(readerField({ externalReader: null, trustedServers: [], theme: 'auto' }), { text: 'None chosen', canClear: false });
+  assert.deepEqual(readerField({ externalReader: '/opt/reader', trustedServers: [], theme: 'auto' }), { text: '/opt/reader', canClear: true });
   assert.deepEqual(
-    readerField({ externalReader: '/usr/bin/digib00age-reader', trustedServers: [], defaultReader: true }),
+    readerField({ externalReader: '/usr/bin/digib00age-reader', trustedServers: [], theme: 'auto', defaultReader: true }),
     { text: '/usr/bin/digib00age-reader', canClear: false },
   );
 });

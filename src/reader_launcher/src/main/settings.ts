@@ -1,11 +1,12 @@
 import { createJsonFile } from '../../../electron_shared/json-file.ts';
-import type { Settings } from '../shared/types.ts';
+import type { Settings, Theme } from '../shared/types.ts';
 
 export interface SettingsStore {
   get(): Settings;
   /** True if the settings file couldn't be read and was set aside. */
   damaged(): boolean;
   setExternalReader(path: string | null): Settings;
+  setTheme(theme: Theme): Settings;
   trust(origin: string): Settings;
   remove(origin: string): Settings;
 }
@@ -18,6 +19,7 @@ export function createSettingsStore(file: string, defaultReader: () => string | 
     return {
       externalReader: typeof reader === 'string' && reader ? reader : null,
       trustedServers: Array.isArray(servers) ? servers.filter((s): s is string => typeof s === 'string') : [],
+      theme: data?.theme === 'light' || data?.theme === 'dark' ? data.theme : 'auto',
     };
   });
   const withDefault = (settings: Settings): Settings => {
@@ -30,6 +32,7 @@ export function createSettingsStore(file: string, defaultReader: () => string | 
     get: () => withDefault(stored.read()),
     damaged: stored.damaged,
     setExternalReader: (path) => save({ ...stored.read(), externalReader: path }),
+    setTheme: (theme) => save({ ...stored.read(), theme }),
     trust(origin) {
       const settings = stored.read();
       if (settings.trustedServers.includes(origin)) return withDefault(settings);

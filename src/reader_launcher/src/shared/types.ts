@@ -1,6 +1,10 @@
+/** The web page's theme; 'auto' follows the computer's. */
+export type Theme = 'auto' | 'light' | 'dark';
+
 export interface DesktopLink {
   server: string;
   issueId: number;
+  theme: Theme;
 }
 
 export type LinkResult = { ok: true; link: DesktopLink } | { ok: false; reason: string };
@@ -8,6 +12,8 @@ export type LinkResult = { ok: true; link: DesktopLink } | { ok: false; reason: 
 export interface Settings {
   externalReader: string | null;
   trustedServers: string[];
+  /** As the last link said, so the window opens as the web page looked. */
+  theme: Theme;
   /** Set when nothing has been chosen and externalReader is the reader found where its installer puts it. */
   defaultReader?: true;
 }

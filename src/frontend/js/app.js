@@ -3083,7 +3083,7 @@ function launchReader(issueId) {
     launchWebReader(issueId);
     return;
   }
-  window.location.href = buildDesktopLink(window.location.origin, issueId);
+  window.location.href = buildDesktopLink(window.location.origin, issueId, localStorage.getItem('cv_theme'));
   const hint = document.getElementById('desktopReaderHint');
   if (hint) hint.hidden = false;
 }

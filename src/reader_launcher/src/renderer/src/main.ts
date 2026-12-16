@@ -12,7 +12,7 @@ const { reader } = window;
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let status: Status = { kind: 'idle' };
-let settings: Settings = { externalReader: null, trustedServers: [] };
+let settings: Settings = { externalReader: null, trustedServers: [], theme: 'auto' };
 // Test results, kept while the list is redrawn.
 const tested = new Map<string, 'Testing…' | 'Connected' | 'No answer'>();
 

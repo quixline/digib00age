@@ -2,7 +2,7 @@
 // comic to the reader program. Links are dealt with one at a time.
 import { parseLink } from '../shared/link.ts';
 import { parseServerAddress } from '../../../electron_shared/server.ts';
-import type { AddServerResult, DesktopLink, IssueInfo, Settings, Status } from '../shared/types.ts';
+import type { AddServerResult, DesktopLink, IssueInfo, Settings, Status, Theme } from '../shared/types.ts';
 import type { SettingsStore } from './settings.ts';
 
 export interface HandlerDeps {
@@ -22,6 +22,8 @@ export interface HandlerDeps {
   /** Removes a comic this Read downloaded that was never opened (never one kept from an earlier Read). */
   discard(file: string): Promise<void>;
   report(status: Status): void;
+  /** Shows the window, and its dialogs, in this theme. */
+  applyTheme(theme: Theme): void;
   /** The time in milliseconds; only a test sets it. */
   now?(): number;
 }
@@ -66,7 +68,18 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
   let arrived = 0;
   const refused = new Map<string, number>();
 
-  async function open({ server, issueId }: DesktopLink, number: number): Promise<void> {
+  // Only from an allowed server, so a stranger's page changes nothing here.
+  function follow(theme: Theme): void {
+    deps.applyTheme(theme);
+    if (deps.settings.get().theme === theme) return;
+    try {
+      deps.settings.setTheme(theme);
+    } catch {
+      // Not worth failing a Read over: it is shown now, and tried again at the next link.
+    }
+  }
+
+  async function open({ server, issueId, theme }: DesktopLink, number: number): Promise<void> {
     if ((refused.get(server) ?? 0) >= number) return;
     if (!deps.settings.get().trustedServers.includes(server)) {
       if (!(await deps.confirmServer(server))) {
@@ -75,6 +88,7 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
       }
       deps.settings.trust(server);
     }
+    follow(theme);
 
     const issue = await deps.fetchIssue(server, issueId);
     const title = issue.number ? `${issue.series} #${issue.number}` : issue.series;
