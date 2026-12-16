@@ -3,7 +3,7 @@
 import type { FolderEntry, LibraryCard } from '../../../shared/types.ts';
 import { Icon } from '../reader/icons.tsx';
 import { CoverMarks } from './CoverMarks.tsx';
-import { barPercent, countWords, folderCountWords, progressPercent, readState, sideStyle } from './organise.ts';
+import { barPercent, countWords, folderCountWords, progressPercent, readState, rowFigure, sideStyle } from './organise.ts';
 
 function Stars({ rating }: { rating: number | null }) {
   if (!rating) return null;
@@ -69,6 +69,8 @@ export function ListRow({ card, onOpen }: Openable) {
   const head = [count, card.year].filter(Boolean).join(' · ');
   const credits = [card.publisher, card.writers[0]].filter(Boolean).join(' · ');
   const percent = progressPercent(card);
+  const figure = rowFigure(card);
+  const at = partRead(card);
   return (
     <div {...opening(card, onOpen)} class={`row${state === 'read' ? ' is-read' : ''}${onOpen ? ' openable' : ''}`}>
       <span class="dg-side" style={sideStyle(barPercent(state, percent))} />
@@ -83,9 +85,9 @@ export function ListRow({ card, onOpen }: Openable) {
         {card.genres.length > 0 && <div class="row-genres">{card.genres.join(', ')}</div>}
         {credits && <div class="row-credits">{credits}</div>}
         {card.where && <div class="row-credits" title={card.where}>{card.where}</div>}
-        {state === 'progress' && percent > 0 && <div class="row-credits">{partRead(card) ? `${partRead(card)} · ${percent}% read` : `${percent}% read`}</div>}
+        {at && <div class="row-credits">{at}</div>}
       </div>
-      {card.unreadCount > 0 && state !== 'read' && <span class="unread-pill" title={`${card.unreadCount} unread`}>{card.unreadCount}</span>}
+      {figure && <span class="row-figure" title={figure.label}>{figure.text}</span>}
     </div>
   );
 }

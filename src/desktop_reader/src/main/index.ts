@@ -349,7 +349,7 @@ function run(): void {
         buildMenu({
           platform: process.platform,
           recent: recentFiles(),
-          enabled: enabledActions(current !== null, settings.get().server !== null),
+          enabled: enabledActions(current !== null),
           run: perform,
           openRecent: (file) => void openComic(file),
         }),

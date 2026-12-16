@@ -123,9 +123,9 @@ test('with no comic open only opening a file, Recent, Local files, Manage folder
   assert.deepEqual([...enabledActions(false)].sort(), now);
 });
 
-test('Welcome in the Help menu waits for there to be no server, and for the reader to be left', () => {
-  assert.ok(!enabledActions(false, true).has('welcome'));
-  assert.ok(!enabledActions(true, false).has('welcome'));
+test('Welcome in the Help menu works all the time, a comic open or not', () => {
+  assert.ok(enabledActions(false).has('welcome'));
+  assert.ok(enabledActions(true).has('welcome'));
 });
 
 test('with a comic open the reader\'s items work, Fit in both modes', () => {

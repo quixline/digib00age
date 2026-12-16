@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { OpenComic } from '../../shared/types.ts';
 import { About } from './About.tsx';
 import { DropZone } from './local/DropZone.tsx';
 import { Reader } from './reader/Reader.tsx';
+import { replace, startAt, visit } from './shell/history.ts';
+import type { History } from './shell/history.ts';
 import { HOME } from './shell/screens.ts';
-import type { Detail, Screen } from './shell/screens.ts';
 import { Shell } from './shell/Shell.tsx';
+import { useMouseNav } from './shell/useMouseNav.ts';
+import { useSettings } from './shell/useSettings.ts';
 
 declare global {
   interface Window {
@@ -13,38 +16,74 @@ declare global {
   }
 }
 
-// The main window: the reader while a comic is open, and otherwise the library screens. The screen is kept here
-// so that leaving the reader returns to where you were.
+// The main window: the reader while a comic is open, and otherwise the library screens. Where you are and where you
+// have been is kept here, so that leaving the reader returns to where you were.
 function Main() {
   const [comic, setComic] = useState<OpenComic | null>(null);
-  const [screen, setScreen] = useState<Screen>(HOME);
-  // The series or issue pages open over the screen, and a count that says a comic has been read since.
-  const [detail, setDetail] = useState<Detail[]>([]);
+  const [history, setHistory] = useState<History>(() => startAt({ screen: HOME, detail: [] }));
+  // A count that says a comic has been read since the lists were asked for.
   const [refresh, setRefresh] = useState(0);
+  const reading = useRef(false);
+  reading.current = comic !== null;
+  // The Welcome screen is left behind by whatever takes over from it.
+  const dismissWelcome = () => setHistory((h) => (h.now.welcome ? replace(h, { ...h.now, welcome: false }) : h));
+  const leaveReader = () => {
+    reading.current = false;
+    setComic(null);
+    setRefresh((n) => n + 1);
+  };
+
   useEffect(() => {
-    const stop = window.reader.onComicOpened(setComic);
+    const stop = window.reader.onComicOpened((opened) => {
+      dismissWelcome();
+      setComic(opened);
+    });
+    // Help > Welcome, from the library screens or over a comic, which the app has already closed.
+    const stopWelcome = window.reader.onShowWelcome(() => {
+      if (reading.current) leaveReader();
+      setHistory((h) => visit(h, { ...h.now, welcome: true }));
+    });
     // Listening now: a comic named on the command line can be handed over.
     void window.reader.rendererReady();
-    return stop;
+    return () => {
+      stop();
+      stopWelcome();
+    };
   }, []);
+
+  // Another server has other libraries and issues, so there is nothing to go back or on to.
+  const settings = useSettings();
+  const server = settings?.server;
+  const lastServer = useRef(server);
+  useEffect(() => {
+    if (lastServer.current !== undefined && server !== lastServer.current) setHistory((h) => startAt({ screen: h.now.screen, detail: [] }));
+    lastServer.current = server;
+  }, [server]);
+
+  const closeReader = () => {
+    leaveReader();
+    void window.reader.closeComic();
+  };
+
   return (
     <>
       {comic ? (
-        <Reader
-          key={comic.key}
-          comic={comic}
-          onBack={() => {
-            setComic(null);
-            setRefresh((n) => n + 1);
-            void window.reader.closeComic();
-          }}
-        />
+        <>
+          <MouseBack onBack={closeReader} />
+          <Reader key={comic.key} comic={comic} onBack={closeReader} />
+        </>
       ) : (
-        <Shell screen={screen} onScreen={setScreen} detail={detail} onDetail={setDetail} refresh={refresh} />
+        <Shell history={history} onHistory={setHistory} refresh={refresh} />
       )}
       <DropZone />
     </>
   );
+}
+
+/** The mouse's Back button over a comic leaves it, as the reader's Back button does. */
+function MouseBack({ onBack }: { onBack(): void }) {
+  useMouseNav(onBack);
+  return null;
 }
 
 // The About window loads this same page with #about.

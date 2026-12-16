@@ -124,7 +124,7 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
 }
 
 // What works so far; the rest of the menu is shown greyed out until its screen exists.
-const ALWAYS: readonly MenuAction[] = ['openFile', 'clearRecent', 'exit', 'fullScreen', 'about'];
+const ALWAYS: readonly MenuAction[] = ['openFile', 'clearRecent', 'exit', 'fullScreen', 'about', 'welcome'];
 // What only means something while a comic is open: the reader acts on these itself.
 const READER_ACTIONS: readonly (MenuAction & ReaderAction)[] = [
   'readingScroll',
@@ -141,12 +141,10 @@ export const isReaderAction = (action: MenuAction): action is MenuAction & Reade
   (READER_ACTIONS as readonly string[]).includes(action);
 
 /**
- * The menu items that work now: always a few; Settings, Local files and Manage folders while the library screens show (they are shown
- * over them); and
- * while a comic is open the reader's (Fit too, in either mode). Welcome is for when no server is set (with one, there is nothing
- * for it to offer).
+ * The menu items that work now: always a few, Welcome among them; Settings, Local files and Manage folders while the
+ * library screens show (they are shown over them); and while a comic is open the reader's (Fit too, in either mode).
  */
-export function enabledActions(comicOpen: boolean, serverSet = false): ReadonlySet<MenuAction> {
-  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders', 'localFiles', ...(serverSet ? [] : (['welcome'] as const))]);
+export function enabledActions(comicOpen: boolean): ReadonlySet<MenuAction> {
+  if (!comicOpen) return new Set<MenuAction>([...ALWAYS, 'settings', 'manageFolders', 'localFiles']);
   return new Set([...ALWAYS, ...READER_ACTIONS]);
 }

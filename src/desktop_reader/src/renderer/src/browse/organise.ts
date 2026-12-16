@@ -270,6 +270,20 @@ export function sideStyle(percent: number | null): Record<string, string> {
   return { '--dg-pct': `${percent ?? 0}%` };
 }
 
+/**
+ * What a list row says at its end: a series, how many of its issues are read; a single issue, how far through it is
+ * while part-read. Null for nothing to say.
+ */
+export function rowFigure(c: LibraryCard): { text: string; label: string } | null {
+  if (c.formatGroup === 'Singles' || c.linkAsIssue) {
+    const percent = progressPercent(c);
+    return readState(c) === 'progress' && percent > 0 ? { text: `${percent}%`, label: `${percent}% read` } : null;
+  }
+  if (c.issueCount === 0) return null;
+  const text = `${c.readCount} of ${c.issueCount}`;
+  return { text, label: `${text} issue${c.issueCount === 1 ? '' : 's'} read` };
+}
+
 /** The count under a card, as the web and mobile libraries word it: "12 issues", "24 pages" or "#4". */
 export function countWords(c: LibraryCard): string | null {
   if (c.formatGroup === 'Singles') return c.pageCount === null ? null : `${c.pageCount} pages`;

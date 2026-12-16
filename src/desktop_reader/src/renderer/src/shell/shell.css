@@ -69,6 +69,8 @@
 .top-icon-btn:hover { background: var(--surface-sunken); color: var(--accent-text); }
 .top-gear { margin-left: 12px; }
 .top-logo-btn { flex: none; display: flex; align-items: center; padding: 0 0 0 24px; border: 0; background: transparent; }
+/* No box behind the word mark: the general button's hover fill would draw one. */
+.top-logo-btn:hover { background: transparent; }
 .top-logo-btn:disabled { opacity: 1; cursor: default; }
 .top-logo { height: 22px; width: auto; display: block; }
 .search {
@@ -178,6 +180,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* Welcome: no server yet (boards 03 and 25) */
 .welcome { flex: 1; height: 100vh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 24px 60px; overflow: auto; }
 .welcome-inner { width: 820px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+/* Shown only when the screen was asked for and there is somewhere to go back to. */
+.welcome-back { position: fixed; top: 18px; left: 22px; }
 .welcome-logo { height: 30px; width: auto; display: block; }
 .welcome-title { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .welcome-title h1 { margin: 0; font: 800 38px/1.1 var(--font-body); letter-spacing: -0.02em; }

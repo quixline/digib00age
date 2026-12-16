@@ -1,6 +1,7 @@
 // The screens of the library side of the app, and what the side menu and the search field say about them.
 // Plain data and functions, so they can be tested without a window.
 import type { Credit, FieldScope, LibraryTab } from '../../../shared/types.ts';
+import type { Place } from '../local/localfiles.ts';
 
 /** The lists the side menu opens as a Browse screen. */
 export type BrowseList = 'all' | 'singles' | 'series' | 'unread' | 'reading' | 'read';
@@ -15,8 +16,11 @@ export type Screen =
    * format, writer or artist pressed on a series or issue page, which [from] says how to go back to.
    */
   | { kind: 'strip'; title: string; scope: FieldScope; from?: { screen: Screen; detail: Detail[] } }
-  /** The comics on this PC (File > Local files). It needs no server, and has no entry in the side menu. */
-  | { kind: 'local' };
+  /**
+   * The comics on this PC (File > Local files). It needs no server, and has no entry in the side menu. [folder] is where
+   * Folder view stands, none or the root at the top.
+   */
+  | { kind: 'local'; folder?: Place };
 
 export const HOME: Screen = { kind: 'home' };
 export const LOCAL: Screen = { kind: 'local' };

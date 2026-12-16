@@ -45,15 +45,19 @@ interface Props {
   query: string;
   onClearSearch(): void;
   onManageFolders(): void;
+  /** Where Folder view stands, kept with the app's screens so the mouse's Back and Forward go through folders. */
+  place: Place;
+  onPlace(place: Place): void;
+  /** The folder stood in is gone: the root is shown, and that is not a step. */
+  onPlaceGone(): void;
 }
 
-export function LocalFiles({ local, server, offline, titlesPerPage, query, onClearSearch, onManageFolders }: Props) {
+export function LocalFiles({ local, server, offline, titlesPerPage, query, onClearSearch, onManageFolders, place, onPlace, onPlaceGone }: Props) {
   const snap = local.snapshot;
   const [view, setViewState] = useState<View>(recallView);
   const [pill, setPill] = useState<PillId>('all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
-  const [place, setPlace] = useState<Place>(ROOT);
   const [notice, setNotice] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,8 +84,10 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
   );
   // A folder that is gone (taken off the list, or empty now) can't be stood in.
   useEffect(() => {
-    if (place.tree !== null && !folders.some((f) => f.tree === place.tree)) setPlace(ROOT);
+    if (snap && place.tree !== null && !folders.some((f) => f.tree === place.tree)) onPlaceGone();
   }, [folders, place]);
+  // A card picked in one folder isn't kept in another.
+  useEffect(() => setSelected(null), [place.tree, place.sub]);
 
   const pages = pageCount(items.length, titlesPerPage);
   const current = Math.min(page, pages);
@@ -93,15 +99,14 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
   function setView(next: View) {
     setViewState(next);
     localStorage.setItem(VIEW_KEY, next);
-    if (next === 'folder') setPlace(ROOT);
+    if (next === 'folder') onPlace(ROOT);
   }
   function goTo(next: number) {
     setPage(next);
     root.current?.closest('.screen')?.scrollTo({ top: 0 });
   }
   function openFolder(folder: FolderItem) {
-    setPlace(folder.to);
-    setSelected(null);
+    onPlace(folder.to);
   }
 
   // Esc closes the panel, then goes up a folder; Back does the same.
@@ -111,11 +116,11 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
       const target = event.target as HTMLElement | null;
       if (event.key !== 'Escape' || event.defaultPrevented || target?.tagName === 'INPUT' || document.querySelector('.overlay')) return;
       if (selected) setSelected(null);
-      else if (up) setPlace(up);
+      else if (up) onPlace(up);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, up]);
+  }, [selected, up, onPlace]);
 
   // --- what the panel and the buttons do ---
   const read = (file: LocalFile) => void window.reader.readLocalFile(file.location);
@@ -186,7 +191,7 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
             </div>
             <div class="head-actions">
               {up && (
-                <button type="button" class="folder-back" onClick={() => setPlace(up)}>
+                <button type="button" class="folder-back" onClick={() => onPlace(up)}>
                   <Icon size={14} width={2}><path d="M15 6l-6 6 6 6" /></Icon>
                   Back
                 </button>

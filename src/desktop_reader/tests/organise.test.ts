@@ -29,6 +29,7 @@ import {
   pageWindow,
   progressPercent,
   readState,
+  rowFigure,
   screenPool,
   titleCount,
   titleSortKey,
@@ -369,4 +370,28 @@ test('a comic in Folder View is named for its series; in a search it says where 
 test('a folder strip\'s "view all" reads as a chip with the folder\'s own name', () => {
   assert.equal(scopeLabel({ field: 'folder', value: 'D:/Comics/Indie' }), 'Folder: Indie');
   assert.equal(scopeLabel({ field: 'folder', value: 'D:\\Comics\\Indie' }), 'Folder: Indie');
+});
+
+test('a series row says how many of its issues are read', () => {
+  const figure = (over: Partial<LibraryCard>) => rowFigure(card({ formatGroup: 'Series', ...over }));
+  assert.deepEqual(figure({ issueCount: 2500, readCount: 60 }), { text: '60 of 2500', label: '60 of 2500 issues read' });
+  // Unread and finished series show it too.
+  assert.equal(figure({ issueCount: 5, readCount: 0 })?.text, '0 of 5');
+  assert.equal(figure({ issueCount: 6, readCount: 6 })?.text, '6 of 6');
+  assert.equal(figure({ issueCount: 1, readCount: 0 })?.label, '0 of 1 issue read');
+  assert.equal(figure({ issueCount: 0 }), null);
+});
+
+test('a single issue row shows its percentage, only while part-read', () => {
+  const single = (over: Partial<LibraryCard>) => rowFigure(card({ formatGroup: 'Singles', pageCount: 100, ...over }));
+  assert.deepEqual(single({ currentPage: 43, readingCount: 1 }), { text: '43%', label: '43% read' });
+  assert.equal(single({}), null);
+  assert.equal(single({ currentPage: 0, readCount: 1 }), null);
+  // One issue of a series (a queue card, a search result) is a single issue too.
+  assert.equal(rowFigure(card({ formatGroup: 'Series', linkAsIssue: true, pageCount: 20, currentPage: 5, readingCount: 1 }))?.text, '25%');
+});
+
+test('a part-read series keeps the bar down the side of its row', () => {
+  const series = card({ formatGroup: 'Series', issueCount: 2500, readCount: 60, seriesPercent: 2 });
+  assert.deepEqual(sideStyle(barPercent(readState(series), progressPercent(series))), { '--dg-pct': '2%' });
 });

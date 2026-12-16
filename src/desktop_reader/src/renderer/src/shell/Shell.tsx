@@ -8,6 +8,8 @@ import { IssuePage } from '../browse/IssuePage.tsx';
 import { FolderView } from '../browse/FolderView.tsx';
 import { SeriesPage } from '../browse/SeriesPage.tsx';
 import { LocalFiles } from '../local/LocalFiles.tsx';
+import { ROOT } from '../local/localfiles.ts';
+import type { Place } from '../local/localfiles.ts';
 import { ManageFolders } from '../local/ManageFolders.tsx';
 import { useLocal } from '../local/useLocal.ts';
 import type { Local } from '../local/useLocal.ts';
@@ -15,8 +17,11 @@ import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
 import { Welcome } from './Welcome.tsx';
+import { back as goBack, forward as goForward, replace, returnTo, spotKey, visit } from './history.ts';
+import type { History, Spot } from './history.ts';
 import { backFrom, fieldScreen, folderParent, HOME, LOCAL, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
+import { useMouseNav } from './useMouseNav.ts';
 import { useSettings } from './useSettings.ts';
 import './shell.css';
 
@@ -24,18 +29,22 @@ const COLLAPSED_KEY = 'sideMenuCollapsed';
 const SEARCH_PAUSE_MS = 260;
 
 interface Props {
-  screen: Screen;
-  onScreen(screen: Screen): void;
-  /** The pages opened over the screen, newest last. Kept by the app so leaving the reader returns to them. */
-  detail: Detail[];
-  onDetail(detail: Detail[]): void;
+  /** Where you are and have been, kept by the app so leaving the reader returns there. */
+  history: History;
+  onHistory(change: (history: History) => History): void;
   /** Bumped by the app when a comic has been read, so what is shown is asked for again. */
   refresh: number;
 }
 
-export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
+export function Shell({ history, onHistory, refresh }: Props) {
   const settings = useSettings();
   const server = settings?.server ?? null;
+  const { screen, detail } = history.now;
+  const welcomeAsked = history.now.welcome === true;
+  // Ways of moving: a new step, a Back shown on the page, and a change that is not a step at all.
+  const go = (to: Spot) => onHistory((h) => visit(h, to));
+  const goBackTo = (to: Spot) => onHistory((h) => returnTo(h, to));
+  const swap = (to: Spot) => onHistory((h) => replace(h, to));
 
   // The side menu's tabs. Null while the server is being asked.
   const [navigation, setNavigation] = useState<Navigation | null>(null);
@@ -49,8 +58,10 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
       setNavigation(result);
       // A tab the server no longer has can't stay open.
       if (result.online) {
-        const now = resolveScreen(screen, result.tabs);
-        if (now !== screen) onScreen(now);
+        onHistory((h) => {
+          const now = resolveScreen(h.now.screen, result.tabs);
+          return now === h.now.screen ? h : replace(h, { ...h.now, screen: now });
+        });
       }
     });
     return () => {
@@ -68,22 +79,23 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const hasLocal = local.snapshot !== null && (local.snapshot.files.length > 0 || local.snapshot.folders.length > 0);
   // No server: Local files, once there is anything on this PC. A server that doesn't answer lands there too, if there is
   // anything to show; otherwise the page says it can't reach the server.
-  const shown: Screen = noServer || screen.kind === 'local' || (offline && (hasLocal || local.snapshot === null)) ? LOCAL : screen;
+  const shown: Screen = screen.kind === 'local' ? screen : noServer || (offline && (hasLocal || local.snapshot === null)) ? LOCAL : screen;
 
   // Read states changed here (marked read, say): the lists behind the page ask again. The pages themselves already show it.
   const [changes, setChanges] = useState(0);
   const listRefresh = refresh + changes;
 
   const top = detail.length > 0 ? detail[detail.length - 1] : null;
-  const open = (next: Detail) => onDetail([...detail, next]);
-  const back = () => onDetail(detail.slice(0, -1));
-  // The welcome screen asked for from the Help menu, shown even though there are comics on this PC.
-  const [welcomeAsked, setWelcomeAsked] = useState(false);
+  const open = (next: Detail) => go({ screen, detail: [...detail, next] });
+  const back = () => goBackTo({ screen, detail: detail.slice(0, -1) });
+  // Choosing what is already on the page (Local files, when it is standing in for Home) is no step.
   const select = (next: Screen) => {
-    setWelcomeAsked(false);
-    onDetail([]);
-    onScreen(next);
+    const to = { screen: next, detail: [] };
+    if (spotKey({ screen: shown, detail }) === spotKey(to)) swap(to);
+    else go(to);
   };
+  const openFolder = (path: string) => screen.kind === 'library' && goBackTo({ screen: { ...screen, path }, detail: [] });
+  const openLocalFolder = (folder: Place) => goBackTo({ screen: { kind: 'local', folder }, detail: [] });
 
   // The list is left where it was while a page is open over it, and found there again on Back.
   const scroller = useRef<HTMLElement>(null);
@@ -108,15 +120,11 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   };
   const filter = (scope: FieldScope) => {
     toTop();
-    const next = fieldScreen(scope, screen, detail);
-    onDetail([]);
-    onScreen(next);
+    go({ screen: fieldScreen(scope, screen, detail), detail: [] });
   };
   const leaveViewAll = () => {
     toTop();
-    const back = backFrom(screen);
-    onDetail(back.detail);
-    onScreen(back.screen);
+    goBackTo(backFrom(screen));
   };
 
   // Esc goes back from a page (or from a "view all" page to Home, or up a folder), unless it is being used to leave a field
@@ -124,14 +132,14 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const onViewAll = screen.kind === 'strip';
   const inFolder = screen.kind === 'library' && (screen.path ?? '') !== '';
   useEffect(() => {
-    if (!covered && !onViewAll && !inFolder) return;
+    if (welcomeAsked || (!covered && !onViewAll && !inFolder)) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
         if (covered) back();
         else if (screen.kind === 'library') {
           if (search !== '') setSearch('');
-          else onScreen({ ...screen, path: folderParent(screen.path ?? '') });
+          else openFolder(folderParent(screen.path ?? ''));
         } else leaveViewAll();
       }
     };
@@ -148,13 +156,33 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => window.reader.onShowSettings(() => setSettingsOpen(true)), []);
   useEffect(() => window.reader.onShowLocalFiles(() => select(LOCAL)), []);
-  useEffect(() => window.reader.onShowWelcome(() => setWelcomeAsked(true)), []);
-  useEffect(() => {
-    if (server !== null) setWelcomeAsked(false);
-  }, [server]);
   const [foldersOpen, setFoldersOpen] = useState(false);
   useEffect(() => window.reader.onShowManageFolders(() => setFoldersOpen(true)), []);
   const dialogOpen = settingsOpen || foldersOpen;
+
+  // The mouse's Back closes a dialog before it goes anywhere; neither button moves on while one is open.
+  useMouseNav(
+    () => {
+      if (settingsOpen) setSettingsOpen(false);
+      else if (foldersOpen) setFoldersOpen(false);
+      else onHistory(goBack);
+    },
+    () => {
+      if (!dialogOpen) onHistory(goForward);
+    },
+  );
+
+  // The Welcome screen asked for while there is a server goes back with its Back button or Esc. Without a server it is
+  // where the app starts, and File > Local files leaves it.
+  const leaveWelcome = server === null ? undefined : () => goBackTo({ ...history.now, welcome: false });
+  useEffect(() => {
+    if (!welcomeAsked || !leaveWelcome) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen) leaveWelcome();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   // The search field is for the screen you are on, so it starts empty on each one, as the web's filters do.
   const [search, setSearch] = useState('');
@@ -179,14 +207,14 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
 
   // Searching is for the list, so a page open over it gives way to the list's results.
   useEffect(() => {
-    if (query !== '' && detail.length > 0) onDetail([]);
+    if (query !== '' && detail.length > 0) swap({ screen, detail: [] });
   }, [query]);
 
   // Home has no titles to narrow, and its field says "Search All", so a search from Home opens All.
   useEffect(() => {
     if (query !== '' && shown.kind === 'home') {
       keepSearch.current = true;
-      onScreen({ kind: 'browse', list: 'all' });
+      go({ screen: { kind: 'browse', list: 'all' }, detail: [] });
     }
   }, [query, shown.kind]);
 
@@ -206,12 +234,19 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
   // Without a server nothing can be chosen; while the server is being asked, the menu is left as it is.
   const usable = server !== null && (navigation === null || navigation.online);
 
-  // No server chosen and nothing on this PC yet (or Help > Welcome was chosen): the welcome screen takes the whole window, with Settings still reachable
-  // for typing an address. Until the answer about this PC is in, nothing is drawn (a flash of Welcome would be wrong).
-  if (settings && noServer && (!hasLocal || welcomeAsked)) {
+  // No server chosen and nothing on this PC yet, or Help > Welcome was chosen: the welcome screen takes the whole window,
+  // with Settings still reachable for typing an address. With no server, nothing is drawn until the answer about this
+  // PC is in (a flash of Welcome would be wrong).
+  if (settings && (welcomeAsked || (noServer && !hasLocal))) {
     return (
       <div class="shell">
-        {local.snapshot !== null && <Welcome onConnect={() => setSettingsOpen(true)} onFolderAdded={() => setWelcomeAsked(false)} />}
+        {(!noServer || local.snapshot !== null) && (
+          <Welcome
+            onBack={leaveWelcome}
+            onConnect={() => setSettingsOpen(true)}
+            onFolderAdded={() => welcomeAsked && swap({ ...history.now, welcome: false })}
+          />
+        )}
         {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
         {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
       </div>
@@ -253,7 +288,7 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
               refresh={refresh}
               onBack={back}
               onOpen={open}
-              onReplace={(next) => onDetail([...detail.slice(0, -1), next])}
+              onReplace={(next) => swap({ screen, detail: [...detail.slice(0, -1), next] })}
               onChanged={() => setChanges((n) => n + 1)}
               onFilter={filter}
             />
@@ -267,7 +302,9 @@ export function Shell({ screen, onScreen, detail, onDetail, refresh }: Props) {
             titlesPerPage={settings?.titlesPerPage ?? 25}
             query={query}
             onClearSearch={() => setSearch('')}
-            onFolder={(path) => screen.kind === 'library' && onScreen({ ...screen, path })}
+            onFolder={openFolder}
+            onLocalFolder={openLocalFolder}
+            onLocalFolderGone={() => swap({ screen: { kind: 'local' }, detail })}
             onLeaveScope={() => select({ kind: 'browse', list: 'all' })}
             onBack={leaveViewAll}
             onViewAll={select}
@@ -299,6 +336,8 @@ interface BodyProps {
   query: string;
   onClearSearch(): void;
   onFolder(path: string): void;
+  onLocalFolder(folder: Place): void;
+  onLocalFolderGone(): void;
   onLeaveScope(): void;
   onBack(): void;
   onViewAll(screen: Screen): void;
@@ -308,7 +347,7 @@ interface BodyProps {
   onSettings(): void;
 }
 
-function ScreenBody({ screen, local, offline, onManageFolders, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, local, offline, onManageFolders, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLocalFolder, onLocalFolderGone, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
   if (screen.kind === 'local') {
     return (
       <LocalFiles
@@ -319,6 +358,9 @@ function ScreenBody({ screen, local, offline, onManageFolders, server, navigatio
         query={query}
         onClearSearch={onClearSearch}
         onManageFolders={onManageFolders}
+        place={screen.folder ?? ROOT}
+        onPlace={onLocalFolder}
+        onPlaceGone={onLocalFolderGone}
       />
     );
   }

@@ -10,13 +10,15 @@ import lockupForLight from '../images/lockup-dark.png';
 import lockupForDark from '../images/lockup-light.png';
 
 interface Props {
+  /** Set when the screen was asked for while there is a server: goes back to where you were. */
+  onBack?(): void;
   /** Opens Settings, where the server's address is typed. */
   onConnect(): void;
   /** A folder was added, so Local files should take over even if the welcome screen was asked for. */
   onFolderAdded(): void;
 }
 
-export function Welcome({ onConnect, onFolderAdded }: Props) {
+export function Welcome({ onBack, onConnect, onFolderAdded }: Props) {
   const [found, setFound] = useState<LocalServer | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -46,6 +48,7 @@ export function Welcome({ onConnect, onFolderAdded }: Props) {
 
   return (
     <div class="welcome">
+      {onBack && <button type="button" class="pill-btn welcome-back" onClick={onBack}>← Back</button>}
       <div class="welcome-inner">
         <picture>
           <source srcset={lockupForDark} media="(prefers-color-scheme: dark)" />
