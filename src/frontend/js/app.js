@@ -1170,6 +1170,7 @@ async function switchSurface(surface, opts = {}) {
     replace = false,
   } = opts;
   exitSelectionMode();
+  hideAzRail(document.getElementById('azRail'));
   activeSurface = surface;
   // Read-status filtering only exists as the sidebar's "jump to All,
   // filtered" shortcut now (v2.6 Item 1 Phase B — no more per-surface
@@ -1767,6 +1768,28 @@ function clearAllFiltersAndFieldview() {
   }
 }
 
+// v2.14 Item 4: the rail shows only while the list runs by name (not searching, where
+// name matches lead), and a letter goes to the page holding its first title.
+function updateBrowseAzRail(filtered) {
+  const rail = document.getElementById('azRail');
+  if (activeSort !== 'alpha' || activeSearch || !isBrowseSurface(activeSurface) || isFolderViewTab(activeSurface)) {
+    hideAzRail(rail);
+    return;
+  }
+  const letters = filtered.map(s => azLetter(titleSortKey(s.series)));
+  const start = (currentPage - 1) * pageSize;
+  showAzRail(rail, {
+    letters,
+    here: letters.slice(start, start + pageSize),
+    desc: activeSortDir === 'desc',
+    onJump: letter => {
+      currentPage = Math.floor(letters.indexOf(letter) / pageSize) + 1;
+      _renderBrowsePage();
+      jumpToAzCard(document.getElementById('coverGrid'), rail, letter);
+    },
+  });
+}
+
 function _renderBrowsePage() {
   exitSelectionMode();
   const grid    = document.getElementById('coverGrid');
@@ -1812,6 +1835,7 @@ function _renderBrowsePage() {
       '<div class="empty-state"><img class="empty-logo empty-logo--light" src="/static/images/logo-light.png" alt=""><img class="empty-logo empty-logo--dark" src="/static/images/logo-dark.png" alt="">' +
       `<p>${emptyMsg}</p></div>`;
     if (pagEl) pagEl.innerHTML = '';
+    updateBrowseAzRail(filtered);
     return;
   }
 
@@ -1829,6 +1853,7 @@ function _renderBrowsePage() {
   }
 
   if (pagEl) renderPagination(pagEl, totalPages);
+  updateBrowseAzRail(filtered);
 }
 
 function pageWindow(current, total) {
@@ -1869,6 +1894,25 @@ function renderPaginationControls(container, current, totalPages, onPageChange) 
   }
 
   container.appendChild(makeBtn('›', current + 1, false, current === totalPages));
+
+  // Up to 7 pages every one has a button already.
+  if (totalPages > 7) container.appendChild(buildPageBox(current, totalPages, onPageChange));
+}
+
+function buildPageBox(current, totalPages, onPageChange) {
+  const box = el('label', 'page-box', 'Page');
+  const input = el('input', 'page-box-input');
+  input.type = 'text';
+  input.inputMode = 'numeric';
+  input.placeholder = String(current);
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
+  input.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const page = pageBoxTarget(input.value, totalPages);
+    if (page !== null) onPageChange(page);
+  });
+  box.append(input, el('span', null, `of ${totalPages}`));
+  return box;
 }
 
 function renderGrouped(grid, items) {
@@ -1926,6 +1970,7 @@ function buildCoverCard(s) {
 
   const card = el('a', `cover-card ${state}${s.favorites ? ' is-favorite' : ''}${s.flagged_for_review ? ' is-flagged-review' : ''}${s.queued_for_reading ? ' is-queued-reading' : ''}`);
   card.href  = href;
+  card.dataset.az = azLetter(titleSortKey(s.series));
 
   // Multi-select: Singles cards (and link_as_issue partial-queue cards)
   // select their one underlying issue directly; Series-aggregate cards
@@ -2260,10 +2305,24 @@ async function renderFolderView(tabId, path) {
   if (!folders.length && !files.length) {
     grid.appendChild(el('div', 'empty-state', 'This folder is empty.'));
   }
+
+  // A slow answer for a folder since left must not put its rail on the new screen.
+  if (activeSurface !== `tab-${tabId}` || viewTabPath !== path) return;
+  const rail = document.getElementById('azRail');
+  if (activeSort !== 'alpha') {
+    hideAzRail(rail);
+    return;
+  }
+  showAzRail(rail, {
+    letters: [...folders.map(f => azLetter(titleSortKey(f.name))), ...files.map(f => azLetter(titleSortKey(f.series)))],
+    desc: activeSortDir === 'desc' && !folders.length,
+    onJump: letter => jumpToAzCard(grid, rail, letter),
+  });
 }
 
 function buildFolderCard(tabId, currentPath, folder) {
   const card = el('div', 'folder-card');
+  card.dataset.az = azLetter(titleSortKey(folder.name));
   const yearLabel = folder.year_min != null
     ? (folder.year_min === folder.year_max ? `${folder.year_min}` : `${folder.year_min}–${folder.year_max}`)
     : null;
@@ -2306,6 +2365,7 @@ function buildFolderFileCard(issue) {
 
   const card = el('a', `cover-card ${state}${issue.missing ? ' missing' : ''}${issue.favorites ? ' is-favorite' : ''}${issue.flagged_for_review ? ' is-flagged-review' : ''}${issue.queued_for_reading ? ' is-queued-reading' : ''}`);
   card.href  = `/issue/${issue.id}`;
+  card.dataset.az = azLetter(titleSortKey(issue.series));
   makeSelectable(card, issue.id);
 
   const wrap = el('div', 'cover-img-wrap');
@@ -2355,6 +2415,7 @@ async function startFolderViewSearch(tabId, q) {
   searchLabel.hidden = false;
 
   const resultsGrid = document.getElementById('folderGrid');
+  hideAzRail(document.getElementById('azRail'));
   resultsGrid.innerHTML = '<div class="loading-state">Loading…</div>';
   try {
     /** @type {TabSearchOut} */

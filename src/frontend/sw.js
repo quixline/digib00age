@@ -21,6 +21,7 @@ const APP_SHELL = [
   '/static/js/readerChoice.js',
   '/static/js/shared/icons.js',
   '/static/js/coverMarks.js',
+  '/static/js/azRail.js',
   '/static/js/app.js',
   '/static/js/auth.js',
   '/static/js/pwa.js',
