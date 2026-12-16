@@ -127,3 +127,20 @@ button.link:hover { background: transparent; }
 .folder-mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(var(--card-top), var(--card-bottom)); color: var(--accent-text); }
 .card-where { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 11.5px; }
 
+
+/* Page number box and A-Z rail (v2.14 Item 5) */
+.page-box { display: flex; align-items: center; gap: 8px; margin-left: 16px; color: var(--text-2); font: 500 13px var(--font-body); }
+.page-box input { width: 56px; height: 32px; box-sizing: border-box; text-align: center; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-sunken); color: var(--text); font: inherit; }
+
+/* Fixed beside the screen (AzRail.tsx places it), in its side padding. Under the dropdown panels. */
+.az-rail { position: fixed; z-index: 2; width: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+/* 27 letters have to fit a short window, so they shrink together. */
+.az-rail button { flex: 0 1 18px; min-height: 0; width: 22px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); font: 700 11px/1 var(--font-body); pointer-events: auto; }
+.az-rail button:hover:not(:disabled, .picked) { background: var(--surface-sunken); color: var(--text); }
+.az-rail button.here { color: var(--accent-text); }
+.az-rail button.picked { background: var(--accent); color: var(--on-accent); }
+.az-rail button:disabled { color: var(--text-muted); opacity: 0.45; background: transparent; }
+
+.az-target { scroll-margin-top: 12px; }
+.card.az-target .cover { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row.az-target { outline: 2px solid var(--accent); outline-offset: 2px; }

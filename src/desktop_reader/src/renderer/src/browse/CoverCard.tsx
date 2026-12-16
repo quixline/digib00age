@@ -21,6 +21,8 @@ function Cover({ card, large }: { card: LibraryCard; large?: boolean }) {
 
 interface Openable {
   card: LibraryCard;
+  /** The A-Z rail has just come here: ring it. */
+  target?: boolean;
   /** Opens what the card is: its series or its issue. A card with no way to open is only shown. */
   onOpen?(card: LibraryCard): void;
 }
@@ -46,11 +48,11 @@ function partRead(card: LibraryCard): string | null {
   return card.where && card.pageCount && card.currentPage > 0 && readState(card) === 'progress' ? `${card.currentPage} / ${card.pageCount}` : null;
 }
 
-export function GridCard({ card, onOpen }: Openable) {
+export function GridCard({ card, onOpen, target }: Openable) {
   const ribbon = [card.year, card.genres[0]].filter(Boolean).join(' · ');
   const count = [countWords(card), partRead(card)].filter(Boolean).join(' · ');
   return (
-    <div class={`card${onOpen ? ' openable' : ''}`} {...opening(card, onOpen)}>
+    <div class={`card${onOpen ? ' openable' : ''}${target ? ' az-target' : ''}`} {...opening(card, onOpen)}>
       <Cover card={card} />
       <div class="card-title" title={card.name}>{card.name}</div>
       {ribbon && <div class="card-meta">{ribbon}</div>}
@@ -63,7 +65,7 @@ export function GridCard({ card, onOpen }: Openable) {
   );
 }
 
-export function ListRow({ card, onOpen }: Openable) {
+export function ListRow({ card, onOpen, target }: Openable) {
   const state = readState(card);
   const count = countWords(card);
   const head = [count, card.year].filter(Boolean).join(' · ');
@@ -72,7 +74,7 @@ export function ListRow({ card, onOpen }: Openable) {
   const figure = rowFigure(card);
   const at = partRead(card);
   return (
-    <div {...opening(card, onOpen)} class={`row${state === 'read' ? ' is-read' : ''}${onOpen ? ' openable' : ''}`}>
+    <div {...opening(card, onOpen)} class={`row${state === 'read' ? ' is-read' : ''}${onOpen ? ' openable' : ''}${target ? ' az-target' : ''}`}>
       <span class="dg-side" style={sideStyle(barPercent(state, percent))} />
       <Cover card={card} large />
       <div class="row-body">
@@ -103,6 +105,7 @@ function FolderIcon({ size }: { size: number }) {
 interface FolderProps {
   folder: FolderEntry;
   onOpen(folder: FolderEntry): void;
+  target?: boolean;
 }
 
 function openingFolder(folder: FolderEntry, onOpen: (folder: FolderEntry) => void) {
@@ -120,9 +123,9 @@ function openingFolder(folder: FolderEntry, onOpen: (folder: FolderEntry) => voi
 }
 
 /** A folder in the grid: a cover from somewhere under it (or a folder mark), its name, its years and how many issues it holds. */
-export function FolderCard({ folder, onOpen }: FolderProps) {
+export function FolderCard({ folder, onOpen, target }: FolderProps) {
   return (
-    <div class="card openable folder-card" {...openingFolder(folder, onOpen)}>
+    <div class={`card openable folder-card${target ? ' az-target' : ''}`} {...openingFolder(folder, onOpen)}>
       <div class="cover">
         {folder.cover ? <img src={folder.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="folder-mark"><FolderIcon size={56} /></span>}
         <CoverMarks favourite={folder.hasFavourite} favouriteLabel="Has a favourite" />
@@ -134,9 +137,9 @@ export function FolderCard({ folder, onOpen }: FolderProps) {
 }
 
 /** A folder in the list. */
-export function FolderRow({ folder, onOpen }: FolderProps) {
+export function FolderRow({ folder, onOpen, target }: FolderProps) {
   return (
-    <div class="row openable folder-row" {...openingFolder(folder, onOpen)}>
+    <div class={`row openable folder-row${target ? ' az-target' : ''}`} {...openingFolder(folder, onOpen)}>
       <span class="dg-side" />
       <div class="cover large">
         {folder.cover ? <img src={folder.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="folder-mark"><FolderIcon size={28} /></span>}

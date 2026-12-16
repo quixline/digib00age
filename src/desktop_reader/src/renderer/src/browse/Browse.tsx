@@ -2,6 +2,8 @@
 // Singles, Unread, Reading, Read and the Libraries tabs that are not Folder View.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibraryCard } from '../../../shared/types.ts';
+import { azLetter, azRail, pageOfLetter } from './az.ts';
+import { AzRail, useAzJump } from './AzRail.tsx';
 import { GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
@@ -54,10 +56,12 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
   });
   const [page, setPage] = useState(1);
   const root = useRef<HTMLDivElement>(null);
+  const jump = useAzJump(root);
 
   function setBar(bar: Organise) {
     setState({ ...state, bar });
     setPage(1);
+    jump.clear();
     sortThisRun = { sort: bar.sort, desc: bar.desc };
   }
   function setView(view: View) {
@@ -66,6 +70,7 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
   }
   function goTo(next: number) {
     setPage(next);
+    jump.clear();
     root.current?.closest('.screen')?.scrollTo({ top: 0 });
   }
 
@@ -80,8 +85,20 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
   const onPage = useMemo(() => shown.slice((current - 1) * titlesPerPage, current * titlesPerPage), [shown, current, titlesPerPage]);
   const groups = useMemo(() => groupCards(onPage, state.bar.groupBy), [onPage, state.bar.groupBy]);
 
+  // The rail only while the list runs by name: not while searching, where name matches lead.
+  const letters = useMemo(() => (state.bar.sort === 'alpha' && query === '' ? shown.map((c) => azLetter(c.name)) : []), [shown, state.bar.sort, query]);
+  const rail = azRail(letters, state.bar.desc);
+  const target = jump.picked ? groups.flatMap((g) => g.cards).find((c) => azLetter(c.name) === jump.picked)?.id : undefined;
+  function jumpTo(letter: string) {
+    setPage(pageOfLetter(letters, letter, titlesPerPage));
+    jump.pick(letter);
+  }
+
   // A new search starts again at the first page.
-  useEffect(() => setPage(1), [query]);
+  useEffect(() => {
+    setPage(1);
+    jump.clear();
+  }, [query]);
 
   // Moving to another page of a library that has just been refreshed should not leave the reader mid-scroll.
   useEffect(() => {
@@ -96,6 +113,7 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
   const filtered = shown.length === 0;
   return (
     <div class="browse" ref={root}>
+      {rail && <AzRail rail={rail} here={new Set(onPage.map((c) => azLetter(c.name)))} picked={jump.picked} onJump={jumpTo} />}
       {field && (
         <div class="back-row">
           <button type="button" class="pill-btn" onClick={onBack}>
@@ -154,9 +172,9 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
                 </h2>
               )}
               {state.view === 'grid' ? (
-                <div class="grid">{group.cards.map((card) => <GridCard key={card.id} card={card} onOpen={onOpen} />)}</div>
+                <div class="grid">{group.cards.map((card) => <GridCard key={card.id} card={card} onOpen={onOpen} target={card.id === target} />)}</div>
               ) : (
-                <div class="rows">{group.cards.map((card) => <ListRow key={card.id} card={card} onOpen={onOpen} />)}</div>
+                <div class="rows">{group.cards.map((card) => <ListRow key={card.id} card={card} onOpen={onOpen} target={card.id === target} />)}</div>
               )}
             </section>
           ))}

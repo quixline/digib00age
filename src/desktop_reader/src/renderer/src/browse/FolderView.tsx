@@ -3,6 +3,8 @@
 // Typing in the search field swaps the level for a flat list of matches from anywhere in the library, each with where it is.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FolderContents, FolderFile, LibraryCard, LibraryTab } from '../../../shared/types.ts';
+import { azLetter, azRail, pageOfLetter } from './az.ts';
+import { AzRail, useAzJump } from './AzRail.tsx';
 import { ChevronLeft } from '../reader/icons.tsx';
 import { FolderCard, FolderRow, GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
@@ -50,10 +52,12 @@ export function FolderView({ tab, path, server, titlesPerPage, query, onClearSea
   const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'));
   const [page, setPage] = useState(1);
   const root = useRef<HTMLDivElement>(null);
+  const jump = useAzJump(root);
 
   function setBar(next: Organise) {
     setBarState(next);
     setPage(1);
+    jump.clear();
     sortThisRun = { sort: next.sort, desc: next.desc };
   }
   function setView(next: View) {
@@ -63,12 +67,14 @@ export function FolderView({ tab, path, server, titlesPerPage, query, onClearSea
 
   function goTo(next: number) {
     setPage(next);
+    jump.clear();
     root.current?.closest('.screen')?.scrollTo({ top: 0 });
   }
 
   // A new folder or search starts at the top of the first page.
   useEffect(() => {
     setPage(1);
+    jump.clear();
     root.current?.closest('.screen')?.scrollTo({ top: 0 });
   }, [path, query, tab.id]);
 
@@ -89,6 +95,16 @@ export function FolderView({ tab, path, server, titlesPerPage, query, onClearSea
     if (page !== current) setPage(current);
   }, [page, current]);
 
+  // Folders first, then comics, as they are listed.
+  const letters = bar.sort === 'alpha' && !searching ? [...shown.folders, ...shown.files].map((item) => azLetter(item.name)) : [];
+  const rail = azRail(letters, bar.desc && shown.folders.length === 0);
+  const targetFolder = jump.picked ? pageFolders.find((f) => azLetter(f.name) === jump.picked)?.name : undefined;
+  const targetFile = jump.picked && targetFolder === undefined ? pageFiles.find((f) => azLetter(f.name) === jump.picked)?.id : undefined;
+  function jumpTo(letter: string) {
+    setPage(pageOfLetter(letters, letter, titlesPerPage));
+    jump.pick(letter);
+  }
+
   const remote = searching ? found : level;
   if (!data) {
     if (remote.problem) return <Trouble server={server} problem={remote.problem} onRetry={remote.reload} />;
@@ -104,6 +120,7 @@ export function FolderView({ tab, path, server, titlesPerPage, query, onClearSea
 
   return (
     <div class="browse folder-view" ref={root}>
+      {rail && <AzRail rail={rail} here={new Set([...pageFolders, ...pageFiles].map((item) => azLetter(item.name)))} picked={jump.picked} onJump={jumpTo} />}
       <header class="folder-head">
         <div>
           <div class="folder-eyebrow">{name}</div>
@@ -152,13 +169,13 @@ export function FolderView({ tab, path, server, titlesPerPage, query, onClearSea
         <>
           {view === 'grid' ? (
             <div class="grid">
-              {pageFolders.map((f) => <FolderCard key={`f:${f.name}`} folder={f} onOpen={(folder) => onFolder(folderChild(path, folder.name))} />)}
-              {pageFiles.map((card) => <GridCard key={card.id} card={card} onOpen={onOpen} />)}
+              {pageFolders.map((f) => <FolderCard key={`f:${f.name}`} folder={f} onOpen={(folder) => onFolder(folderChild(path, folder.name))} target={f.name === targetFolder} />)}
+              {pageFiles.map((card) => <GridCard key={card.id} card={card} onOpen={onOpen} target={card.id === targetFile} />)}
             </div>
           ) : (
             <div class="rows">
-              {pageFolders.map((f) => <FolderRow key={`f:${f.name}`} folder={f} onOpen={(folder) => onFolder(folderChild(path, folder.name))} />)}
-              {pageFiles.map((card) => <ListRow key={card.id} card={card} onOpen={onOpen} />)}
+              {pageFolders.map((f) => <FolderRow key={`f:${f.name}`} folder={f} onOpen={(folder) => onFolder(folderChild(path, folder.name))} target={f.name === targetFolder} />)}
+              {pageFiles.map((card) => <ListRow key={card.id} card={card} onOpen={onOpen} target={card.id === targetFile} />)}
             </div>
           )}
           <PageBar page={current} pages={pages} onPage={goTo} />

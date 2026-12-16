@@ -1,4 +1,6 @@
+import { useState } from 'preact/hooks';
 import { ChevronLeft, ChevronRight } from '../reader/icons.tsx';
+import { pageBoxTarget } from './az.ts';
 import { pageWindow } from './organise.ts';
 
 interface Props {
@@ -7,8 +9,9 @@ interface Props {
   onPage(page: number): void;
 }
 
-/** ‹ 1 2 3 … 7 ›, under the cards. Nothing at all when there is only one page. */
+/** ‹ 1 2 3 … 7 ›, under the cards, and a box to type a page number when not every page has a button. Nothing at all when there is only one page. */
 export function PageBar({ page, pages, onPage }: Props) {
+  const [typed, setTyped] = useState('');
   if (pages <= 1) return null;
   const shown = pageWindow(page, pages);
   return (
@@ -27,6 +30,30 @@ export function PageBar({ page, pages, onPage }: Props) {
       <button type="button" class="page-step" aria-label="Next page" disabled={page >= pages} onClick={() => onPage(page + 1)}>
         <ChevronRight size={16} />
       </button>
+      {pages > 7 && (
+        <label class="page-box">
+          Page
+          <input
+            type="text"
+            inputMode="numeric"
+            value={typed}
+            placeholder={String(page)}
+            onInput={(event) => {
+              const input = event.currentTarget;
+              input.value = input.value.replace(/\D/g, '');
+              setTyped(input.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              const target = pageBoxTarget(typed, pages);
+              if (target === null) return;
+              setTyped('');
+              onPage(target);
+            }}
+          />
+          of {pages}
+        </label>
+      )}
     </nav>
   );
 }
