@@ -40,7 +40,7 @@ export function folderOf(value: unknown): string {
 export function toFolderFile(raw: unknown): FolderFile | null {
   const issue = toSeriesIssue(raw);
   if (!issue || !isObject(raw)) return null;
-  return { ...issue, series: text(raw.series) ?? '', folder: folderOf(raw.relative_folder) };
+  return { ...issue, series: text(raw.series) ?? '', folder: folderOf(raw.relative_folder), searchRank: whole(raw.search_rank) };
 }
 
 const listOf = <T>(value: unknown, read: (raw: unknown) => T | null): T[] | null =>

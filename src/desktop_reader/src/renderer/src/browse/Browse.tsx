@@ -6,7 +6,7 @@ import { GridCard, ListRow } from './CoverCard.tsx';
 import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
 import { PageBar } from './PageBar.tsx';
-import { clearAll, DEFAULT_ORGANISE, filterOptions, groupCards, isFlat, matchesSearch, organise, pageCount, screenPool, scopeLabel, titleCount } from './organise.ts';
+import { clearAll, DEFAULT_ORGANISE, filterOptions, groupCards, isFlat, organise, pageCount, screenPool, scopeLabel, titleCount } from './organise.ts';
 import { Loading, Trouble } from './States.tsx';
 import type { Organise, SortKey } from './organise.ts';
 import { useLibrary } from './useLibrary.ts';
@@ -46,11 +46,8 @@ interface Props {
 export function Browse({ screen, server, titlesPerPage, query, onClearSearch, onLeaveScope, onBack, refresh, onOpen }: Props) {
   const tabId = screen.kind === 'library' ? screen.tab.id : null;
   const field = screen.kind === 'strip' ? screen.scope : undefined;
-  // The lists the server can search ask it, so a series counts only its matching issues. A Libraries tab and a
-  // "view all" page (the server has no search for a narrowed list) are searched here.
-  const searchHere = tabId !== null || field !== undefined;
-  const serverSearch = searchHere ? '' : query;
-  const { cards, loading, problem, reload } = useLibrary(server, tabId, serverSearch, refresh, field);
+  // The server searches every list, so a series counts only its matching issues.
+  const { cards, loading, problem, reload } = useLibrary(server, tabId, query, refresh, field);
 
   const [state, setState] = useState(() => {
     return { bar: { ...DEFAULT_ORGANISE, ...sortThisRun } as Organise, view: recallView() };
@@ -73,11 +70,7 @@ export function Browse({ screen, server, titlesPerPage, query, onClearSearch, on
   }
 
   const flat = isFlat(screen);
-  const pool = useMemo(() => {
-    if (!cards) return [];
-    const wanted = screenPool(screen, cards);
-    return searchHere && query !== '' ? wanted.filter((c) => matchesSearch(c, query)) : wanted;
-  }, [cards, screen, searchHere, query]);
+  const pool = useMemo(() => (cards ? screenPool(screen, cards) : []), [cards, screen]);
   const options = useMemo(() => filterOptions(pool), [pool]);
   const shown = useMemo(() => organise(pool, state.bar), [pool, state.bar]);
 

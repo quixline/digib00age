@@ -39,7 +39,7 @@ export function useLibrary(server: string, tabId: number | null, query = '', ref
     setLoading(true);
     setProblem(null);
     setCards((shown) => cache.get(key) ?? shown);
-    window.reader.getLibrary(field ? { tabId, field } : query ? { tabId, query } : { tabId }).then(
+    window.reader.getLibrary({ tabId, ...(field && { field }), ...(query && { query }) }).then(
       (result) => {
         if (!live) return;
         remember(key, result);

@@ -33,6 +33,8 @@ test('a comic in Folder View has its series and its folder', () => {
   assert.equal(file?.folder, 'Judge Dredd/1980s');
   assert.equal(file?.readStatus, 'reading');
   assert.equal(toFolderFile(FILE)?.folder, '');
+  assert.equal(toFolderFile({ ...FILE, search_rank: 2 })?.searchRank, 2);
+  assert.equal(toFolderFile(FILE)?.searchRank, null);
   assert.equal(toFolderFile({ series: 'No id' }), null);
   assert.equal(toFolderFile({ id: 1 })?.series, '');
 });

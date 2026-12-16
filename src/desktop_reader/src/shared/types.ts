@@ -332,9 +332,9 @@ export interface FieldScope {
 
 export interface LibraryScope {
   tabId: number | null;
-  /** Only the comics with this field value. Not with a tab or a search. */
+  /** Only the comics with this field value. Not with a tab. */
   field?: FieldScope;
-  /** Only titles matching this search (the server's `?q=`), so a series counts just its matching issues. Not with a tab. */
+  /** Only titles matching this search (the server's `?q=`), so a series counts just its matching issues. Narrows a tab or a field. */
   query?: string;
 }
 
@@ -384,6 +384,8 @@ export interface FolderEntry {
 export interface FolderFile extends SeriesIssue {
   series: string;
   folder: string;
+  /** As LibraryCard's: set in search results. */
+  searchRank: number | null;
 }
 
 export interface FolderContents {
@@ -509,4 +511,6 @@ export interface LibraryCard {
   latestMonth: number | null;
   /** When the newest issue was added, in milliseconds, or 0, for sorting by Recent. */
   addedAt: number;
+  /** In search results, how good the match is, lowest first (0 is a name match); null otherwise. */
+  searchRank: number | null;
 }

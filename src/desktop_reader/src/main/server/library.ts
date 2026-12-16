@@ -66,6 +66,7 @@ export function toCard(raw: unknown): LibraryCard | null {
     latestYear: whole(raw.latest_year) ?? whole(raw.year),
     latestMonth: whole(raw.latest_month) ?? whole(raw.month),
     addedAt: Number.isNaN(added) ? 0 : added,
+    searchRank: whole(raw.search_rank),
   };
 }
 
@@ -112,14 +113,11 @@ export function fieldQuery(scope: FieldScope): string {
 
 /** The library of [server], or of one Libraries tab, one field's value or a search. Throws a [ShownError] fit to show as it is. */
 export async function fetchLibrary(server: string, scope: LibraryScope): Promise<LibraryCard[]> {
-  const path =
-    scope.tabId !== null
-      ? `/api/library?tab_id=${scope.tabId}`
-      : scope.field
-        ? `/api/library?${fieldQuery(scope.field)}`
-        : scope.query
-          ? `/api/library?q=${encodeURIComponent(scope.query)}`
-          : '/api/library';
+  const narrowing = [
+    scope.tabId !== null ? `tab_id=${scope.tabId}` : scope.field ? fieldQuery(scope.field) : '',
+    scope.query ? `q=${encodeURIComponent(scope.query)}` : '',
+  ].filter(Boolean);
+  const path = narrowing.length ? `/api/library?${narrowing.join('&')}` : '/api/library';
   const data = await getJson(server, path, {
     timeoutMs: TIMEOUT_MS,
     notFound: scope.tabId === null ? "The server couldn't find its library." : 'That library is no longer on the server.',
@@ -133,18 +131,19 @@ export async function fetchLibrary(server: string, scope: LibraryScope): Promise
 export function parseScope(value: unknown): LibraryScope | null {
   if (!isObject(value)) return null;
   const tab = value.tabId;
-  if (tab === null) {
-    if (value.field !== undefined) {
-      // A field's value is a screen of its own; the search on it is done in the window.
-      if (value.query !== undefined || !isObject(value.field)) return null;
-      const field = parseFieldScope(value.field.field, value.field.value);
-      return field ? { tabId: null, field } : null;
-    }
-    if (value.query === undefined) return { tabId: null };
+  let search: { query?: string } = {};
+  if (value.query !== undefined) {
     const query = typeof value.query === 'string' ? value.query.trim() : '';
-    return query !== '' && query.length <= MAX_QUERY ? { tabId: null, query } : null;
+    if (query === '' || query.length > MAX_QUERY) return null;
+    search = { query };
   }
-  // The server's tab search is a different call, and a tab is searched in the window, so the two never go together.
-  if (value.query !== undefined || value.field !== undefined) return null;
-  return typeof tab === 'number' && Number.isSafeInteger(tab) && tab > 0 ? { tabId: tab } : null;
+  if (tab === null) {
+    if (value.field === undefined) return { tabId: null, ...search };
+    if (!isObject(value.field)) return null;
+    const field = parseFieldScope(value.field.field, value.field.value);
+    return field ? { tabId: null, field, ...search } : null;
+  }
+  // A tab has its own narrowing, so it never carries a field too.
+  if (value.field !== undefined) return null;
+  return typeof tab === 'number' && Number.isSafeInteger(tab) && tab > 0 ? { tabId: tab, ...search } : null;
 }

@@ -19,7 +19,6 @@ import {
   issueAsCard,
   numberSortKey,
   SERIES_DEFAULT,
-  matchesSearch,
   stripCount,
   stripProgress,
   barPercent,
@@ -72,6 +71,7 @@ function card(over: Partial<LibraryCard> = {}): LibraryCard {
     latestYear: null,
     latestMonth: null,
     addedAt: 0,
+    searchRank: null,
     ...over,
   };
 }
@@ -269,15 +269,6 @@ test('an error from the main process loses Electron\'s wrapping', () => {
   assert.equal(plainProblem('text'), 'text');
 });
 
-test('a search matches a name, publisher, genre or writer, whatever the case, and nothing typed matches everything', () => {
-  const c = card({ name: 'Neon Harbour', publisher: 'Brass Press', genres: ['Sci-Fi'], writers: ['Ada Wu'] });
-  for (const q of ['neon', 'HARB', 'press', 'sci', 'wu', '  neon  ']) assert.ok(matchesSearch(c, q), q);
-  assert.ok(!matchesSearch(c, 'dredd'));
-  assert.ok(matchesSearch(c, ''));
-  assert.ok(matchesSearch(card({ publisher: null }), ''));
-  assert.ok(!matchesSearch(card({ publisher: null }), 'press'));
-});
-
 test('a Home strip card counts pages for a single and the number for an issue, and reads progress by pages', () => {
   assert.equal(stripCount({ formatGroup: 'Singles', pageCount: 24, number: null }), '24 pages');
   assert.equal(stripCount({ formatGroup: 'Singles', pageCount: null, number: null }), null);
@@ -358,7 +349,8 @@ test('Folder View words: years and issue counts under a folder, and the item cou
 test('a comic in Folder View is named for its series; in a search it says where it lives', () => {
   const file = { id: 5, number: '12', title: 'Low Water', year: 1978, month: null, pageCount: 32, summary: null, cover: null, readStatus: 'reading' as const, currentPage: 4,
     missing: false, favourite: false, flagged: false, rating: null, genres: [], format: null, blackAndWhite: false, ageRating: null, writer: null, publisher: null, addedAt: 1,
-    series: 'Prog 12', folder: 'Judge Dredd/1980s' };
+    series: 'Prog 12', folder: 'Judge Dredd/1980s', searchRank: 1 };
+  assert.equal(folderFileAsCard(file).searchRank, 1);
   assert.equal(folderFileAsCard(file).name, 'Prog 12');
   assert.equal(folderFileAsCard(file).where, undefined);
   assert.equal(folderFileAsCard(file, '2000 AD').where, '2000 AD › Judge Dredd › 1980s');
@@ -394,4 +386,15 @@ test('a single issue row shows its percentage, only while part-read', () => {
 test('a part-read series keeps the bar down the side of its row', () => {
   const series = card({ formatGroup: 'Series', issueCount: 2500, readCount: 60, seriesPercent: 2 });
   assert.deepEqual(sideStyle(barPercent(readState(series), progressPercent(series))), { '--dg-pct': '2%' });
+});
+
+test('search results list name matches first, and the chosen sort applies within each rank', () => {
+  const cards = [
+    card({ name: 'Alpha', searchRank: 2 }),
+    card({ name: 'Beta', searchRank: 1 }),
+    card({ name: 'Zulu', searchRank: 0 }),
+    card({ name: 'Moorelands', searchRank: 0 }),
+  ];
+  assert.deepEqual(names(organise(cards, bar())), ['Moorelands', 'Zulu', 'Beta', 'Alpha']);
+  assert.deepEqual(names(organise(cards, bar({ desc: true }))), ['Zulu', 'Moorelands', 'Beta', 'Alpha']);
 });

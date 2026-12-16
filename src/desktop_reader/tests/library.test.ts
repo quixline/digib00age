@@ -72,6 +72,7 @@ test('a card is read from the server\'s words, field by field', () => {
     latestYear: 2023,
     latestMonth: 5,
     addedAt: Date.parse('2026-11-02T10:00:00'),
+    searchRank: null,
   });
 });
 
@@ -195,7 +196,7 @@ test('a cover is fetched once and kept, a changed version is a new cover, and tr
 // --- Home strips and search (v2.12 Item 4, step 3) ---
 import { parseStrips, toHomeCard, fetchHomeStrips } from '../src/main/server/home.ts';
 
-test('a search asks the server for matching titles, and a tab is never searched there', async () => {
+test('a search asks the server for matching titles, and a tab is searched there too', async () => {
   const seen: string[] = [];
   const server = createServer((req, res) => {
     seen.push(req.url ?? '');
@@ -213,7 +214,10 @@ test('a search asks the server for matching titles, and a tab is never searched 
   assert.equal(parseScope({ tabId: null, query: '   ' }), null);
   assert.equal(parseScope({ tabId: null, query: 'x'.repeat(201) }), null);
   assert.equal(parseScope({ tabId: null, query: 5 }), null);
-  assert.equal(parseScope({ tabId: 2, query: 'neon' }), null);
+  // A search narrows a Libraries tab or a "view all" page too; the server does both.
+  assert.deepEqual(parseScope({ tabId: 2, query: ' neon ' }), { tabId: 2, query: 'neon' });
+  assert.deepEqual(parseScope({ tabId: null, field: { field: 'genre', value: 'Noir' }, query: 'x' }), { tabId: null, field: { field: 'genre', value: 'Noir', label: null }, query: 'x' });
+  assert.equal(parseScope({ tabId: 2, query: '  ' }), null);
   assert.deepEqual(parseScope({ tabId: null }), { tabId: null });
 });
 
@@ -292,7 +296,6 @@ test('a folder strip\'s "view all" is asked for by folder path, not by field', (
 test('the window may ask for one field\'s value, but not with a tab or a search', () => {
   assert.deepEqual(parseScope({ tabId: null, field: { field: 'genre', value: 'Noir' } }), { tabId: null, field: { field: 'genre', value: 'Noir', label: null } });
   assert.equal(parseScope({ tabId: 3, field: { field: 'genre', value: 'Noir' } }), null);
-  assert.equal(parseScope({ tabId: null, field: { field: 'genre', value: 'Noir' }, query: 'x' }), null);
   assert.equal(parseScope({ tabId: null, field: { field: 'writer', value: 'Alan' } }), null);
   assert.equal(parseScope({ tabId: null, field: 'genre' }), null);
 });
@@ -336,3 +339,31 @@ test('a strip the admin added from a field can be opened in full, and so can a f
   ]);
 });
 
+
+test('a search result says how good its match is, and nothing without one', () => {
+  assert.equal(toCard({ ...SERIES, search_rank: 0 })!.searchRank, 0);
+  assert.equal(toCard({ ...SERIES, search_rank: 2 })!.searchRank, 2);
+  assert.equal(toCard({ ...SERIES, search_rank: null })!.searchRank, null);
+});
+
+test('a search of a tab or a "view all" page asks the server for both together', async () => {
+  const asked: string[] = [];
+  const server = createServer((request, response) => {
+    asked.push(request.url!);
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end('[]');
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    await fetchLibrary(address, { tabId: 3, query: 'a & b' });
+    await fetchLibrary(address, { tabId: null, field: { field: 'genre', value: 'Noir' }, query: 'moore' });
+    await fetchLibrary(address, { tabId: null, field: { field: 'folder', value: 'D:/Comics' }, query: 'moore' });
+    assert.deepEqual(asked, [
+      '/api/library?tab_id=3&q=a%20%26%20b',
+      '/api/library?field=genre&value=Noir&q=moore',
+      '/api/library?folder_path=D%3A%2FComics&q=moore',
+    ]);
+  } finally {
+    server.close();
+  }
+});

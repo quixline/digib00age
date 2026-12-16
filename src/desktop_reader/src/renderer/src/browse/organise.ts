@@ -135,7 +135,7 @@ function compare(sort: SortKey, desc: boolean) {
   };
 }
 
-/** The cards that pass every filter in [o], in its order. */
+/** The cards that pass every filter in [o], in its order. Search results list name matches first (`searchRank`). */
 export function organise(pool: readonly LibraryCard[], o: Organise): LibraryCard[] {
   let cards = [...pool];
   if (o.genre) cards = cards.filter((c) => c.genres.includes(o.genre));
@@ -148,7 +148,8 @@ export function organise(pool: readonly LibraryCard[], o: Organise): LibraryCard
   if (o.stars !== null) cards = cards.filter((c) => c.rating === o.stars);
   if (o.favourites) cards = cards.filter((c) => c.favourite);
   if (o.flagged) cards = cards.filter((c) => c.flagged);
-  return cards.sort(compare(o.sort, o.desc));
+  const chosen = compare(o.sort, o.desc);
+  return cards.sort((a, b) => (a.searchRank ?? 0) - (b.searchRank ?? 0) || chosen(a, b));
 }
 
 export interface FilterOptions {
@@ -297,20 +298,6 @@ export function titleCount(cards: readonly LibraryCard[], flat: boolean): string
   return `${n.toLocaleString('en-GB')} Title${n === 1 ? '' : 's'}`;
 }
 
-// --- search ---
-
-/** Whether a card matches what was typed: its name, publisher, a genre or a writer contains it, whatever the case. */
-export function matchesSearch(card: LibraryCard, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (q === '') return true;
-  return (
-    card.name.toLowerCase().includes(q) ||
-    (card.publisher ?? '').toLowerCase().includes(q) ||
-    card.genres.some((g) => g.toLowerCase().includes(q)) ||
-    card.writers.some((w) => w.toLowerCase().includes(q))
-  );
-}
-
 /** Home's strip cards, which are single issues: "24 pages" for a single, "#4" for an issue in a series. */
 export function stripCount(card: { formatGroup: string; pageCount: number | null; number: string | null }): string | null {
   if (card.formatGroup === 'Singles') return card.pageCount === null ? null : `${card.pageCount} pages`;
@@ -361,6 +348,7 @@ export function issueAsCard(issue: SeriesIssue, series: string): LibraryCard {
     latestYear: issue.year,
     latestMonth: issue.month,
     addedAt: issue.addedAt,
+    searchRank: null,
   };
 }
 
@@ -409,7 +397,7 @@ export const FOLDER_SORTS = SORTS.filter((s) => s.value !== 'pages');
  * [library] is the library's name and the card says where the comic is: "2000 AD › Judge Dredd › 1980s".
  */
 export function folderFileAsCard(file: FolderFile, library?: string): LibraryCard {
-  const card = { ...issueAsCard(file, file.series), name: file.series || file.title || (file.number ? `#${file.number}` : 'Untitled') };
+  const card = { ...issueAsCard(file, file.series), searchRank: file.searchRank, name: file.series || file.title || (file.number ? `#${file.number}` : 'Untitled') };
   return library === undefined ? card : { ...card, where: [library, ...(file.folder === '' ? [] : file.folder.split('/'))].join(' › ') };
 }
 
