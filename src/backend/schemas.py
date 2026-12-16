@@ -75,6 +75,8 @@ class IssueWithFolderOut(IssueOut):
     """Folder View search results — IssueOut plus the issue's folder path
     relative to the tab's root."""
     relative_folder: str
+    # How well it matched, lowest first (path_utils.search_rank).
+    search_rank: int
 
 
 class FolderEntryOut(BaseModel):
@@ -229,6 +231,8 @@ class SeriesCardOut(BaseModel):
     queued_for_reading: bool
     personal_rating: int | None
     link_as_issue: bool
+    # With `q` only: the card's best match (path_utils.search_rank), lowest first.
+    search_rank: int | None = None
     # First unread issue after the furthest-read one in the whole series; the
     # web Reading filter includes a series that has one (app.js
     # getFilteredLibrary()). None for untouched/finished series and for

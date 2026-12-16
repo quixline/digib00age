@@ -25,12 +25,12 @@ import random
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import get_db
 from backend.models import CustomTab, Issue, IssueCredit, IssueGenre, Person, ReadingProgress
-from backend.path_utils import cover_url, is_under, matches_field, matches_search, normalize_path, number_sort_key, title_sort_key
+from backend.path_utils import cover_url, is_under, matches_field, matches_search, normalize_path, number_sort_key, search_rank, title_sort_key
 from backend.routers.progress import _get_or_create_progress
 from backend.series_order import compute_up_next, series_progress_percent, series_status_flags
 from backend.schemas import (
@@ -140,7 +140,7 @@ def get_library(
     folder_path: Optional[str] = Query(None, description="Filter to an ad-hoc folder (e.g. a home strip's 'view all' link)"),
     field: Optional[str] = Query(None, description="One of: genre, publisher, writer, artist, format, decade, year, rating, bw"),
     value: Optional[str] = Query(None, description="Value to match for `field`"),
-    q: Optional[str] = Query(None, description="BUG-010: free-text search (same fields as GET /search), scoped before grouping so issue_count reflects only matching issues"),
+    q: Optional[str] = Query(None, description="BUG-010: free-text search (same rule as GET /search), scoped before grouping so issue_count reflects only matching issues"),
     db: Session = Depends(get_db),
 ):
     """
@@ -229,8 +229,12 @@ def get_library(
         all_issues = [i for i in all_issues if is_under(i.file_path, tab_folder)]
     if field and value is not None:
         all_issues = [i for i in all_issues if matches_field(i, field, value)]
+    # Each match's rank, so a card can say how good its best one is (name
+    # matches are listed first).
+    ranks: dict[int, int] = {}
     if q:
-        all_issues = [i for i in all_issues if matches_search(i, q)]
+        ranks = {i.id: r for i in all_issues if (r := search_rank(i, q)) is not None}
+        all_issues = [i for i in all_issues if i.id in ranks]
 
     # Group by series name
     series_map: dict[str, list[Issue]] = {}
@@ -305,6 +309,7 @@ def get_library(
                     "queued_for_reading": issue.queued_for_reading,
                     "personal_rating": issue.personal_rating,
                     "link_as_issue": True,
+                    "search_rank": ranks.get(issue.id),
                     "up_next_issue_id": None,
                     **series_status_flags(
                         issue_count=1,
@@ -372,6 +377,7 @@ def get_library(
             "queued_for_reading": any(i.queued_for_reading for i in issues),
             "personal_rating": cover_issue.personal_rating,
             "link_as_issue": False,
+            "search_rank": min(ranks[i.id] for i in issues) if q else None,
             # First unread issue after the furthest-read one, over the whole
             # series (not just the scoped `issues`) — the web Reading filter
             # includes a series that has one. None when nothing's read yet or
@@ -550,23 +556,15 @@ def search_tab_folder(
     if tab.basis_type != "folder":
         raise HTTPException(status_code=400, detail="Folder View is not available for this tab")
 
-    pattern = f"%{q}%"
-    issues = (
-        db.query(Issue)
-        .filter(
-            Issue.missing == False,
-            or_(Issue.series.ilike(pattern), Issue.title.ilike(pattern)),
-        )
-        .all()
-    )
-    scoped = [i for i in issues if is_under(i.file_path, tab.folder_path)]
-
     results = []
-    for issue in sorted(scoped, key=lambda i: (title_sort_key(i.series or ""), number_sort_key(i.number))):
+    for rank, issue in _search_issues(q, db):
+        if not is_under(issue.file_path, tab.folder_path):
+            continue
         progress = _progress_for(issue.id, db)
         d = _issue_to_dict(issue, progress)
         issue_dir = normalize_path(os.path.dirname(issue.file_path))
         d["relative_folder"] = os.path.relpath(issue_dir, tab.folder_path)
+        d["search_rank"] = rank
         results.append(d)
 
     return {"tab_id": tab_id, "query": q, "count": len(results), "results": results}
@@ -744,6 +742,15 @@ def _find_adjacent_issue(issue: Issue, db: Session, direction: str) -> Issue | N
     return None
 
 
+def _search_issues(q: str, db: Session) -> list[tuple[int, Issue]]:
+    """Every non-missing issue that matches `q`, as (rank, issue), in the order
+    search results are listed."""
+    issues = db.query(Issue).options(selectinload(Issue.genres)).filter(Issue.missing == False).all()
+    found = [(rank, i) for i in issues if (rank := search_rank(i, q)) is not None]
+    found.sort(key=lambda f: (f[0], title_sort_key(f[1].series or ""), number_sort_key(f[1].number)))
+    return found
+
+
 # ---------------------------------------------------------------------------
 # GET /api/search?q=
 # ---------------------------------------------------------------------------
@@ -754,30 +761,13 @@ def search(
     db: Session = Depends(get_db),
 ):
     """
-    Search across series, title, writer, story_arc, publisher.
-    `characters` is deliberately excluded (2026-09-25) — it's never
-    displayed anywhere in the UI, so a characters-only match looks like a
-    false positive with no way to explain it.
-    Returns up to 100 results.
+    Every issue the search rule finds (path_utils.search_rank): name matches
+    first, then the other fields, then summary-only ones, each by series and
+    number. Returns up to 100 results, cut after ordering so a name match can't
+    be dropped.
     """
-    pattern = f"%{q}%"
-    issues = (
-        db.query(Issue)
-        .filter(
-            Issue.missing == False,
-            or_(
-                Issue.series.ilike(pattern),
-                Issue.title.ilike(pattern),
-                Issue.writer.ilike(pattern),
-                Issue.story_arc.ilike(pattern),
-                Issue.publisher.ilike(pattern),
-            ),
-        )
-        .order_by(Issue.series, Issue.number)
-        .limit(100)
-        .all()
-    )
-    issues = sorted(issues, key=lambda i: (title_sort_key(i.series or ""), number_sort_key(i.number)))
+    found = _search_issues(q, db)[:100]
+    issues = [issue for _rank, issue in found]
 
     results = []
     for issue in issues:

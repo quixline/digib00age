@@ -12,6 +12,7 @@ library-listing sort site and library_move.py's shelf-filing bucket.
 
 import os
 import re
+from typing import Optional
 
 from backend.models import Issue
 
@@ -97,18 +98,39 @@ def cover_url(issue: Issue) -> str:
     return f"/api/cover/{issue.id}"
 
 
-def matches_search(issue: Issue, q: str) -> bool:
+def search_rank(issue: Issue, q: str) -> Optional[int]:
     """
-    Free-text match across the same fields as GET /api/search (series, title,
-    writer, story_arc, publisher) — used to scope GET /library and
-    GET /series/{id} to matching issues *before* grouping by series, so a
-    series-level result's issue_count/issues only ever reflects the issues
-    that actually matched (BUG-010: a series with one matching issue out of
-    many must not surface/expand as if every issue in it matched).
-    `characters` is deliberately excluded (2026-09-25): it's never displayed
-    anywhere in the UI, so a characters-only match looks like a false
+    How well an issue matches free-text `q`, or None if it doesn't: the one rule
+    for every search (GET /api/search, GET /library?q=, GET /series/{id}?q=,
+    Folder View search). Lower ranks are listed first.
+
+      0 - series or title
+      1 - writer, story arc, publisher or genre
+      2 - only the summary, and there only from the start of a word ("ant"
+          finds "ants", not "giant"): summaries are long, so a match anywhere
+          buries the rest.
+
+    Ignores case. `characters` is deliberately excluded (2026-09-25): it's never
+    displayed anywhere in the UI, so a characters-only match looks like a false
     positive with no way to explain it.
     """
-    pattern = q.lower()
-    fields = [issue.series, issue.title, issue.writer, issue.story_arc, issue.publisher]
-    return any(f and pattern in f.lower() for f in fields)
+    needle = q.lower()
+
+    def found(values) -> bool:
+        return any(v and needle in v.lower() for v in values)
+
+    if found((issue.series, issue.title)):
+        return 0
+    if found((issue.writer, issue.story_arc, issue.publisher)) or found(g.genre_name for g in issue.genres):
+        return 1
+    if issue.summary and re.search(rf"(?<!\w){re.escape(q)}", issue.summary, re.IGNORECASE):
+        return 2
+    return None
+
+
+def matches_search(issue: Issue, q: str) -> bool:
+    """Whether a search for `q` finds this issue (see search_rank). Used to scope
+    GET /library and GET /series/{id} to matching issues *before* grouping by
+    series, so a series-level result's issue_count/issues only ever reflects the
+    issues that actually matched (BUG-010)."""
+    return search_rank(issue, q) is not None
