@@ -8,6 +8,7 @@ import '../models/issue.dart';
 import '../services/api_service.dart';
 import '../theme/tokens.dart';
 
+import '../widgets/az_rail.dart';
 import '../widgets/card_face.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/page_backdrop.dart';
@@ -41,6 +42,13 @@ class _FolderScreenState extends State<FolderScreen> {
   List<Issue> _files = [];
   bool _loading = true;
   String? _error;
+  // The A-Z side bar: each item's letter (folders, then comics, as listed), the
+  // letter last jumped to, and the card it went to.
+  List<String> _letters = [];
+  String? _picked;
+  final _scroll = ScrollController();
+  final _target = GlobalKey();
+  SliverGridDelegateWithFixedCrossAxisCount? _grid;
 
   @override
   void initState() {
@@ -48,12 +56,27 @@ class _FolderScreenState extends State<FolderScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
       final contents = await widget.api.getFolderContents(widget.filter.tabId, widget.filter.path);
       if (!mounted) return;
-      setState(() { _folders = contents.folders; _files = contents.files; _loading = false; });
+      setState(() {
+        _folders = contents.folders;
+        _files = contents.files;
+        _letters = [
+          for (final folder in contents.folders) azLetter(folder.name),
+          for (final file in contents.files) azLetter(file.series),
+        ];
+        _picked = null;
+        _loading = false;
+      });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
@@ -67,18 +90,35 @@ class _FolderScreenState extends State<FolderScreen> {
     );
   }
 
-  CoverCardData _folderCard(FolderEntry entry) {
+  // There are no pages here, so a letter only scrolls.
+  void _jumpTo(String letter) {
+    final index = _letters.indexOf(letter);
+    final grid = _grid;
+    if (index < 0 || grid == null) return;
+    setState(() => _picked = letter);
+    azReveal(
+      _scroll,
+      _target,
+      (index ~/ grid.crossAxisCount) *
+          (grid.mainAxisExtent! + grid.mainAxisSpacing),
+    );
+  }
+
+  bool get _hasRail => !_loading && _error == null && azUseful(_letters);
+
+  CoverCardData _folderCard(FolderEntry entry, {bool ringed = false}) {
     return CoverCardData(
       title: entry.name,
       year: entry.yearLabel,
       count: issuesWords(entry.issueCount),
       coverUrl: entry.coverPath == null ? null : '${widget.api.baseUrl}${entry.coverPath}',
       state: 'unread',
+      ringed: ringed,
       onTap: () => _openSubfolder(entry.name),
     );
   }
 
-  CoverCardData _fileCard(Issue issue) {
+  CoverCardData _fileCard(Issue issue, {bool ringed = false}) {
     final isProgress = issue.readStatus == 'reading';
     final progressPercent = isProgress && issue.pageCount != null && issue.pageCount! > 0
         ? ((issue.currentPage / issue.pageCount!) * 100).round()
@@ -96,6 +136,7 @@ class _FolderScreenState extends State<FolderScreen> {
       progressPercent: progressPercent,
       favourite: issue.favorites,
       flagged: issue.flagged,
+      ringed: ringed,
       onTap: () => Navigator.of(context).pushNamed('/issue', arguments: issue.id),
     );
   }
@@ -111,11 +152,28 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   Widget _buildContent(BuildContext context) {
+    final content = _buildLevel(context);
+    if (!_hasRail) return content;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: content),
+        AzRail(
+          present: _letters.toSet(),
+          picked: _picked,
+          onJump: _jumpTo,
+        ),
+      ],
+    );
+  }
+
+  // Everything but the side bar: the heading and the cards.
+  Widget _buildLevel(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: EdgeInsets.fromLTRB(20, 16, _hasRail ? 8 : 20, 16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -175,21 +233,30 @@ class _FolderScreenState extends State<FolderScreen> {
       );
     }
 
+    final picked = _picked;
+    final ringed = picked == null ? -1 : _letters.indexOf(picked);
+    final right = _hasRail ? 4.0 : 20.0;
     return RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
-        builder: (context, constraints) => GridView.builder(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-          gridDelegate: cardGridDelegate(constraints.maxWidth - 40,
-              (width) => CoverCard.heightFor(context, width)),
-          itemCount: _folders.length + _files.length,
-          itemBuilder: (context, i) {
-            if (i < _folders.length) {
-              return CoverCard(data: _folderCard(_folders[i]));
-            }
-            return CoverCard(data: _fileCard(_files[i - _folders.length]));
-          },
-        ),
+        builder: (context, constraints) {
+          final grid = _grid = cardGridDelegate(
+            constraints.maxWidth - 20 - right,
+            (width) => CoverCard.heightFor(context, width),
+          );
+          return GridView.builder(
+            controller: _scroll,
+            padding: EdgeInsets.fromLTRB(20, 0, right, 40),
+            gridDelegate: grid,
+            itemCount: _folders.length + _files.length,
+            itemBuilder: (context, i) => CoverCard(
+              key: i == ringed ? _target : null,
+              data: i < _folders.length
+                  ? _folderCard(_folders[i], ringed: i == ringed)
+                  : _fileCard(_files[i - _folders.length], ringed: i == ringed),
+            ),
+          );
+        },
       ),
     );
   }

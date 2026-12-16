@@ -45,6 +45,7 @@ class CoverCardData {
   final String? credLabel; // list view only ("Publisher · Writer")
   final bool strip; // a Home strip's card says only "count · year"
   final VoidCallback onTap;
+  final bool ringed; // the card the A-Z side bar has just gone to
 
   const CoverCardData({
     required this.title,
@@ -62,6 +63,7 @@ class CoverCardData {
     this.credLabel,
     this.strip = false,
     required this.onTap,
+    this.ringed = false,
   });
 
   /// The count and year on one line, for list view and Home strips.
@@ -209,9 +211,29 @@ class _Cover extends StatelessWidget {
           // A list row has a bar down its side instead.
           percent: inList ? null : barPercent(data.state, data.progressPercent),
         ),
+        // A grid rings the cover; a list rings the whole row.
+        if (data.ringed && !inList) const _Ring(),
       ],
     );
   }
+}
+
+/// The outline round the card the A-Z side bar has gone to.
+class _Ring extends StatelessWidget {
+  const _Ring({this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    key: const Key('az-ring'),
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      border: Border.all(color: AppColors.of(context).accent, width: 3),
+      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+    ),
+    child: child,
+  );
 }
 
 class _Stars extends StatelessWidget {
@@ -254,60 +276,58 @@ class CoverListRow extends StatelessWidget {
       ),
     );
 
+    final row = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RowStripe(d.state, percent: d.progressPercent),
+          SizedBox(
+            key: const Key('list-cover'),
+            width: RowFace.coverWidth,
+            height: RowFace.coverHeight,
+            child: _Cover(data: d, inList: true),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          d.title,
+                          style: text.label(size: 15),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (stars > 0) ...[
+                        const SizedBox(width: 10),
+                        _Stars(stars),
+                      ],
+                    ],
+                  ),
+                  if (d.meta.isNotEmpty) line(d.meta, small),
+                  if (d.summary != null && d.summary!.isNotEmpty)
+                    line(d.summary!, text.secondary(size: 13), maxLines: 2),
+                  if (genres.isNotEmpty) line(genres, small),
+                  if (d.credLabel != null && d.credLabel!.isNotEmpty)
+                    line(d.credLabel!, small),
+                  if (d.state == 'progress')
+                    line('${d.progressPercent}% Read', small),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return RowFace(
       onTap: d.onTap,
       dimmed: d.state == 'read',
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            RowStripe(d.state, percent: d.progressPercent),
-            SizedBox(
-              key: const Key('list-cover'),
-              width: RowFace.coverWidth,
-              height: RowFace.coverHeight,
-              child: _Cover(data: d, inList: true),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            d.title,
-                            style: text.label(size: 15),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (stars > 0) ...[
-                          const SizedBox(width: 10),
-                          _Stars(stars),
-                        ],
-                      ],
-                    ),
-                    if (d.meta.isNotEmpty) line(d.meta, small),
-                    if (d.summary != null && d.summary!.isNotEmpty)
-                      line(d.summary!, text.secondary(size: 13), maxLines: 2),
-                    if (genres.isNotEmpty) line(genres, small),
-                    if (d.credLabel != null && d.credLabel!.isNotEmpty)
-                      line(d.credLabel!, small),
-                    if (d.state == 'progress')
-                      line('${d.progressPercent}% Read', small),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: d.ringed ? _Ring(child: row) : row,
     );
   }
 }

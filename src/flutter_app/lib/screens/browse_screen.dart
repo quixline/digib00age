@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../services/settings_service.dart';
 import '../theme/tokens.dart';
 
+import '../widgets/az_rail.dart';
 import '../widgets/card_face.dart';
 import '../widgets/cover_card.dart';
 import '../widgets/nav_rail.dart' show NavKind;
@@ -64,6 +65,13 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
   bool _loading = true;
   String? _error;
   int _currentPage = 1;
+  // The A-Z side bar: each item's letter, the letter last jumped to, and the
+  // card it went to.
+  List<String> _letters = [];
+  String? _picked;
+  final _scroll = ScrollController();
+  final _target = GlobalKey();
+  SliverGridDelegateWithFixedCrossAxisCount? _grid;
 
   @override
   void initState() {
@@ -85,6 +93,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
     contentRouteObserver.unsubscribe(this);
     widget.refreshSignal?.removeListener(_onRefreshSignal);
     widget.settings.itemsPerPageNotifier.removeListener(_onItemsPerPageChanged);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -101,7 +110,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
   // underneath — a page-size change needs to be picked up live rather than
   // waiting for a nav-rail reselection that would recreate this screen.
   void _onItemsPerPageChanged() {
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _picked = null);
   }
 
   // silent: a background refresh after returning to this screen — no spinner,
@@ -154,9 +163,13 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       if (!mounted) return;
       setState(() {
         _items = list;
+        _letters = [for (final s in list) azLetter(s.name)];
         _loading = false;
         _error = null;
-        if (!silent) _currentPage = 1;
+        if (!silent) {
+          _currentPage = 1;
+          _picked = null;
+        }
       });
     } catch (e) {
       if (!silent && mounted) setState(() { _error = e.toString(); _loading = false; });
@@ -194,7 +207,65 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
     );
   }
 
+  // The page holding the letter's first title, then down to it.
+  void _jumpTo(String letter) {
+    final index = _letters.indexOf(letter);
+    if (index < 0) return;
+    final perPage = widget.settings.itemsPerPage;
+    setState(() {
+      _currentPage = index ~/ perPage + 1;
+      _picked = letter;
+    });
+    azReveal(_scroll, _target, _offsetOf(index % perPage));
+  }
+
+  // How far down the page its [index]th item is: exact in a grid, and no more
+  // than it is in a list, whose rows are at least as tall as their covers.
+  double _offsetOf(int index) {
+    if (widget.viewMode == ViewMode.list) {
+      return index * (RowFace.coverHeight + 2 + 8);
+    }
+    final grid = _grid;
+    if (grid == null) return 0;
+    return (index ~/ grid.crossAxisCount) *
+        (grid.mainAxisExtent! + grid.mainAxisSpacing);
+  }
+
+  // Which of the items are on the page shown.
+  ({int start, int end, int pages}) _pageRange() {
+    final perPage = widget.settings.itemsPerPage;
+    final pages = (_items.length / perPage).ceil().clamp(1, 1 << 30);
+    _currentPage = _currentPage.clamp(1, pages);
+    final start = (_currentPage - 1) * perPage;
+    return (
+      start: start,
+      end: (start + perPage).clamp(0, _items.length),
+      pages: pages,
+    );
+  }
+
+  bool get _hasRail => !_loading && _error == null && azUseful(_letters);
+
   Widget _buildContent(BuildContext context) {
+    final content = _buildPage(context);
+    if (!_hasRail) return content;
+    final page = _pageRange();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: content),
+        AzRail(
+          present: _letters.toSet(),
+          here: _letters.sublist(page.start, page.end).toSet(),
+          picked: _picked,
+          onJump: _jumpTo,
+        ),
+      ],
+    );
+  }
+
+  // Everything but the side bar: the heading, the items and the page buttons.
+  Widget _buildPage(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -208,7 +279,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
             ),
           ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: EdgeInsets.fromLTRB(20, 16, _hasRail ? 8 : 20, 16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -284,52 +355,72 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       );
     }
 
-    final itemsPerPage = widget.settings.itemsPerPage;
-    final totalPages = (_items.length / itemsPerPage).ceil().clamp(1, 1 << 30);
-    _currentPage = _currentPage.clamp(1, totalPages);
-    final start = (_currentPage - 1) * itemsPerPage;
-    final pageItems = _items.sublist(start, (start + itemsPerPage).clamp(0, _items.length));
+    final page = _pageRange();
+    final pageItems = _items.sublist(page.start, page.end);
+    final picked = _picked;
+    final ringed = picked == null
+        ? -1
+        : _letters.sublist(page.start, page.end).indexOf(picked);
 
     return Column(
       children: [
         Expanded(
           child: RefreshIndicator(
             onRefresh: _load,
-            child: widget.viewMode == ViewMode.grid ? _buildGrid(pageItems) : _buildList(pageItems),
+            child: widget.viewMode == ViewMode.grid
+                ? _buildGrid(pageItems, ringed)
+                : _buildList(pageItems, ringed),
           ),
         ),
         PaginationBar(
           currentPage: _currentPage,
-          totalPages: totalPages,
-          onPageChanged: (p) => setState(() => _currentPage = p),
+          totalPages: page.pages,
+          onPageChanged: (p) => setState(() {
+            _currentPage = p;
+            _picked = null;
+          }),
         ),
       ],
     );
   }
 
-  Widget _buildGrid(List<Series> items) {
+  Widget _buildGrid(List<Series> items, int ringed) {
+    final right = _hasRail ? 4.0 : 20.0;
     return LayoutBuilder(
-      builder: (context, constraints) => GridView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-        gridDelegate: cardGridDelegate(constraints.maxWidth - 40,
-            (width) => CoverCard.heightFor(context, width)),
-        itemCount: items.length,
-        itemBuilder: (context, i) =>
-            CoverCard(data: _cardFor(context, items[i])),
+      builder: (context, constraints) {
+        final grid = _grid = cardGridDelegate(
+          constraints.maxWidth - 20 - right,
+          (width) => CoverCard.heightFor(context, width),
+        );
+        return GridView.builder(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(20, 0, right, 40),
+          gridDelegate: grid,
+          itemCount: items.length,
+          itemBuilder: (context, i) => CoverCard(
+            key: i == ringed ? _target : null,
+            data: _cardFor(context, items[i], ringed: i == ringed),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildList(List<Series> items, int ringed) {
+    return ListView.separated(
+      controller: _scroll,
+      padding: EdgeInsets.fromLTRB(20, 0, _hasRail ? 4 : 20, 40),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, i) => CoverListRow(
+        key: i == ringed ? _target : null,
+        data: _cardFor(context, items[i], ringed: i == ringed),
       ),
     );
   }
 
-  Widget _buildList(List<Series> items) {
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, i) => CoverListRow(data: _cardFor(context, items[i])),
-    );
-  }
-
-  CoverCardData _cardFor(BuildContext context, Series s) {
+  CoverCardData _cardFor(BuildContext context, Series s,
+      {bool ringed = false}) {
     final isSingle = s.formatGroup == 'Singles';
     final credLabel = [
       if (s.publisher != null) s.publisher!,
@@ -350,6 +441,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       genres: s.genres,
       rating: s.personalRating,
       credLabel: credLabel,
+      ringed: ringed,
       onTap: () {
         if (isSingle) {
           Navigator.of(context).pushNamed('/issue', arguments: s.seriesAnchorId);

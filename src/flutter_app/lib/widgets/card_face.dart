@@ -99,7 +99,7 @@ class RowFace extends StatelessWidget {
 
 /// As many cards to a row as the library's grids have, each [heightFor] its
 /// width.
-SliverGridDelegate cardGridDelegate(
+SliverGridDelegateWithFixedCrossAxisCount cardGridDelegate(
   double width,
   double Function(double cardWidth) heightFor,
 ) {
