@@ -7,6 +7,8 @@
 .backdrop.issue img { inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-position: center top; filter: blur(var(--blur-backdrop)); opacity: var(--backdrop-opacity); }
 .backdrop.issue .backdrop-fade { background: linear-gradient(to bottom, var(--canvas) 0%, transparent 30%, var(--canvas) 100%); }
 .detail > *:not(.backdrop) { position: relative; z-index: 1; }
+/* The series page's organising bar sits above the comics under it, or its open lists (z-index 5, inside) would go behind their covers. */
+.detail > .organise { z-index: 3; }
 .detail-top { display: flex; justify-content: space-between; align-items: center; }
 .pill-btn { height: 30px; padding: 0 14px; border: 0; border-radius: 15px; background: var(--accent); color: var(--on-accent); font: 700 13px var(--font-body); }
 .pill-btn:hover:not(:disabled) { background: var(--accent-hover); }
