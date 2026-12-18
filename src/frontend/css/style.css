@@ -2325,6 +2325,13 @@ select.filter-select:focus,
   text-transform: uppercase;
 }
 
+/* The server's version, beside the Admin label (v2.14 Item 7). */
+.admin-version {
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Gear icon highlighted when on the admin page */
 .settings-btn--active {
   color: var(--accent);

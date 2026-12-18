@@ -115,8 +115,22 @@ function bindAdminNav() {
 }
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
+// The server's version, from the open /api/ping. Left hidden if it can't be read.
+function loadServerVersion() {
+  fetch('/api/ping')
+    .then((response) => (response.ok ? response.json() : null))
+    .then((ping) => {
+      const label = document.getElementById('adminVersion');
+      if (!label || !ping || typeof ping.version !== 'string') return;
+      label.textContent = `v${ping.version}`;
+      label.hidden = false;
+    })
+    .catch(() => {});
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initAdminBackLink();
+  loadServerVersion();
   bindAdminNav();
   loadStats();
   loadNeedsAttention();

@@ -2,6 +2,7 @@
 digib00age — Home Router
 GET /api/ping                Unauthenticated liveness check (BUG-019 — client apps need a
                              connectivity probe that isn't behind require_admin_auth)
+                             Also says the server's version (v2.14 Item 7); clients that only read "status" are unaffected
 GET /api/home/strips        Home page strips — defaults + admin-added (HOME_STRIPS_SPEC.md)
 """
 
@@ -16,6 +17,7 @@ from backend.config import get_config, reader_choice
 from backend.database import get_db
 from backend.models import CustomTab, HomeStrip, Issue, IssueGenre, Person, ReadingProgress
 from backend.path_utils import cover_url, is_under, matches_field, title_sort_key
+from backend.version import __version__
 
 router = APIRouter(tags=["home"])
 
@@ -24,7 +26,7 @@ STRIP_SIZE = 25
 
 @router.get("/ping")
 async def ping():
-    return {"status": "ok"}
+    return {"status": "ok", "version": __version__}
 
 
 # ---------------------------------------------------------------------------

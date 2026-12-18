@@ -44,6 +44,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # under a frozen Linux install — that repo root is the /opt install dir,
 # which isn't writable and never has a config.json to begin with.
 from backend.config import get_config, resolve_frontend_dir  # noqa: E402
+from backend.version import __version__  # noqa: E402
 
 config = get_config()
 
@@ -114,7 +115,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="digib00age",
     description="Personal comic book library server",
-    version="1.1.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
