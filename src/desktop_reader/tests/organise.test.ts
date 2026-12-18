@@ -7,6 +7,7 @@ import {
   clearChip,
   folderCountWords,
   folderFileAsCard,
+  inferMonths,
   FOLDER_SORTS,
   itemCount,
   organiseFolder,
@@ -397,4 +398,36 @@ test('search results list name matches first, and the chosen sort applies within
   ];
   assert.deepEqual(names(organise(cards, bar())), ['Moorelands', 'Zulu', 'Beta', 'Alpha']);
   assert.deepEqual(names(organise(cards, bar({ desc: true }))), ['Zulu', 'Moorelands', 'Beta', 'Alpha']);
+});
+
+// 2000 AD (2026-12-18): 2,484 of its 2,500 issues have no month, and #2499 and #2500 sorted below an older dated one.
+test('a series sorted Newest: undated issues take the month before them, and same-month issues go by number', () => {
+  const dated: Record<number, number> = { 2468: 2, 2469: 2, 2485: 6, 2486: 6, 2487: 6, 2488: 6, 2489: 7, 2494: 8, 2497: 8, 2498: 9 };
+  const issues = [];
+  for (let n = 2464; n <= 2500; n++) issues.push({ id: n, number: String(n), year: 2026, month: dated[n] ?? null });
+  const months = inferMonths(issues);
+  assert.equal(months.get(2499), 9);
+  assert.equal(months.get(2500), 9);
+  assert.equal(months.get(2475), 2);
+  assert.equal(months.get(2464), 0);
+  const cards = issues.map((i) => card({ id: i.id, name: '2000 AD', number: i.number, latestYear: i.year, latestMonth: months.get(i.id) ?? null }));
+  const numbers = (cs: LibraryCard[]) => cs.map((c) => c.number);
+  assert.deepEqual(numbers(organise(cards, bar({ sort: 'newest', desc: true }), { tieByNumber: true })).slice(0, 5), ['2500', '2499', '2498', '2497', '2496']);
+  assert.deepEqual(numbers(organise(cards, bar({ sort: 'newest' }), { tieByNumber: true })).slice(0, 3), ['2464', '2465', '2466']);
+});
+
+test('inferMonths takes nothing from another year and leaves an unnumbered issue its own month', () => {
+  const months = inferMonths([
+    { id: 1, number: '1', year: 2025, month: 11 },
+    { id: 2, number: '2', year: 2026, month: null },
+    { id: 3, number: 'Annual', year: 2026, month: null },
+    { id: 4, number: null, year: 2026, month: 5 },
+  ]);
+  assert.deepEqual([1, 2, 3, 4].map((id) => months.get(id)), [11, 0, 0, 5]);
+});
+
+test('without the option, ties still go A–Z, as in the library lists', () => {
+  const a = card({ name: 'Zed', number: '1', latestYear: 2020, latestMonth: 3 });
+  const b = card({ name: 'Ace', number: '2', latestYear: 2020, latestMonth: 3 });
+  assert.deepEqual(names(organise([a, b], bar({ sort: 'newest' }))), ['Ace', 'Zed']);
 });

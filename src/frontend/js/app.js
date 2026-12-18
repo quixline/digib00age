@@ -2682,15 +2682,20 @@ function populateSeriesFilterDropdowns(issues) {
 const SERIES_SORT_KEY_FNS = {
   number: i => { const n = parseFloat(i.number); return Number.isNaN(n) ? Infinity : n; },
   alpha:  i => titleSortKey(i.title),
-  newest: i => (i.year || 0) * 100 + (i.month || 0),
+  newest: i => (i.year || 0) * 100 + (seriesMonths.get(i.id) ?? (i.month || 0)),
   recent: i => dateAddedKey(i.date_added),
   pages:  i => i.page_count || 0,
 };
 
+// Months for issues that have none, worked out from the whole series (seriesSort.js); set when the issues load.
+let seriesMonths = new Map();
+
 function seriesSortComparator(a, b) {
   const keyFn = SERIES_SORT_KEY_FNS[seriesActiveSort] || SERIES_SORT_KEY_FNS.number;
   const ka = keyFn(a), kb = keyFn(b);
-  const cmp = typeof ka === 'string' ? ka.localeCompare(kb) : ka - kb;
+  let cmp = typeof ka === 'string' ? ka.localeCompare(kb) : ka - kb;
+  // Issues dated the same month are told apart by number, in the same direction as the sort.
+  if (cmp === 0 && seriesActiveSort === 'newest') cmp = compareSeriesIssueNumbers(a, b);
   return seriesActiveSortDir === 'desc' ? -cmp : cmp;
 }
 
@@ -2699,6 +2704,8 @@ function seriesSortComparator(a, b) {
 // `black_and_white` boolean, no `has_bw`/plural-array fields).
 function getFilteredSeriesIssues() {
   let pool = (seriesPageData && seriesPageData.issues) || [];
+  // From every issue, so a filter doesn't change what a missing month is taken to be.
+  seriesMonths = inferSeriesMonths(pool);
 
   if (seriesActiveGenre)  pool = pool.filter(i => (i.genres || []).includes(seriesActiveGenre));
   if (seriesActiveFormat) pool = pool.filter(i => i.format === seriesActiveFormat);

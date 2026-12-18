@@ -123,20 +123,53 @@ const SORT_KEYS: Record<SortKey, (c: LibraryCard) => string | number> = {
   pages: (c) => c.pageCount ?? 0,
 };
 
-function compare(sort: SortKey, desc: boolean) {
+/**
+ * A series' issues with no month take the month of the nearest lower-numbered issue of the same year that has one, so an
+ * undated #2500 doesn't sort below an older issue that is dated (numbers rise with dates). The web's seriesSort.js does
+ * the same (inferSeriesMonths); keep them in step. Months that can't be told are 0.
+ */
+export function inferMonths(issues: readonly { id: number; number: string | null; year: number | null; month: number | null }[]): Map<number, number> {
+  const months = new Map<number, number>();
+  const byYear = new Map<number, typeof issues[number][]>();
+  for (const issue of issues) {
+    months.set(issue.id, issue.month ?? 0);
+    if (!issue.year || issue.number === null || Number.isNaN(Number.parseFloat(issue.number))) continue;
+    byYear.set(issue.year, [...(byYear.get(issue.year) ?? []), issue]);
+  }
+  for (const list of byYear.values()) {
+    list.sort((a, b) => Number.parseFloat(a.number as string) - Number.parseFloat(b.number as string));
+    let carried = 0;
+    for (const issue of list) {
+      if (issue.month) carried = issue.month;
+      else months.set(issue.id, carried);
+    }
+  }
+  return months;
+}
+
+export interface OrganiseOptions {
+  /** Comics dated the same month are told apart by number, in the sort's direction (a series' issues). */
+  tieByNumber?: boolean;
+}
+
+function compare(sort: SortKey, desc: boolean, tieByNumber = false) {
   const key = SORT_KEYS[sort];
   return (a: LibraryCard, b: LibraryCard): number => {
     const ka = key(a);
     const kb = key(b);
     const order = typeof ka === 'string' ? ka.localeCompare(kb as string) : ka - (kb as number);
     if (order !== 0) return desc ? -order : order;
+    if (tieByNumber && sort === 'newest') {
+      const byNumber = numberSortKey(a.number) - numberSortKey(b.number);
+      if (byNumber !== 0) return desc ? -byNumber : byNumber;
+    }
     // A tie (a bulk scan stamps many series in one instant) falls back to A–Z, whichever way it runs.
     return titleSortKey(a.name).localeCompare(titleSortKey(b.name));
   };
 }
 
 /** The cards that pass every filter in [o], in its order. Search results list name matches first (`searchRank`). */
-export function organise(pool: readonly LibraryCard[], o: Organise): LibraryCard[] {
+export function organise(pool: readonly LibraryCard[], o: Organise, options: OrganiseOptions = {}): LibraryCard[] {
   let cards = [...pool];
   if (o.genre) cards = cards.filter((c) => c.genres.includes(o.genre));
   if (o.format) cards = cards.filter((c) => c.formats.includes(o.format));
@@ -148,7 +181,7 @@ export function organise(pool: readonly LibraryCard[], o: Organise): LibraryCard
   if (o.stars !== null) cards = cards.filter((c) => c.rating === o.stars);
   if (o.favourites) cards = cards.filter((c) => c.favourite);
   if (o.flagged) cards = cards.filter((c) => c.flagged);
-  const chosen = compare(o.sort, o.desc);
+  const chosen = compare(o.sort, o.desc, options.tieByNumber);
   return cards.sort((a, b) => (a.searchRank ?? 0) - (b.searchRank ?? 0) || chosen(a, b));
 }
 
@@ -316,7 +349,8 @@ export function stripProgress(card: { pageCount: number | null; currentPage: num
  * An issue dressed as a card, so the series page can use the same bar, filters, grouping and cards as Browse: its name
  * is its title (or the series if it has none), and it counts as one issue.
  */
-export function issueAsCard(issue: SeriesIssue, series: string): LibraryCard {
+/** [months] are the series' worked-out months (`inferMonths`); without them the issue's own is used. */
+export function issueAsCard(issue: SeriesIssue, series: string, months?: ReadonlyMap<number, number>): LibraryCard {
   return {
     id: issue.id,
     name: issue.title ?? series,
@@ -346,7 +380,7 @@ export function issueAsCard(issue: SeriesIssue, series: string): LibraryCard {
     linkAsIssue: true,
     number: issue.number,
     latestYear: issue.year,
-    latestMonth: issue.month,
+    latestMonth: months?.get(issue.id) ?? issue.month,
     addedAt: issue.addedAt,
     searchRank: null,
   };

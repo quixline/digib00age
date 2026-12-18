@@ -8,7 +8,7 @@ import { OrganisingBar } from './OrganisingBar.tsx';
 import type { View } from './OrganisingBar.tsx';
 import { StatusButton } from './StatusButton.tsx';
 import { Loading, Trouble } from './States.tsx';
-import { barPercent, clearAll, filterOptions, groupCards, issueAsCard, organise, SERIES_DEFAULT, SERIES_SORTS, sideStyle, stripProgress } from './organise.ts';
+import { barPercent, clearAll, filterOptions, groupCards, inferMonths, issueAsCard, organise, SERIES_DEFAULT, SERIES_SORTS, sideStyle, stripProgress } from './organise.ts';
 import type { Organise } from './organise.ts';
 import { plainProblem } from './problem.ts';
 import { useRemote } from './useRemote.ts';
@@ -41,10 +41,14 @@ export function SeriesPage({ server, anchor, scope, refresh, onBack, onOpenIssue
   const [trouble, setTrouble] = useState<string | null>(null);
 
   const series = remote.data;
-  const cards = useMemo(() => (series ? series.issues.map((i) => issueAsCard(i, series.name)) : []), [series]);
+  const cards = useMemo(() => {
+    if (!series) return [];
+    const months = inferMonths(series.issues);
+    return series.issues.map((i) => issueAsCard(i, series.name, months));
+  }, [series]);
   const byId = useMemo(() => new Map((series?.issues ?? []).map((i) => [i.id, i])), [series]);
   const options = useMemo(() => filterOptions(cards), [cards]);
-  const shown = useMemo(() => organise(cards, bar), [cards, bar]);
+  const shown = useMemo(() => organise(cards, bar, { tieByNumber: true }), [cards, bar]);
   const groups = useMemo(() => groupCards(shown, bar.groupBy), [shown, bar.groupBy]);
 
   if (!series) {
