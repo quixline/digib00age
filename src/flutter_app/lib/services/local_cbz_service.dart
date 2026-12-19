@@ -12,6 +12,7 @@ import 'rar_pages.dart';
 import 'rar_reader.dart';
 import 'rar_unpacker.dart';
 import 'zip_reader.dart';
+import 'error_log.dart';
 
 const _imageExts = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
 
@@ -299,7 +300,8 @@ class LocalCbzService {
     held.count++;
     try {
       held.source = await held.pending;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('archive', "Couldn't open a comic file", e);
       if (identical(_held[location], held)) _held.remove(location);
       rethrow;
     }

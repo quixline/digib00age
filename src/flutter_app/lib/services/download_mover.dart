@@ -10,6 +10,7 @@ import 'file_catalogue.dart';
 import 'file_details.dart';
 import 'folder_service.dart';
 import 'matched_copies.dart';
+import 'error_log.dart';
 
 enum MoveOutcome { moved, cancelled, failed }
 
@@ -65,7 +66,8 @@ class DownloadMover {
       onCopying();
       await _move(issueId, target);
       return (outcome: MoveOutcome.moved, folder: target.label);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('download', "Couldn't move a download into a folder", e);
       return _failed;
     } finally {
       _moving = false;

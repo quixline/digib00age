@@ -5,6 +5,7 @@ import '../widgets/cover_card.dart';
 
 import '../widgets/page_backdrop.dart';
 import '../widgets/empty_library_notice.dart';
+import '../services/error_log.dart';
 
 class HomeScreen extends StatefulWidget {
   final ApiService api;
@@ -37,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() { _strips = strips; _loading = false; });
     } catch (e) {
+      ErrorLog.warn('server', "Couldn't load the home strips", e);
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
   }

@@ -11,6 +11,7 @@ import 'local_cbz_service.dart';
 import 'matched_links.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
+import 'error_log.dart';
 
 // Manages the set of comics fetched from the server for offline reading —
 // the download HTTP call, the local manifest, and deletion. Distinct from
@@ -60,7 +61,8 @@ class DownloadService {
       await _write(bytes, part);
       pageCount = _countPages(part.path, ext);
       await part.rename(path);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('download', "Couldn't keep a downloaded comic (issue $issueId)", e);
       try {
         await part.delete();
       } catch (_) {}

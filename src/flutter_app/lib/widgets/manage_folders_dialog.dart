@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../services/device_location.dart';
 import '../services/folder_service.dart';
 import '../theme/tokens.dart';
+import '../services/error_log.dart';
 
 const folderAlreadyIncluded = 'That folder is already included.';
 
@@ -65,7 +66,8 @@ class _ManageFoldersDialogState extends State<ManageFoldersDialog> {
     String? message;
     try {
       message = await change();
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('folders', "A change to the watched folders couldn't be saved", e);
       message = "That couldn't be saved.";
     }
     // The page is told even if the dialog has been closed meanwhile.

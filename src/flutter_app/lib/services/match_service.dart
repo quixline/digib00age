@@ -15,6 +15,7 @@ import 'match_store.dart';
 import 'matched_copies.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
+import 'error_log.dart';
 
 class MatchService {
   MatchService({
@@ -50,7 +51,8 @@ class MatchService {
     if (previous == server) return false;
     try {
       await matches.forgetAnswers();
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('match', "Couldn't forget the server's answers after the address changed", e);
       return false;
     }
     // The links go with the answers, and their places stay on the device.
@@ -139,7 +141,8 @@ class MatchService {
         final MatchReply reply;
         try {
           reply = await api.match(fingerprints: somePrints, issueIds: someIds);
-        } catch (_) {
+        } catch (e) {
+          ErrorLog.warn('match', "Couldn't ask the server which of this device's comics it has", e);
           // A pass asked for since the address changed is still worth making.
           return (changed, api.baseUrl != server);
         }
@@ -148,7 +151,8 @@ class MatchService {
         changed |= await _keep(reply, somePrints, someIds, before);
       }
       return (changed, true);
-    } catch (_) {
+    } catch (e, stack) {
+      ErrorLog.error('match', "A check of this device's comics against the server failed", e, stack);
       return (changed, false);
     }
   }

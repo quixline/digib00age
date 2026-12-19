@@ -10,6 +10,7 @@ import '../widgets/status_button.dart';
 import '../widgets/blurred_backdrop.dart';
 import '../widgets/field_link.dart';
 import '../widgets/pill_button.dart';
+import '../services/error_log.dart';
 
 /// The `/series` route's arguments where the series is narrowed to one field's
 /// value; otherwise the anchor's id alone will do.
@@ -69,6 +70,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         });
       }
     } catch (e) {
+      ErrorLog.warn('server', "Couldn't load a series", e);
       if (mounted) {
         setState(() {
           _error = e.toString();
@@ -394,6 +396,7 @@ class _IssueRowState extends State<_IssueRow> {
         title: widget.issue['title'] as String?,
       );
     } catch (e) {
+      ErrorLog.warn('download', "Couldn't download an issue", e);
       if (mounted) {
         ScaffoldMessenger.of(
           context,

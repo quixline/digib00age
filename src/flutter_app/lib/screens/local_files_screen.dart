@@ -28,6 +28,7 @@ import '../widgets/on_app_resume.dart';
 import '../widgets/page_backdrop.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/view_toggle_button.dart';
+import '../services/error_log.dart';
 
 enum _View { grid, list, folders }
 
@@ -334,7 +335,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
         case LocalFileAction.remove:
           await widget.service.removeFromList(file);
       }
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('library', "A change to a comic on this device couldn't be saved", e);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text("That couldn't be saved.")));
@@ -375,7 +377,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
       if (await widget.folders.add() == AddResult.alreadyIncluded) {
         message = folderAlreadyIncluded;
       }
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('folders', "A folder couldn't be added", e);
       message = "That couldn't be saved.";
     }
     if (!mounted) return;

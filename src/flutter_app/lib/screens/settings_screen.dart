@@ -1,6 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
+import '../services/app_version.dart';
+import '../services/diagnostic_report.dart';
+import '../services/error_log.dart';
 import '../services/settings_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -11,11 +16,16 @@ class SettingsScreen extends StatefulWidget {
   /// out without it.
   final Future<bool> Function()? onOpenGuide;
 
+  /// What the diagnostic report counts on this device. The report leaves the
+  /// counts out without it.
+  final Future<ReportCounts> Function()? reportCounts;
+
   const SettingsScreen({
     super.key,
     required this.settings,
     required this.api,
     this.onOpenGuide,
+    this.reportCounts,
   });
 
   @override
@@ -46,6 +56,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SnackBar(content: Text("The welcome guide couldn't be opened")),
       );
     }
+  }
+
+  /// Builds the diagnostic report and puts it on the clipboard (v2.14 Item 10).
+  /// Nothing is sent anywhere.
+  Future<void> _copyReport() async {
+    final media = MediaQuery.of(context);
+    final size = media.size;
+    final server = widget.settings.serverUrl;
+    final answer = await widget.api.pingDetails();
+    var counts = const ReportCounts();
+    try {
+      counts = await widget.reportCounts?.call() ?? counts;
+    } catch (e) {
+      ErrorLog.warn('report', "Couldn't count the comics on this device", e);
+    }
+    final text = buildDiagnosticReport(
+      version: appVersion,
+      system: '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+      dart: Platform.version.split(' ').first,
+      screen: '${size.width.round()} x ${size.height.round()} dp, '
+          'density ${media.devicePixelRatio.toStringAsFixed(2)}',
+      theme: widget.settings.themeMode.name,
+      readingMode: widget.settings.readingMode,
+      titlesPerPage: widget.settings.itemsPerPage,
+      serverSet: SettingsService.namesAServer(server),
+      serverReachable: answer.reachable,
+      serverVersion: answer.version,
+      counts: counts,
+      logLines: ErrorLog.current?.recent() ?? const [],
+      now: DateTime.now(),
+      hidden: [server],
+    );
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('The diagnostic report is copied. Paste it into your '
+            'message. Nothing was sent anywhere.'),
+      ),
+    );
   }
 
   Future<void> _testConnection() async {
@@ -187,9 +237,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               applicationName: 'digib00age',
             ),
           ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Copy diagnostic report'),
+            subtitle: const Text('For when something goes wrong: paste it into '
+                'a message. Nothing is sent from here'),
+            onTap: _copyReport,
+          ),
           const Divider(height: 32),
           Text(
-            'digib00age v1.0',
+            'digib00age v$appVersion',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 24),

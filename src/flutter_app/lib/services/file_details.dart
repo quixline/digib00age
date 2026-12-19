@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'archive_listing.dart';
 import 'file_catalogue.dart';
 import 'local_cbz_service.dart';
+import 'error_log.dart';
 
 /// A small PNG of a page, for a card.
 typedef Thumbnailer = Future<Uint8List> Function(Uint8List page);
@@ -113,11 +114,13 @@ class FileDetailsReader {
       );
       try {
         await files.saveDetails(details);
-      } catch (_) {
+      } catch (e) {
+        ErrorLog.warn('files', "Couldn't keep a comic's details", e);
         // Read again next time.
       }
       return details;
     } catch (e) {
+      ErrorLog.warn('files', "Couldn't read a comic on this device", e);
       _unreadable[location] =
           e is ArchiveUnreadable ? e.reason : UnreadableReason.notSupported;
       return null;

@@ -28,6 +28,7 @@ import '../widgets/toolbar_overlay.dart';
 import '../widgets/unreadable_message.dart';
 import '../theme/tokens.dart';
 import 'copy_reader.dart';
+import '../services/error_log.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Server-mode reader
@@ -106,6 +107,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _loading = false;
       });
     } catch (e) {
+      ErrorLog.warn('reader', "Couldn't open issue ${widget.issueId} from the server", e);
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
   }
@@ -457,7 +459,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
             oldLocation: widget.oldPath,
             pageCount: pageCount,
           );
-        } catch (_) {
+        } catch (e) {
+          ErrorLog.warn('reader', "Couldn't load the saved place for a comic on this device", e);
           placeUnread = true;
         }
         if (!mounted) return;
@@ -475,7 +478,8 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       if (widget.issueId == null && issueId != null && _issueId == null) {
         try {
           _comic = await widget.library!.find(_fingerprint!) ?? _comic;
-        } catch (_) {
+        } catch (e) {
+          ErrorLog.warn('reader', "Couldn't load the saved place for a comic on this device", e);
           placeUnread = true;
         }
       }
@@ -496,6 +500,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       // Notices wait for the answer, however late it is.
       if (checking != null) unawaited(checking.then(_showNotices));
     } catch (e) {
+      ErrorLog.warn('reader', "Couldn't open a comic from this device", e);
       final unreachable = widget.issueId == null &&
           (e is FileSystemException || e is PlatformException);
       final listed = unreachable && await _isListed();
@@ -612,6 +617,7 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
       await widget.syncService!
           .redownload(issueId, discardProgress: discardProgress);
     } catch (e) {
+      ErrorLog.warn('download', "Couldn't download issue $issueId again", e);
       if (!mounted) return;
       setState(() => _downloading = false);
       _say(downloadFailure(e));
@@ -673,7 +679,9 @@ class _LocalReaderScreenState extends State<LocalReaderScreen> {
         _comic = comic;
         // A save that fails must not interrupt reading; the next page turn
         // saves again.
-        widget.library!.save(comic).catchError((Object _) {});
+        widget.library!.save(comic).catchError((Object e) {
+          ErrorLog.warn('reader', "Couldn't save the place in a comic on this device", e);
+        });
       }
     } else {
       widget.syncStore!.recordProgress(

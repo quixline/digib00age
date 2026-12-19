@@ -3,6 +3,7 @@
 import 'device_folders.dart';
 import 'device_location.dart';
 import 'file_catalogue.dart';
+import 'error_log.dart';
 
 /// What came of "Add a folder".
 enum AddResult { added, alreadyIncluded, cancelled }
@@ -123,7 +124,8 @@ class FolderService {
     final List<AddedFolder> added;
     try {
       added = await files.folders();
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('folders', "Couldn't read the watched folders", e);
       return;
     }
     for (final folder in added) {
@@ -136,14 +138,16 @@ class FolderService {
     final List<FoundFile> found;
     try {
       found = await device.list(tree);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('folders', "Couldn't list a watched folder", e);
       _unreachable.add(tree);
       return;
     }
     _unreachable.remove(tree);
     try {
       await files.replaceFolderFiles(tree, found);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('folders', "Couldn't keep a folder's listing", e);
       // Listed again at the next scan.
     }
   }

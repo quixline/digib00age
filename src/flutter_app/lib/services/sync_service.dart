@@ -11,6 +11,7 @@ import 'matched_copies.dart';
 import 'next_issue.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
+import 'error_log.dart';
 
 class SyncResult {
   final int pushed;
@@ -190,9 +191,11 @@ class SyncService {
             status: r['status'] as String?,
           ),
       ];
-    } catch (_) {
+    } catch (e) {
       // Network or server failure, or a reply that isn't one — everything
       // stays unsent.
+      ErrorLog.warn('sync',
+          "Couldn't send ${waiting.length} saved place(s); they are kept to try again", e);
       return (SyncResult(pushed: 0, serverWon: 0, failed: waiting.length), false);
     }
 
@@ -265,7 +268,8 @@ class SyncService {
       server = await api.getIssue(removed.issueId);
     } on ApiException catch (e) {
       if (e.statusCode != 404) return false;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('sync', "Couldn't ask the server about issue ${removed.issueId}", e);
       return false;
     }
     // Something newer may have been recorded while the answer was coming.
@@ -332,7 +336,8 @@ class SyncService {
       _checked.remove(key);
       await copies!.unlink(issueId);
       return const IssueCheck(notOnServer: true);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('sync', "Couldn't ask the server about issue $issueId", e);
       return const IssueCheck.unreached();
     }
     // It may have changed while the answer was coming.
@@ -356,7 +361,8 @@ class SyncService {
       final download = downloads.findByIssueId(issueId);
       if (download != null) downloads.update(download.withNotOnServer(true));
       return const IssueCheck(notOnServer: true);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('sync', "Couldn't ask the server about issue $issueId", e);
       return const IssueCheck.unreached();
     }
     // Read now: it may have been removed while the answer was coming.
@@ -474,7 +480,9 @@ class SyncService {
     final readAt = DateTime.now().toUtc();
     try {
       await api.updateProgress(issueId, currentPage: currentPage, status: status);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('sync',
+          "Couldn't send the page for issue $issueId; it is kept to try again", e);
       store.recordProgress(
         issueId,
         currentPage: currentPage,

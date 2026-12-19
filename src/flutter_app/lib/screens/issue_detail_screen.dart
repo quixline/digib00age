@@ -16,6 +16,7 @@ import '../widgets/field_link.dart';
 import '../widgets/pill_button.dart';
 import '../widgets/local_file_panel.dart' show bytesWords;
 import '../widgets/move_to_folder.dart';
+import '../services/error_log.dart';
 
 class IssueDetailScreen extends StatefulWidget {
   final int issueId;
@@ -75,6 +76,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
       if (mounted) setState(() { _issue = issue; _loading = false; });
       await _loadCopy(issueId);
     } catch (e) {
+      ErrorLog.warn('server', "Couldn't load issue details", e);
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
   }
@@ -124,6 +126,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
       );
       await _loadCopy(issue.id);
     } catch (e) {
+      ErrorLog.warn('download', "Couldn't download an issue", e);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(downloadFailure(e))));
       }

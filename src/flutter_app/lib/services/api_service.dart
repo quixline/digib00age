@@ -5,6 +5,7 @@ import '../models/issue.dart';
 import '../models/custom_tab.dart';
 import '../models/folder_entry.dart';
 import '../models/server_details.dart';
+import 'error_log.dart';
 
 class ApiService {
   String baseUrl; // e.g. "http://192.168.1.10:9800"
@@ -33,6 +34,22 @@ class ApiService {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Whether the server answered, and the version it says it is (an older
+  /// server says none). Used by the diagnostic report.
+  Future<({bool reachable, String? version})> pingDetails() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$apiBase/ping'))
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode != 200) return (reachable: false, version: null);
+      final body = jsonDecode(res.body);
+      final version = body is Map ? body['version'] : null;
+      return (reachable: true, version: version is String ? version : null);
+    } catch (_) {
+      return (reachable: false, version: null);
     }
   }
 
@@ -167,7 +184,8 @@ class ApiService {
           .timeout(requestTimeout);
       _assertOk(res);
       return true;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('server', "Couldn't mark issue $issueId as $action", e);
       return false;
     }
   }

@@ -30,6 +30,7 @@ import 'browse_screen.dart';
 import 'folder_screen.dart';
 import 'series_detail_screen.dart';
 import 'issue_detail_screen.dart';
+import '../services/error_log.dart';
 
 class ShellScreen extends StatefulWidget {
   final ApiService api;
@@ -177,7 +178,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     try {
       tabs = await widget.api.getNavConfig();
       widget.settings.savedTabs = tabs;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('server', "Couldn't load the library tabs; the saved names are used", e);
       // The names last seen will do.
     }
     if (!mounted || check != _check) return;

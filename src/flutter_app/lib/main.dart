@@ -1,5 +1,12 @@
+import 'dart:io';
+import 'dart:isolate';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:app_links/app_links.dart';
+import 'package:path_provider/path_provider.dart';
+import 'services/app_version.dart';
+import 'services/diagnostic_report.dart';
+import 'services/error_log.dart';
 import 'services/file_catalogue.dart';
 import 'services/match_store.dart';
 import 'services/matched_copies.dart';
@@ -23,11 +30,44 @@ import 'screens/welcome_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final settings = await SettingsService.load();
+  await _startErrorLog(settings);
   registerLicences();
   // Pages unpacked from a CBR by a run that was cut short.
   await LocalCbzService.deleteLeftovers();
-  final settings = await SettingsService.load();
   runApp(Digib00ageApp(settings: settings, welcomeGuide: WelcomeGuide()));
+}
+
+/// The error log (v2.14 Item 10): always on, 1 MB and one older copy, in the
+/// app's own files folder. The server's address is kept out of it, and out of
+/// the diagnostic report. Flutter's and the platform's error callbacks are
+/// watched, not handled: what showed before still shows.
+Future<void> _startErrorLog(SettingsService settings) async {
+  try {
+    final folder = await getApplicationSupportDirectory();
+    ErrorLog.start(Directory('${folder.path}${Platform.pathSeparator}logs'),
+        hidden: () => [settings.serverUrl]);
+  } catch (_) {
+    return; // no log; the app runs as it did
+  }
+  ErrorLog.info(
+      'app',
+      'Starting digib00age $appVersion (${Platform.operatingSystem} '
+          '${Platform.operatingSystemVersion}, ${kReleaseMode ? 'release' : 'debug'} build)');
+  final presentError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    ErrorLog.error('flutter', details.exceptionAsString(), details.exception, details.stack);
+    if (presentError != null) presentError(details);
+  };
+  final before = PlatformDispatcher.instance.onError;
+  PlatformDispatcher.instance.onError = (error, stack) {
+    ErrorLog.error('app', 'An error nothing caught', error, stack);
+    return before?.call(error, stack) ?? false;
+  };
+  Isolate.current.addErrorListener(RawReceivePort((dynamic pair) {
+    final list = pair as List<dynamic>;
+    ErrorLog.error('app', 'An error in a background task', list.first, null);
+  }).sendPort);
 }
 
 class Digib00ageApp extends StatefulWidget {
@@ -124,7 +164,8 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
       if (file == null) return;
       final args = await rememberDeviceFile(_files, _localCbz, file);
       _openComic('/reader/local', args);
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('open', "Couldn't open a comic shared from another app", e);
       // Resolution failed (revoked permission, unreadable stream, etc.) —
       // nothing to open; fail silently rather than crash, same as
       // LibraryScreen._openLocalFile() does when the picker returns null.
@@ -139,9 +180,28 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
       await _navigatorKey.currentState?.pushNamed('/reader/local',
           arguments: LocalReaderArgs(path, name: WelcomeGuide.fileName));
       return true;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.warn('open', "Couldn't open the welcome guide", e);
       return false;
     }
+  }
+
+  /// What the diagnostic report counts on this device: counts only.
+  Future<ReportCounts> _reportCounts() async {
+    final folders = await _files.folders();
+    var inFolders = 0;
+    for (final folder in folders) {
+      inFolders += (await _files.folderFiles(folder.tree)).length;
+    }
+    final answers = await _matches.fileAnswers();
+    return ReportCounts(
+      watchedFolders: folders.length,
+      comicsOnDevice: inFolders,
+      openedOnTheirOwn: (await _files.opened()).length,
+      matchedToServer: answers.values.where((a) => a.issueId != null).length,
+      downloads: _downloads.list().length,
+      waitingToSync: _syncStore.dirtyItems().length,
+    );
   }
 
   static const _readerRoutes = {'/reader', '/reader/local'};
@@ -252,6 +312,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             settings: widget.settings,
             api: _api,
             onOpenGuide: _guide == null ? null : _openGuide,
+            reportCounts: _reportCounts,
           ),
         );
       default:
