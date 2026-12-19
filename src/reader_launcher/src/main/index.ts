@@ -17,6 +17,8 @@ import { protocolRegistration, rendererTarget } from './startup.ts';
 import { comesOutOfTray, keepInTray, trayMenu } from './tray.ts';
 
 const TITLE = 'digib00age Reader Launcher';
+// The window's title bar also says which version this is (v2.14 Item 7: one number for every app).
+const windowTitle = () => `${TITLE} v${app.getVersion()}`;
 // Long enough to read, and for the reader's own window to come up first.
 const HIDE_AFTER_MS = 1500;
 
@@ -120,7 +122,7 @@ function run(): void {
 
   function createWindow(): void {
     window = new BrowserWindow({
-      title: TITLE,
+      title: windowTitle(),
       width: 600,
       height: 640,
       useContentSize: true,
@@ -132,6 +134,8 @@ function run(): void {
         nodeIntegration: false,
       },
     });
+    // The page's own <title> would replace the one with the version in it.
+    window.on('page-title-updated', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.once('ready-to-show', () => window.show());
