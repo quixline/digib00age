@@ -43,4 +43,8 @@ export interface ReaderApi {
   removeServer(origin: string): Promise<Settings>;
   testServer(origin: string): Promise<boolean>;
   onStatus(callback: (status: Status) => void): () => void;
+  /** Puts the diagnostic report on the clipboard. Says what was done, in words to show. */
+  copyReport(): Promise<string>;
+  /** Opens the folder the log is in. Says what was done, in words to show. */
+  showLogs(): Promise<string>;
 }

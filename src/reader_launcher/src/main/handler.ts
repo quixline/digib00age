@@ -1,5 +1,6 @@
 // What happens when a link arrives: check the server is allowed, then hand the
 // comic to the reader program. Links are dealt with one at a time.
+import { log } from '../../../electron_shared/error-log.ts';
 import { parseLink } from '../shared/link.ts';
 import { parseServerAddress } from '../../../electron_shared/server.ts';
 import type { AddServerResult, DesktopLink, IssueInfo, Settings, Status, Theme } from '../shared/types.ts';
@@ -40,6 +41,7 @@ export function changeSettings(
   try {
     return change();
   } catch (error) {
+    log.warn('settings', "A settings change couldn't be saved", error);
     report({ kind: 'error', text: (error as Error).message });
     return current();
   }
@@ -74,8 +76,9 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     if (deps.settings.get().theme === theme) return;
     try {
       deps.settings.setTheme(theme);
-    } catch {
+    } catch (error) {
       // Not worth failing a Read over: it is shown now, and tried again at the next link.
+      log.warn('settings', "Couldn't keep the theme the link asked for", error);
     }
   }
 
@@ -83,6 +86,7 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     if ((refused.get(server) ?? 0) >= number) return;
     if (!deps.settings.get().trustedServers.includes(server)) {
       if (!(await deps.confirmServer(server))) {
+        log.info('link', `A link from ${server} was refused`);
         refused.set(server, arrived);
         return deps.report({ kind: 'idle' });
       }
@@ -121,7 +125,11 @@ export function createLinkHandler(deps: HandlerDeps): (raw: string) => Promise<v
     deps.report({ kind: 'done', text: `Opened ${title}` });
   }
 
-  const fail = (text: string) => deps.report({ kind: 'error', text });
+  // What the person is told is what is logged too; the cause, where there is one, is logged where it was caught.
+  const fail = (text: string) => {
+    log.warn('link', text);
+    deps.report({ kind: 'error', text });
+  };
 
   return (raw) => {
     const result = parseLink(raw);

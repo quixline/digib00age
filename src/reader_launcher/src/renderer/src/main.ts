@@ -145,6 +145,13 @@ reader.onStatus(async (next) => {
   show();
 });
 
+const problemsNote = element('problems-note');
+for (const [id, ask] of [['copy-report', () => reader.copyReport()], ['show-logs', () => reader.showLogs()]] as const) {
+  element<HTMLButtonElement>(id).addEventListener('click', async () => {
+    problemsNote.textContent = await ask();
+  });
+}
+
 void reader.getState().then((state) => {
   ({ status, settings } = state);
   show();

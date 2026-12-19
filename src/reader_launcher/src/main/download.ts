@@ -6,6 +6,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'n
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout } from 'node:timers';
+import { log } from '../../../electron_shared/error-log.ts';
 import { downloadsFolder, LAUNCHER_RECORD as RECORD } from '../../../electron_shared/launcher-downloads.ts';
 import { serverRequest, ShownError } from '../../../electron_shared/server-request.ts';
 import type { IssueInfo } from '../shared/types.ts';
@@ -235,6 +236,7 @@ export async function downloadIssue(
     if (folder && created) await removeFolderQuietly(folder); // never lets its own failure replace the real one
     else if (part) await rm(part, { force: true }).catch(() => {});
     if (error instanceof ShownError) throw error;
+    log.warn('download', "A comic couldn't be saved on this computer", error);
     throw new ShownError("The comic couldn't be saved on this computer.", { cause: error });
   } finally {
     clearTimeout(idle);

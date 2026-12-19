@@ -1,15 +1,18 @@
 // The Electron part: the window, the link scheme and the wiring. The behaviour
 // itself is in the modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, session, Tray } from 'electron';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, session, shell, Tray } from 'electron';
+import { mkdirSync } from 'node:fs';
+import { homedir, release, type } from 'node:os';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
-import { pingServer, useFetch } from '../../../electron_shared/server-request.ts';
+import { pingDetails, pingServer, useFetch } from '../../../electron_shared/server-request.ts';
 import { findLinkInArgv } from '../shared/link.ts';
 import type { Status, Theme } from '../shared/types.ts';
 import { watchForAttention, type AttentionDeps } from './attention.ts';
 import { cleanOldDownloads, downloadIssue, downloadsFolder, fetchIssue, removeDownload } from './download.ts';
+import { buildReport } from './diagnostics.ts';
 import { addServer, changeSettings, createLinkHandler } from './handler.ts';
 import { defaultReader, openExternal, programExists } from './launch.ts';
 import { createSettingsStore } from './settings.ts';
@@ -39,11 +42,28 @@ function run(): void {
     ...(target.kind === 'url' && { devOrigin: new URL(target.url).origin }),
   };
   guardIpc(ipcMain, (event) => senderIsOwnPage(event, pageRules));
-  app.on('web-contents-created', (_event, contents) => contents.on('will-attach-webview', (event) => event.preventDefault()));
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+    contents.on('console-message', (event) => {
+      if (event.level === 'error' || event.level === 'warning') log.warn('window', `${event.message} (${event.sourceId.split(/[\\/]/).pop()}:${event.lineNumber})`);
+    });
+    contents.on('unresponsive', () => log.warn('window', 'The window stopped responding'));
+    contents.on('did-fail-load', (_event, code, description) => log.error('window', `The window's page didn't load (${description}, ${code})`));
+  });
 
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'), () =>
     defaultReader(process.platform, programExists),
   );
+  // The error log (v2.14 Item 9): always on, 1 MB and one older copy, in Electron's own per-user logs folder. The addresses of the
+  // allowed servers are kept out of it, and out of the diagnostic report.
+  const logFile = join(app.getPath('logs'), 'reader-launcher.log');
+  startLog(logFile, { home: homedir(), hidden: () => settings.get().trustedServers });
+  log.info('app', `Starting ${TITLE} ${app.getVersion()} (${app.isPackaged ? 'installed' : 'run from the code folder'}), ${process.platform} ${process.arch}, Electron ${process.versions.electron}`);
+  // Watched, not handled: Electron shows what it always showed.
+  process.on('uncaughtExceptionMonitor', (error) => log.error('app', 'An error nothing caught', error));
+  process.on('unhandledRejection', (reason) => log.error('app', 'A promise failed and nothing was waiting for it', reason));
+  app.on('render-process-gone', (_event, _contents, details) => log.error('window', `The window's process ended unexpectedly (${details.reason}, code ${details.exitCode})`));
+  app.on('child-process-gone', (_event, details) => log.error('app', `A helper process ended unexpectedly: ${details.type} (${details.reason}, code ${details.exitCode})`));
   const downloads = downloadsFolder({
     platform: process.platform,
     temp: app.getPath('temp'),
@@ -124,7 +144,7 @@ function run(): void {
     window = new BrowserWindow({
       title: windowTitle(),
       width: 600,
-      height: 640,
+      height: 760,
       useContentSize: true,
       show: false,
       webPreferences: {
@@ -156,6 +176,44 @@ function run(): void {
     tray.on('click', bringForward);
   }
 
+  // Builds the diagnostic report and puts it on the clipboard; nothing is sent anywhere.
+  ipcMain.handle('copyReport', async () => {
+    const current = settings.get();
+    const answers = await Promise.all(current.trustedServers.map((server) => pingDetails(server)));
+    const text = buildReport({
+      name: TITLE,
+      version: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      system: `${type()} ${release()}`,
+      electron: process.versions.electron,
+      installed: app.isPackaged,
+      theme: current.theme,
+      reader: {
+        chosen: current.externalReader !== null,
+        isDefault: current.defaultReader === true,
+        exists: current.externalReader !== null && programExists(current.externalReader),
+      },
+      servers: answers,
+      settingsDamaged: settings.damaged(),
+      logLines: runningLog()?.recent() ?? [],
+      now: new Date(),
+      home: homedir(),
+      hidden: current.trustedServers,
+    });
+    clipboard.writeText(text);
+    return 'The report is copied. Paste it into your message. Nothing was sent anywhere.';
+  });
+  ipcMain.handle('showLogs', async () => {
+    const folder = dirname(logFile);
+    mkdirSync(folder, { recursive: true });
+    const problem = await shell.openPath(folder);
+    if (problem) {
+      log.warn('app', `Couldn't open the log folder: ${problem}`);
+      return "The log folder couldn't be opened.";
+    }
+    return 'The log folder is open.';
+  });
   ipcMain.handle('getState', () => ({ settings: settings.get(), status }));
   ipcMain.handle('chooseReader', async () => {
     const { filePaths } = await dialog.showOpenDialog(window, {
@@ -186,7 +244,10 @@ function run(): void {
     const link = findLinkInArgv(argv);
     if (link) void handle(link);
   });
-  app.on('before-quit', () => (quitting = true));
+  app.on('before-quit', () => {
+    quitting = true;
+    runningLog()?.flush();
+  });
   app.on('window-all-closed', () => app.quit());
 
   void app.whenReady().then(async () => {
@@ -200,6 +261,7 @@ function run(): void {
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     Menu.setApplicationMenu(null);
     applyTheme(settings.get().theme);
+    if (settings.damaged()) log.warn('app', "The settings file couldn't be read and was set aside; the defaults are used");
     createWindow();
     createTray();
     if (settings.get() && settings.damaged()) {
