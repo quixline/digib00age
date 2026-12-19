@@ -43,10 +43,29 @@
       <a href="/editor" class="btn-admin-action">Open Editor</a>
       <a href="https://github.com/quixline/digib00age/issues/new" target="_blank" rel="noopener noreferrer" class="btn-admin-action" data-tooltip="Opens GitHub in a new tab to report a bug or ask for a feature. A GitHub account is needed. Nothing is sent from here">Report a Problem</a>
       <button class="btn-admin-action" id="backupBtn">Backup Database</button>
+      <button class="btn-admin-action" id="updatesBtn" data-tooltip="See which version you have, look for a newer one, and choose whether this server checks once a day. It only tells you; it never installs anything">Updates</button>
       <button class="btn-admin-action" id="passwordResetBtn">Password Reset</button>
       <button class="btn-admin-action" id="passwordRecoveryBtn">Forgot Password?</button>
       <button class="btn-admin-action" id="pwaInstallBtn" hidden>Install App</button>
     </div>
+
+    <!-- ── Update notice (v2.14 Item 12) — shown only when a newer version is out for this
+         install's kind; "Not now" hides it until a newer one than that. Same place and
+         family as Needs Attention, in the accent colour: information, not a fault. ── -->
+    <section class="admin-section admin-notice-section" id="updateNotice" hidden>
+      <h2 class="admin-section-heading admin-notice-heading">Update available</h2>
+      <h3 class="admin-notice-title" id="updateNoticeTitle"></h3>
+      <p class="admin-notice-sub" id="updateNoticeSub"></p>
+      <div class="admin-notice-steps">
+        <strong id="updateNoticeStepsTitle"></strong>
+        <ol id="updateNoticeSteps"></ol>
+      </div>
+      <div class="admin-notice-actions">
+        <a class="btn-admin-action is-ready" id="updateNoticeNotes" href="#" target="_blank" rel="noopener noreferrer">Release notes &#8599;</a>
+        <button type="button" class="btn-admin-action" id="updateNoticeBackup">Backup Database first</button>
+        <button type="button" class="btn-admin-action" id="updateNoticeLater" data-tooltip="Hide this until a newer version than this one is out">Not now</button>
+      </div>
+    </section>
 
     <!-- ── Needs Attention — Processing Tools recovery failures that couldn't
          self-resolve (backend/attention_log.py). Persists across page loads
@@ -966,6 +985,33 @@
       <div class="fe-picker-tree" id="ctPickerTree"></div>
       <div class="editor-actions">
         <button type="button" class="btn-primary" id="ctPickerSelectBtn">Select This Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Updates modal (v2.14 Item 12, ADMIN_SPEC.md "Updates") ───────────── -->
+  <div id="updatesOverlay" class="editor-overlay" hidden>
+    <div class="editor-modal updates-modal" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
+      <div class="editor-modal-header">
+        <h2 class="editor-modal-title" id="updatesTitle">Updates</h2>
+        <button type="button" class="editor-close-btn" id="updatesCloseBtn" aria-label="Close">&times;</button>
+      </div>
+      <div class="updates-body">
+        <div class="updates-facts">
+          <div><div class="updates-k">Installed</div><div class="updates-v" id="updInstalled"></div></div>
+          <div><div class="updates-k">Newest</div><div class="updates-v" id="updNewest"></div></div>
+          <div><div class="updates-k">Last checked</div><div class="updates-v updates-v--muted" id="updChecked"></div></div>
+        </div>
+        <div class="updates-row">
+          <button type="button" class="btn-admin-action" id="updCheckBtn">Check now</button>
+          <span class="updates-status" id="updStatus" role="status"></span>
+        </div>
+        <hr class="updates-divider">
+        <label class="admin-lock-label updates-auto">
+          <input type="checkbox" id="updAuto">
+          <span>Check automatically, once a day</span>
+        </label>
+        <p class="updates-hint">Off unless you switch it on. A check asks GitHub for the list of releases and sends nothing about you, your library or this server except the address it connects from. digib00age only tells you about a new version; it never installs one.</p>
       </div>
     </div>
   </div>

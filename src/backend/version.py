@@ -6,3 +6,8 @@ extension). A test fails if any of them has drifted. The tablet's `+N` build cou
 """
 
 __version__ = "1.1.0"
+
+# "beta" or "final": which kind of release this build is. Version numbers must be plain X.Y.Z (the Windows
+# installer needs it), so this is how a server knows whether to be told about betas (v2.14 Item 12). Set it to
+# "final" for the first final release.
+CHANNEL = "beta"

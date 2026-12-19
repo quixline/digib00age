@@ -5153,3 +5153,128 @@ body.has-az-rail .app-content .container {
 .cover-grid.list-view .az-target .cover-img-wrap {
   outline: none;
 }
+
+
+/* Updates (v2.14 Item 12): the notice at the top of Admin, and the modal behind the Updates button. */
+.admin-notice-section {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px 18px;
+}
+
+.admin-notice-heading {
+  color: var(--accent-text);
+  border-bottom-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.admin-notice-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.admin-notice-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.admin-notice-steps {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin: 14px 0;
+  font-size: 13px;
+}
+
+.admin-notice-steps ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  color: var(--text-2);
+}
+
+.admin-notice-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.updates-modal {
+  max-width: 560px;
+}
+
+.updates-body {
+  padding: 16px 20px 20px;
+}
+
+.updates-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.updates-k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.updates-v {
+  margin-top: 2px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.updates-v small {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.updates-v--muted {
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.updates-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.updates-status {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.updates-status--bad {
+  color: var(--danger-text);
+}
+
+.updates-status--good {
+  color: var(--green);
+}
+
+.updates-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+.updates-auto {
+  margin-bottom: 0;
+}
+
+.updates-hint {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}

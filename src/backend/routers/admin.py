@@ -29,7 +29,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Qu
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from backend import attention_log, error_log, file_picker, scan_logs
+from backend import attention_log, error_log, file_picker, scan_logs, update_check
 from backend import config as config_module
 from backend.config import READER_CHOICES, get_config, save_config, reset_config, get_library_root, reader_choice, REPO_ROOT
 from backend.database import get_db, SessionLocal, checkpoint_wal, engine
@@ -450,6 +450,36 @@ def resolve_needs_attention(entry_id: str):
 # ---------------------------------------------------------------------------
 # POST /api/admin/cleanup-missing
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Updates (v2.14 Item 12, ADMIN_SPEC.md "Updates")
+# GET  /api/admin/updates            What the Updates window and the notice show
+# POST /api/admin/updates/check      Ask GitHub now
+# POST /api/admin/updates/settings   {"auto": bool} - the daily check, off by default
+# POST /api/admin/updates/dismiss    "Not now" - hide the notice until a newer version
+# ---------------------------------------------------------------------------
+
+@router.get("/admin/updates")
+def get_updates():
+    return update_check.status()
+
+
+@router.post("/admin/updates/check")
+def check_updates():
+    return update_check.check_now()
+
+
+@router.post("/admin/updates/settings")
+def set_update_settings(body: dict = Body(...)):
+    if not isinstance(body.get("auto"), bool):
+        raise HTTPException(status_code=422, detail="auto must be true or false")
+    return update_check.set_auto(body["auto"])
+
+
+@router.post("/admin/updates/dismiss")
+def dismiss_update():
+    return update_check.dismiss()
+
 
 @router.post("/admin/cleanup-missing")
 def cleanup_missing(db: Session = Depends(get_db)):

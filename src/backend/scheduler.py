@@ -225,6 +225,24 @@ async def comicvine_drift_loop(poll_seconds: int = COMICVINE_DRIFT_POLL_SECONDS)
 
 
 # ---------------------------------------------------------------------------
+# Update check (v2.14 Item 12): off unless "Check automatically" is on in Admin's Updates window.
+# Once a day (from the last attempt, successful or not); the setting is re-read every poll.
+# ---------------------------------------------------------------------------
+
+UPDATE_POLL_SECONDS = 600
+
+
+async def update_check_loop(poll_seconds: int = UPDATE_POLL_SECONDS) -> None:
+    from backend import update_check
+
+    while True:
+        await asyncio.sleep(poll_seconds)
+        if update_check.due():
+            logger.info("Daily update check triggered")
+            await asyncio.get_event_loop().run_in_executor(None, update_check.check_now)
+
+
+# ---------------------------------------------------------------------------
 # Processing Folder Automation (§11.4.5) — wall-clock scheduling, not
 # elapsed-time polling like auto_scan_loop/backup_loop above. Computes the
 # next scheduled datetime from the configured day/time and fires when

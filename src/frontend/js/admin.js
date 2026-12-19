@@ -134,6 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bindAdminNav();
   loadStats();
   loadNeedsAttention();
+  initUpdates();
   loadConfig();
   initPagination();
   initCardSize();
@@ -2052,4 +2053,133 @@ function initPWAInstall() {
   document.addEventListener('pwa-installed', () => {
     btn.hidden = true;
   });
+}
+
+// ── Updates (v2.14 Item 12) ─────────────────────────────────────────────────────
+// The notice at the top of the page and the Updates modal share one answer from
+// /admin/updates. Asking the server for it doesn't contact GitHub; only Check now
+// and the daily check (when switched on) do.
+let _updates = null;
+
+function updatesVersionHtml(v, channel) {
+  const small = document.createElement('small');
+  small.textContent = channel;
+  const wrap = document.createElement('span');
+  wrap.textContent = v;
+  wrap.appendChild(small);
+  return wrap;
+}
+
+function updatesWhen(iso) {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (isNaN(d)) return 'Never';
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function renderUpdates(u) {
+  _updates = u;
+
+  const installed = document.getElementById('updInstalled');
+  installed.replaceChildren(updatesVersionHtml(u.installed.version, u.installed.channel));
+  const newest = document.getElementById('updNewest');
+  if (u.newest) newest.replaceChildren(updatesVersionHtml(u.newest.version, u.newest.channel));
+  else newest.textContent = u.checked_at ? 'None found' : 'Not checked yet';
+  document.getElementById('updChecked').textContent = updatesWhen(u.checked_at);
+  document.getElementById('updAuto').checked = !!u.auto;
+
+  const status = document.getElementById('updStatus');
+  status.className = 'updates-status';
+  if (u.error) {
+    status.textContent = u.error + (u.checked_at ? ' Showing the last answer.' : '');
+    status.classList.add('updates-status--bad');
+  } else if (!u.checked_at) {
+    status.textContent = 'Press Check now to look for a newer version.';
+  } else if (u.available) {
+    status.textContent = `Version ${u.newest.version} is available.`;
+  } else {
+    status.textContent = 'You have the newest version.';
+    status.classList.add('updates-status--good');
+  }
+
+  const notice = document.getElementById('updateNotice');
+  notice.hidden = !u.show_notice;
+  if (u.show_notice) {
+    const n = u.newest;
+    document.getElementById('updateNoticeTitle').textContent = `digib00age ${n.version} is available`;
+    document.getElementById('updateNoticeSub').textContent =
+      `You have ${u.installed.version} (${u.installed.channel}).` + (n.published ? ` Released ${n.published}.` : '');
+    document.getElementById('updateNoticeStepsTitle').textContent = `How to update (${u.install_type})`;
+    const list = document.getElementById('updateNoticeSteps');
+    list.replaceChildren(...u.steps.map((step) => {
+      const li = document.createElement('li');
+      li.textContent = step;
+      return li;
+    }));
+    document.getElementById('updateNoticeNotes').href = n.url;
+  }
+}
+
+async function loadUpdates() {
+  try {
+    renderUpdates(await apiFetch(`/admin/updates`));
+  } catch (_) {
+    // Non-critical — the notice stays hidden and the modal says "Not checked yet".
+  }
+}
+
+async function checkUpdatesNow() {
+  const btn = document.getElementById('updCheckBtn');
+  const status = document.getElementById('updStatus');
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  status.className = 'updates-status';
+  status.textContent = 'Asking GitHub…';
+  try {
+    renderUpdates(await apiFetch(`/admin/updates/check`, { method: 'POST' }));
+  } catch (e) {
+    status.classList.add('updates-status--bad');
+    status.textContent = 'The check failed: ' + (e.body?.detail || e.message || 'Unknown error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Check now';
+  }
+}
+
+async function setUpdatesAuto(box) {
+  try {
+    renderUpdates(await apiFetch(`/admin/updates/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto: box.checked }),
+    }));
+  } catch (e) {
+    box.checked = !box.checked;
+    showToast('Could not save: ' + (e.body?.detail || e.message || 'Unknown error'), true);
+  }
+}
+
+async function dismissUpdateNotice() {
+  try {
+    renderUpdates(await apiFetch(`/admin/updates/dismiss`, { method: 'POST' }));
+  } catch (_) {
+    document.getElementById('updateNotice').hidden = true;
+  }
+}
+
+function initUpdates() {
+  const overlay = document.getElementById('updatesOverlay');
+  const close = () => { overlay.hidden = true; };
+  document.getElementById('updatesBtn').addEventListener('click', () => {
+    overlay.hidden = false;
+    loadUpdates();
+  });
+  document.getElementById('updatesCloseBtn').addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay.hidden) close(); });
+  document.getElementById('updCheckBtn').addEventListener('click', checkUpdatesNow);
+  document.getElementById('updAuto').addEventListener('change', (e) => setUpdatesAuto(e.target));
+  document.getElementById('updateNoticeLater').addEventListener('click', dismissUpdateNotice);
+  document.getElementById('updateNoticeBackup').addEventListener('click', doBackup);
+  loadUpdates();
 }

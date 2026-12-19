@@ -95,6 +95,7 @@ async def lifespan(app: FastAPI):
         comicvine_drift_loop,
         maybe_scan_on_launch,
         processing_folder_loop,
+        update_check_loop,
     )
 
     # Fire-and-forget — must not block startup waiting for a full scan.
@@ -103,10 +104,11 @@ async def lifespan(app: FastAPI):
     backup_task = asyncio.create_task(backup_loop())
     processing_folder_task = asyncio.create_task(processing_folder_loop())
     comicvine_drift_task = asyncio.create_task(comicvine_drift_loop())
+    update_task = asyncio.create_task(update_check_loop())
 
     yield
 
-    tasks = (scan_task, backup_task, processing_folder_task, comicvine_drift_task)
+    tasks = (scan_task, backup_task, processing_folder_task, comicvine_drift_task, update_task)
     for task in tasks:
         task.cancel()
     for task in tasks:
