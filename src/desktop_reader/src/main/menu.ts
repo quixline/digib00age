@@ -133,7 +133,7 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
 }
 
 // What works so far; the rest of the menu is shown greyed out until its screen exists.
-const ALWAYS: readonly MenuAction[] = ['openFile', 'clearRecent', 'exit', 'fullScreen', 'about', 'welcome', 'reportProblem', 'checkUpdates', 'copyReport', 'showLogs'];
+const ALWAYS: readonly MenuAction[] = ['openFile', 'clearRecent', 'exit', 'fullScreen', 'about', 'welcome', 'reportProblem', 'checkUpdates', 'shortcuts', 'copyReport', 'showLogs'];
 // What only means something while a comic is open: the reader acts on these itself.
 const READER_ACTIONS: readonly (MenuAction & ReaderAction)[] = [
   'readingScroll',

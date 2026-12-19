@@ -48,3 +48,22 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 }
 .runtime { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; color: var(--text-2); }
 .about-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+/* The Keyboard shortcuts window (v2.14 Item 14). */
+.shortcuts { padding: 20px 28px 24px; box-sizing: border-box; }
+.shortcuts h1 { margin: 0; font: 800 30px/1.1 var(--font-display); letter-spacing: 0.02em; }
+.shortcuts h2 { margin: 24px 0 6px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.sc-sub { margin: 2px 0 6px; color: var(--text-2); }
+.sc-row { display: grid; grid-template-columns: 210px 1fr; gap: 16px; padding: 7px 0; border-top: 1px solid var(--border); align-items: baseline; }
+.shortcuts section > .sc-row:first-of-type { border-top: none; }
+.sc-keys { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.sc-keys .or, .sc-keys .extra, .chord .plus { color: var(--text-muted); font-size: 12px; }
+.chord { display: inline-flex; gap: 3px; align-items: center; }
+.shortcuts kbd {
+  display: inline-block; min-width: 24px; text-align: center; padding: 1px 7px;
+  border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px;
+  background: var(--surface-raised); color: var(--text); font: 600 12.5px/1.5 var(--font-body);
+}
+.sc-what b { font-weight: 600; }
+.sc-what small { display: block; color: var(--text-muted); font-size: 12.5px; }
+.sc-foot { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12.5px; }

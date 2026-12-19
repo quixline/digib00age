@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { OpenComic } from '../../shared/types.ts';
 import { About } from './About.tsx';
+import { Shortcuts } from './Shortcuts.tsx';
 import { DropZone } from './local/DropZone.tsx';
 import { Reader } from './reader/Reader.tsx';
 import { replace, startAt, visit } from './shell/history.ts';
@@ -86,7 +87,8 @@ function MouseBack({ onBack }: { onBack(): void }) {
   return null;
 }
 
-// The About window loads this same page with #about.
+// The About and Keyboard shortcuts windows load this same page with #about and #shortcuts.
 export function App() {
+  if (location.hash === '#shortcuts') return <Shortcuts />;
   return location.hash === '#about' ? <About /> : <Main />;
 }

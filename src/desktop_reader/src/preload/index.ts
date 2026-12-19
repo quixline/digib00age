@@ -11,6 +11,7 @@ function listen<T>(channel: string, callback: (value: T) => void): () => void {
 
 const api: ReaderApi = {
   getAppInfo: () => ipcRenderer.invoke('getAppInfo'),
+  getMenuShortcuts: () => ipcRenderer.invoke('getMenuShortcuts'),
   openRuntimeLicences: () => ipcRenderer.invoke('openRuntimeLicences'),
   getSettings: () => ipcRenderer.invoke('getSettings'),
   updateSettings: (patch) => ipcRenderer.invoke('updateSettings', patch),

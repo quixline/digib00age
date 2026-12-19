@@ -36,6 +36,7 @@ import { ServerPages } from './pages/server-pages.ts';
 import { ProgressReporter } from './progress/progress-reporter.ts';
 import { testConnection } from './server/connection.ts';
 import { createLocalServerFinder } from './server/local-server.ts';
+import { menuShortcuts } from './shortcuts.ts';
 import { fetchIssue } from './server/issues.ts';
 import { fetchLibrary, parseFieldScope, parseScope } from './server/library.ts';
 import { fetchHomeStrips } from './server/home.ts';
@@ -122,6 +123,7 @@ function run(): void {
   };
   let window: BrowserWindow;
   let aboutWindow: BrowserWindow | null = null;
+  let shortcutsWindow: BrowserWindow | null = null;
   const recentFiles = (): string[] => {
     try {
       return store?.opened().map((file) => file.location) ?? [];
@@ -356,6 +358,31 @@ function run(): void {
     aboutWindow = about;
   }
 
+  // The Keyboard shortcuts window (v2.14 Item 14): a modal like About, over whatever is open, the reader included.
+  function showShortcuts(): void {
+    if (shortcutsWindow && !shortcutsWindow.isDestroyed()) {
+      shortcutsWindow.focus();
+      return;
+    }
+    const list = new BrowserWindow({
+      title: 'Keyboard shortcuts',
+      parent: window,
+      modal: true,
+      width: 660,
+      height: 720,
+      minimizable: false,
+      maximizable: false,
+      show: false,
+      webPreferences,
+    });
+    list.setMenu(null);
+    lockDown(list);
+    list.once('ready-to-show', () => list.show());
+    list.on('closed', () => (shortcutsWindow = null));
+    list.loadFile(join(import.meta.dirname, '../renderer/index.html'), { hash: 'shortcuts' });
+    shortcutsWindow = list;
+  }
+
   // Builds the diagnostic report, puts it on the clipboard and says so. Nothing is sent anywhere (v2.14 Item 9).
   async function copyReport(): Promise<void> {
     const snapshot = library?.snapshot() ?? null;
@@ -482,6 +509,7 @@ function run(): void {
   function perform(action: MenuAction): void {
     if (action === 'exit') app.quit();
     else if (action === 'about') showAbout();
+    else if (action === 'shortcuts') showShortcuts();
     else if (action === 'reportProblem') void reportProblem();
     else if (action === 'checkUpdates') void checkForUpdates(true);
     else if (action === 'copyReport') void copyReport();
@@ -743,6 +771,7 @@ function run(): void {
       node: process.versions.node,
     }),
   );
+  ipcMain.handle('getMenuShortcuts', () => menuShortcuts(process.platform));
   // Electron and Chromium ship their own notices beside the program (Windows and the .deb alike).
   ipcMain.handle('openRuntimeLicences', async () => {
     const file = join(dirname(process.execPath), 'LICENSES.chromium.html');

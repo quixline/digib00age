@@ -119,7 +119,7 @@ test('no more than ten recent files are shown', () => {
 });
 
 test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Welcome, Exit, Full screen and About work', () => {
-  const now = ['about', 'checkUpdates', 'clearRecent', 'copyReport', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'reportProblem', 'settings', 'showLogs', 'welcome'];
+  const now = ['about', 'checkUpdates', 'clearRecent', 'copyReport', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'reportProblem', 'settings', 'shortcuts', 'showLogs', 'welcome'];
   assert.deepEqual([...enabledActions(false)].sort(), now);
 });
 
@@ -144,6 +144,6 @@ test('only the reader\'s own actions are passed on to the window', () => {
 
 test('the diagnostic report and the log folder are there all the time, a comic open or not', () => {
   for (const open of [false, true]) {
-    for (const action of ['reportProblem', 'checkUpdates', 'copyReport', 'showLogs'] as const) assert.ok(enabledActions(open).has(action));
+    for (const action of ['reportProblem', 'checkUpdates', 'shortcuts', 'copyReport', 'showLogs'] as const) assert.ok(enabledActions(open).has(action));
   }
 });

@@ -8,9 +8,18 @@ export interface AppInfo {
   node: string;
 }
 
+/** One of the menus' keys, as the Keyboard shortcuts window lists it (v2.14 Item 14). */
+export interface MenuShortcut {
+  /** The key caps pressed together, e.g. ["Ctrl", "O"]. */
+  keys: string[];
+  what: string;
+}
+
 /** What the window can ask the app to do, as window.reader. */
 export interface ReaderApi {
   getAppInfo(): Promise<AppInfo>;
+  /** The keys the menus carry, for this platform, read from the menu itself. */
+  getMenuShortcuts(): Promise<MenuShortcut[]>;
   /** Opens the licence notices that Electron and Chromium ship with the app. False if they can't be found. */
   openRuntimeLicences(): Promise<boolean>;
   /** The saved settings, and whether the file had to be set aside because it couldn't be read. */
