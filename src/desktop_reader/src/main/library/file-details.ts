@@ -1,6 +1,7 @@
 // Reading what a comic's card shows, once, and keeping it: its page count, the fingerprint of its pages and its cover.
 // Only the archive's list of files is read, and a zip's cover page; nothing else is unpacked.
 import { access } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { ArchiveUnreadable } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
 import { fingerprintOf, pageOrder, readComicPages } from '../archive/fingerprint.ts';
@@ -11,6 +12,7 @@ import type { ZipEntry } from '../archive/zip-reader.ts';
 import { MAX_PAGE_BYTES } from '../pages/server-pages.ts';
 import type { DeviceStore, FileDetails } from './device-store.ts';
 import type { Unreadable } from './unreadable.ts';
+import { log } from '../../../../electron_shared/error-log.ts';
 
 /** What the first read of a comic finds. */
 export interface ComicFacts {
@@ -146,16 +148,25 @@ export class FileDetailsReader {
       const details: FileDetails = { location, size, stamp, pageCount: facts.pageCount, fingerprint: facts.fingerprint, coverPath };
       try {
         this.#store.saveDetails(details);
-      } catch {
+      } catch (error) {
         // Read again next time.
+        log.warn('library', "Couldn't keep a comic's details in the device library", error);
       }
       return details;
     } catch (error) {
       this.#forget(location);
-      if (error instanceof ArchiveUnreadable) this.#unreadable.set(location, error.reason);
-      else if (error instanceof FormatError) this.#unreadable.set(location, 'damaged');
-      else if ((error as NodeJS.ErrnoException).code === 'ENOENT') this.#missing.add(location);
-      else this.#unreadable.set(location, 'notSupported');
+      const name = basename(location);
+      if (error instanceof ArchiveUnreadable) {
+        this.#unreadable.set(location, error.reason);
+        log.warn('files', `Can't read ${name}: ${error.reason}`);
+      } else if (error instanceof FormatError) {
+        this.#unreadable.set(location, 'damaged');
+        log.warn('files', `${name} is damaged`, error);
+      } else if ((error as NodeJS.ErrnoException).code === 'ENOENT') this.#missing.add(location);
+      else {
+        this.#unreadable.set(location, 'notSupported');
+        log.warn('files', `Couldn't read ${name}`, error);
+      }
       return null;
     }
   }

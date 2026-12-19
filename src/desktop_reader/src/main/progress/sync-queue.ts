@@ -9,6 +9,7 @@ import { serverRequest } from '../../../../electron_shared/server-request.ts';
 import { createJsonFile } from '../../../../electron_shared/json-file.ts';
 import type { JsonFile } from '../../../../electron_shared/json-file.ts';
 import type { ReadStatus } from '../../shared/types.ts';
+import { log } from '../../../../electron_shared/error-log.ts';
 
 /** One place waiting to be sent. */
 export interface QueuedPlace {
@@ -228,12 +229,17 @@ export class SyncQueue {
       const status = (error as { status?: number }).status;
       // A request the server won't take is not worth sending again; a server without the route may get it later, so keep the places.
       if (status !== undefined && status >= 400 && status < 500 && status !== 404 && status !== 408 && status !== 429) {
+        log.warn('sync', `The server refused ${batch.length} saved place(s) (status ${status}); they are dropped`, error);
         for (const place of batch) this.#remove(place);
         return true;
       }
+      log.warn('sync', `Couldn't send ${batch.length} saved place(s); they are kept to try again`, error);
       return false;
     }
-    if (!Array.isArray(results)) return false;
+    if (!Array.isArray(results)) {
+      log.warn('sync', "The server's answer to saved places wasn't one this app understands; they are kept to try again");
+      return false;
+    }
     for (const place of batch) {
       const result = (results as Record<string, unknown>[]).find((r) => r?.issue_id === place.issue);
       if (!result) continue;
@@ -268,8 +274,9 @@ export class SyncQueue {
     try {
       this.#store.write({ waiting: [...this.#waiting.values()] });
       this.#saved = now;
-    } catch {
+    } catch (error) {
       // Not worth stopping a read for; it will be tried again at the next save.
+      log.warn('sync', "Couldn't keep the unsent places on disk", error);
     }
   }
 }

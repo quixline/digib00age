@@ -11,6 +11,7 @@ import type { LocalComics } from './local-pages.ts';
 import { PageError } from './page-cache.ts';
 import type { PageData } from './page-cache.ts';
 import type { ServerPages } from './server-pages.ts';
+import { log } from '../../../../electron_shared/error-log.ts';
 
 export const SERVER_SCHEME = 'dgb-server';
 export const LOCAL_SCHEME = 'dgb-local';
@@ -121,7 +122,12 @@ async function answer(get: () => Promise<PageData>): Promise<Response> {
       },
     });
   } catch (error) {
-    if (error instanceof PageError) return refusal(error.status, error.message);
+    if (error instanceof PageError) {
+      // A page that isn't there is ordinary. A comic on this PC logs its own failures; the server's are logged here.
+      if (error.status === 502) log.warn('pages', error.message);
+      return refusal(error.status, error.message);
+    }
+    log.error('pages', "A page couldn't be read", error);
     return refusal(500, "The page couldn't be read.");
   }
 }

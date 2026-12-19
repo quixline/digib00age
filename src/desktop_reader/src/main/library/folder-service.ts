@@ -3,6 +3,7 @@ import type { AddedFolder, DeviceStore, FoundFile } from './device-store.ts';
 import { listFolder } from './folder-scan.ts';
 import type { FoundSoFar } from './folder-scan.ts';
 import { canonicalPath, folderLabel, isInside, samePath } from './location.ts';
+import { log } from '../../../../electron_shared/error-log.ts';
 
 /** What came of adding a folder. */
 export type AddResult = 'added' | 'alreadyIncluded';
@@ -82,7 +83,8 @@ export class FolderService {
     let folders: AddedFolder[];
     try {
       folders = this.#store.folders();
-    } catch {
+    } catch (error) {
+      log.warn('library', "Couldn't read the watched folders from the device library", error);
       return;
     }
     for (const folder of folders) await this.#listOne(folder.tree);
@@ -98,7 +100,8 @@ export class FolderService {
         if (this.#listing?.tree === tree) this.#listing.found = count;
         this.#onChange();
       });
-    } catch {
+    } catch (error) {
+      log.warn('folders', `Couldn't list the watched folder ${tree}`, error);
       this.#unreachable.add(tree);
       this.#listing = null;
       this.#onChange();
@@ -108,8 +111,9 @@ export class FolderService {
     this.#checked.set(tree, this.#now());
     try {
       this.#store.replaceFolderFiles(tree, found);
-    } catch {
+    } catch (error) {
       // Listed again at the next scan.
+      log.warn('library', "Couldn't keep a folder's listing in the device library", error);
     }
     this.#listing = null;
     this.#onChange();

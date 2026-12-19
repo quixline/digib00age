@@ -1,12 +1,14 @@
 // The Electron part: the windows, the menu and the wiring. Behaviour lives in modules beside this one.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, session, shell } from 'electron';
-import { existsSync } from 'node:fs';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, session, shell } from 'electron';
+import { existsSync, mkdirSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { release, type } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
-import { ShownError, useFetch } from '../../../electron_shared/server-request.ts';
+import { pingDetails, ShownError, useFetch } from '../../../electron_shared/server-request.ts';
 import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
 import { COVER_WIDTH, CoverStore } from './library/covers.ts';
@@ -21,6 +23,7 @@ import { findNextIssue } from './library/next-issue.ts';
 import { SyncQueue } from './progress/sync-queue.ts';
 import { canonicalPath, comicEnding } from './library/location.ts';
 import { openPlaceFromServer, savePage } from './library/places.ts';
+import { buildReport } from './diagnostics.ts';
 import { buildMenu, enabledActions, isReaderAction, type MenuAction } from './menu.ts';
 import { titleOfFile, whereIsFile } from './pages/comic-info.ts';
 import { rememberingFinder } from './archive/rar-unpacker.ts';
@@ -63,8 +66,26 @@ function run(): void {
   // Only the app's own page may send a message to this process, and no page is given a permission.
   const pageRules = { pageFolderUrl: pathToFileURL(join(import.meta.dirname, '../renderer')).href + '/' };
   guardIpc(ipcMain, (event) => senderIsOwnPage(event, pageRules));
-  app.on('web-contents-created', (_event, contents) => contents.on('will-attach-webview', (event) => event.preventDefault()));
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+    // What the window itself complains of ends up in the same log.
+    contents.on('console-message', (event) => {
+      if (event.level === 'error' || event.level === 'warning') log.warn('window', `${event.message} (${basename(event.sourceId)}:${event.lineNumber})`);
+    });
+    contents.on('unresponsive', () => log.warn('window', "A window stopped responding"));
+    contents.on('did-fail-load', (_event, code, description) => log.error('window', `A window's page didn't load (${description}, ${code})`));
+  });
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
+  // The error log (v2.14 Item 9): always on, 1 MB and one older copy, in Electron's own per-user logs folder. The server's address
+  // is kept out of it, and out of the diagnostic report.
+  const logFile = join(app.getPath('logs'), 'desktop-reader.log');
+  startLog(logFile, { home: app.getPath('home'), hidden: () => [settings.get().server] });
+  log.info('app', `Starting ${TITLE} ${app.getVersion()} (${app.isPackaged ? 'installed' : 'run from the code folder'}), ${process.platform} ${process.arch}, Electron ${process.versions.electron}`);
+  // Watched, not handled: Electron shows what it always showed.
+  process.on('uncaughtExceptionMonitor', (error) => log.error('app', 'An error nothing caught', error));
+  process.on('unhandledRejection', (reason) => log.error('app', 'A promise failed and nothing was waiting for it', reason));
+  app.on('render-process-gone', (_event, _contents, details) => log.error('window', `A window's process ended unexpectedly (${details.reason}, code ${details.exitCode})`));
+  app.on('child-process-gone', (_event, details) => log.error('app', `A helper process ended unexpectedly: ${details.type} (${details.reason}, code ${details.exitCode})`));
   // The server is read from the saved settings at every request, so a change of address applies at once.
   const serverPages = new ServerPages({ getServer: () => settings.get().server });
   // The program that unpacks a .cbr is looked for once and shared by reading and by covers.
@@ -122,7 +143,8 @@ function run(): void {
   let store: DeviceStore | null = null;
   try {
     store = new DeviceStore(join(app.getPath('userData'), 'device-library.db'));
-  } catch {
+  } catch (error) {
+    log.error('library', "The device library couldn't be opened; no places are kept for comics on this PC", error);
     store = null;
   }
   // Electron's own image code reads JPEG and PNG only; a cover in another kind of picture is kept as the page.
@@ -227,8 +249,9 @@ function run(): void {
         const kept = await openPlaceFromServer(store, identity, new Date(), server && { send: (ms) => syncQueue.flush(ms), ask: (comic) => server.refresh(comic) });
         place = kept.comic;
         startPage = kept.startPage;
-      } catch {
+      } catch (error) {
         // Read from the first page, and nothing is saved.
+        log.warn('open', "Couldn't load the saved place for a comic", error);
         notice = "Couldn't load your saved place for this file.";
       }
       // A comic the Launcher downloaded from a server the reader isn't connected to: offer to (BUG-086).
@@ -255,6 +278,7 @@ function run(): void {
       applyMenu();
       library?.startPass();
     } catch (error) {
+      log.warn('open', `Can't open ${basename(path)}`, error);
       await dialog.showMessageBox(window, {
         type: 'error',
         title: TITLE,
@@ -285,6 +309,7 @@ function run(): void {
       window.webContents.send('comicOpened', comic);
       applyMenu();
     } catch (error) {
+      log.warn('open', `Can't open issue ${id} from the server`, error);
       await dialog.showMessageBox(window, {
         type: 'error',
         title: TITLE,
@@ -328,9 +353,63 @@ function run(): void {
     aboutWindow = about;
   }
 
+  // Builds the diagnostic report, puts it on the clipboard and says so. Nothing is sent anywhere (v2.14 Item 9).
+  async function copyReport(): Promise<void> {
+    const snapshot = library?.snapshot() ?? null;
+    const files = snapshot?.files ?? [];
+    const folders = snapshot?.folders ?? [];
+    const server = settings.get().server;
+    const answer = server ? await pingDetails(server) : { reachable: false, version: null };
+    const text = buildReport({
+      name: TITLE,
+      version: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      system: `${type()} ${release()}`,
+      electron: process.versions.electron,
+      chromium: process.versions.chrome,
+      node: process.versions.node,
+      installed: app.isPackaged,
+      settings: settings.get(),
+      settingsDamaged: settings.damaged(),
+      server: { set: server !== null, ...answer },
+      library: {
+        working: snapshot?.working ?? false,
+        folders: folders.length,
+        foldersUnreachable: folders.filter((f) => !f.reachable).length,
+        files: files.length,
+        openedOnTheirOwn: files.filter((f) => f.opened).length,
+        matchedToServer: files.filter((f) => f.status === 'serverAndDevice').length,
+        waitingToBeRead: snapshot?.pending ?? 0,
+      },
+      logLines: runningLog()?.recent() ?? [],
+      now: new Date(),
+      home: app.getPath('home'),
+      hidden: server ? [server] : [],
+    });
+    clipboard.writeText(text);
+    await dialog.showMessageBox(window, {
+      type: 'info',
+      title: TITLE,
+      message: 'The diagnostic report is on the clipboard',
+      detail:
+        'Paste it into your message when you report a problem. It has the version, your system, a few settings, counts of the comics on this PC and the last lines of the log, and not the address of your server. Nothing was sent anywhere.',
+      buttons: ['OK'],
+    });
+  }
+
+  async function showLogFolder(): Promise<void> {
+    const folder = dirname(logFile);
+    mkdirSync(folder, { recursive: true });
+    const problem = await shell.openPath(folder);
+    if (problem) log.warn('app', `Couldn't open the log folder: ${problem}`);
+  }
+
   function perform(action: MenuAction): void {
     if (action === 'exit') app.quit();
     else if (action === 'about') showAbout();
+    else if (action === 'copyReport') void copyReport();
+    else if (action === 'showLogs') void showLogFolder();
     else if (action === 'fullScreen') window.setFullScreen(!window.isFullScreen());
     else if (action === 'openFile') void chooseComic();
     else if (action === 'clearRecent') {
@@ -387,6 +466,7 @@ function run(): void {
     try {
       return await fetchLibrary(server, wanted);
     } catch (error) {
+      log.warn('server', "Couldn't get the library list", error);
       throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
     }
   });
@@ -396,6 +476,7 @@ function run(): void {
     try {
       return await fetchHomeStrips(server);
     } catch (error) {
+      log.warn('server', "Couldn't get the home strips", error);
       throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
     }
   });
@@ -410,6 +491,7 @@ function run(): void {
     try {
       return await work(server);
     } catch (error) {
+      log.warn('server', 'A request to the server failed', error);
       throw new Error(error instanceof ShownError ? error.message : `The server at ${server} couldn't be reached.`);
     }
   }
@@ -473,8 +555,9 @@ function run(): void {
         try {
           current.place = savePage(store, place, page, new Date());
           queuePlace(current.place, undefined, current.place.status === 'read');
-        } catch {
+        } catch (error) {
           // Reading goes on; the next page turn tries again.
+          log.warn('library', "Couldn't save the place in a comic on this PC", error);
         }
       }
       return;
@@ -602,6 +685,7 @@ function run(): void {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => {
+    runningLog()?.flush();
     localComics.closeAll();
     store?.close();
   });
@@ -621,6 +705,7 @@ function run(): void {
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     // The window, its menu and the native dialogs all take the saved theme from the start.
     nativeTheme.themeSource = nativeThemeSource(settings.get().theme);
+    if (settings.damaged()) log.warn('app', "The settings file couldn't be read and was set aside; the defaults are used");
     handlePageSchemes(protocol, serverPages, localComics, covers);
     progress.start();
     syncQueue.start();

@@ -24,6 +24,8 @@ export type MenuAction =
   | 'settings'
   | 'userGuide'
   | 'shortcuts'
+  | 'copyReport'
+  | 'showLogs'
   | 'about';
 
 export interface MenuDeps {
@@ -117,6 +119,9 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
         item('User guide', 'userGuide'),
         item('Keyboard shortcuts', 'shortcuts', 'F1'),
         { type: 'separator' },
+        item('Copy diagnostic report', 'copyReport'),
+        item('Show log folder', 'showLogs'),
+        { type: 'separator' },
         item('About digib00age Reader', 'about'),
       ],
     },
@@ -124,7 +129,7 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
 }
 
 // What works so far; the rest of the menu is shown greyed out until its screen exists.
-const ALWAYS: readonly MenuAction[] = ['openFile', 'clearRecent', 'exit', 'fullScreen', 'about', 'welcome'];
+const ALWAYS: readonly MenuAction[] = ['openFile', 'clearRecent', 'exit', 'fullScreen', 'about', 'welcome', 'copyReport', 'showLogs'];
 // What only means something while a comic is open: the reader acts on these itself.
 const READER_ACTIONS: readonly (MenuAction & ReaderAction)[] = [
   'readingScroll',

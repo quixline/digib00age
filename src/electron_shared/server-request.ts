@@ -63,3 +63,15 @@ export async function pingServer(server: string, ms = 5000): Promise<boolean> {
     return false;
   }
 }
+
+/** Whether the server answered, and the version it says it is (an older server says none). */
+export async function pingDetails(server: string, ms = 5000): Promise<{ reachable: boolean; version: string | null }> {
+  try {
+    const response = await serverRequest(server, '/api/ping', AbortSignal.timeout(ms));
+    const body = await response.json();
+    if (body?.status !== 'ok') return { reachable: false, version: null };
+    return { reachable: true, version: typeof body.version === 'string' ? body.version : null };
+  } catch {
+    return { reachable: false, version: null };
+  }
+}

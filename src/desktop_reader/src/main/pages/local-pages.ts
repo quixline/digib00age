@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { ShownError } from '../../../../electron_shared/server-request.ts';
 import { ArchiveUnreadable } from '../archive/archive-kind.ts';
 import { FormatError } from '../archive/format-error.ts';
@@ -19,6 +19,7 @@ import { PageCache, PageError } from './page-cache.ts';
 import type { PageData } from './page-cache.ts';
 import { MAX_PAGE_BYTES } from './server-pages.ts';
 import { SolidPages } from './solid-pages.ts';
+import { log } from '../../../../electron_shared/error-log.ts';
 
 /** How many pages after the one being read are unpacked ahead (a network share can be slow). */
 const READ_AHEAD = 2;
@@ -104,6 +105,7 @@ export class LocalComics {
       if (error instanceof ArchiveUnreadable) throw new ShownError(fullWording(error.reason));
       if (error instanceof FormatError) throw new ShownError(error.message);
       const code = (error as NodeJS.ErrnoException).code;
+      log.warn('archive', `Couldn't open ${basename(path)}`, error);
       throw new ShownError(code === 'ENOENT' ? "That file couldn't be found." : "That file couldn't be opened.");
     }
     const names = pageOrder(comic.pages);
@@ -166,7 +168,11 @@ export class LocalComics {
     } catch (error) {
       if (error instanceof PageError) throw error;
       // The unpacker's own errors say what to show; a zip's FormatError does too.
-      if (error instanceof FormatError || error instanceof ShownError) throw new PageError(500, error.message);
+      if (error instanceof FormatError || error instanceof ShownError) {
+        log.warn('archive', `Page ${page + 1} couldn't be read`, error);
+        throw new PageError(500, error.message);
+      }
+      log.warn('archive', `Page ${page + 1} couldn't be read`, error);
       throw new PageError(500, "The page couldn't be read from the file.");
     }
   }

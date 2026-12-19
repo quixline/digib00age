@@ -2,6 +2,7 @@
 // the device store, so the page can show them at once and offline; this only fills them in. A comic the server has is linked
 // to its issue, and the place in it is kept in step both ways (the sending is `progress/sync-queue.ts`'s). Ported from
 // match_service.dart, less the downloads, which the desktop app doesn't have.
+import { log } from '../../../../electron_shared/error-log.ts';
 import type { ReadStatus, ServerComic } from '../../shared/types.ts';
 import { askMatch, MATCH_BATCH } from '../server/match.ts';
 import type { MatchReply } from '../server/match.ts';
@@ -133,6 +134,8 @@ export class MatchService {
   #setUnreachable(value: boolean): boolean {
     if (this.#unreachable === value) return false;
     this.#unreachable = value;
+    if (value) log.warn('server', "The server stopped answering the questions about this PC's comics");
+    else log.info('server', 'The server answers again');
     return true;
   }
 
@@ -199,7 +202,8 @@ export class MatchService {
         const askedAt = this.#now();
         try {
           reply = await this.#ask(server, batch);
-        } catch {
+        } catch (error) {
+          log.warn('server', "Couldn't ask the server which of this PC's comics it has", error);
           if (this.#getServer() === server) changed = this.#setUnreachable(true) || changed;
           // A pass asked for since the address changed is still worth making.
           return { changed, carryOn: this.#getServer() !== server };
@@ -213,7 +217,8 @@ export class MatchService {
       }
       if (incomplete) this.#retrySoon();
       return { changed, carryOn: true };
-    } catch {
+    } catch (error) {
+      log.error('server', 'A check of this PC\'s comics against the server failed', error);
       return { changed, carryOn: false };
     }
   }

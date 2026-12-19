@@ -8,6 +8,7 @@
 import { serverRequest } from '../../../../electron_shared/server-request.ts';
 import { createJsonFile } from '../../../../electron_shared/json-file.ts';
 import type { JsonFile } from '../../../../electron_shared/json-file.ts';
+import { log } from '../../../../electron_shared/error-log.ts';
 
 /** One place waiting to be sent. */
 export interface Waiting {
@@ -164,9 +165,11 @@ export class ProgressReporter {
         const status = (error as { status?: number }).status;
         // A comic the server no longer has, or a request it won't take, is not worth sending again. Anything else is.
         if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          log.warn('progress', `The server refused the page for issue ${entry.issue} (status ${status}); it is dropped`, error);
           if (this.#waiting.get(entryKey) === entry) this.#waiting.delete(entryKey);
           continue;
         }
+        log.warn('progress', `Couldn't send the page for issue ${entry.issue}; it is kept to try again`, error);
         return false;
       }
       // Sent, unless a later page turn replaced it meanwhile.
@@ -183,8 +186,9 @@ export class ProgressReporter {
     try {
       this.#store.write({ waiting: [...this.#waiting.values()] });
       this.#saved = now;
-    } catch {
+    } catch (error) {
       // Not worth stopping a read for; it will be tried again at the next save.
+      log.warn('progress', "Couldn't keep the unsent pages on disk", error);
     }
   }
 }
