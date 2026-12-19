@@ -146,7 +146,7 @@ reader.onStatus(async (next) => {
 });
 
 const problemsNote = element('problems-note');
-for (const [id, ask] of [['copy-report', () => reader.copyReport()], ['show-logs', () => reader.showLogs()]] as const) {
+for (const [id, ask] of [['report-problem', () => reader.reportProblem()], ['copy-report', () => reader.copyReport()], ['show-logs', () => reader.showLogs()]] as const) {
   element<HTMLButtonElement>(id).addEventListener('click', async () => {
     problemsNote.textContent = await ask();
   });

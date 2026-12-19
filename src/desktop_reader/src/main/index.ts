@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
+import { reportLink } from '../../../electron_shared/report-link.ts';
 import { pingDetails, ShownError, useFetch } from '../../../electron_shared/server-request.ts';
 import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
@@ -398,6 +399,15 @@ function run(): void {
     });
   }
 
+  // The website's contact form in the system browser, with the app, version and platform in the address.
+  async function reportProblem(): Promise<void> {
+    try {
+      await shell.openExternal(reportLink('desktop-reader', app.getVersion(), process.platform));
+    } catch (error) {
+      log.warn('app', `Couldn't open the report-a-problem page`, error);
+    }
+  }
+
   async function showLogFolder(): Promise<void> {
     const folder = dirname(logFile);
     mkdirSync(folder, { recursive: true });
@@ -408,6 +418,7 @@ function run(): void {
   function perform(action: MenuAction): void {
     if (action === 'exit') app.quit();
     else if (action === 'about') showAbout();
+    else if (action === 'reportProblem') void reportProblem();
     else if (action === 'copyReport') void copyReport();
     else if (action === 'showLogs') void showLogFolder();
     else if (action === 'fullScreen') window.setFullScreen(!window.isFullScreen());

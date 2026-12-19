@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
+import { reportLink } from '../../../electron_shared/report-link.ts';
 import { pingDetails, pingServer, useFetch } from '../../../electron_shared/server-request.ts';
 import { findLinkInArgv } from '../shared/link.ts';
 import type { Status, Theme } from '../shared/types.ts';
@@ -203,6 +204,16 @@ function run(): void {
     });
     clipboard.writeText(text);
     return 'The report is copied. Paste it into your message. Nothing was sent anywhere.';
+  });
+  // The website's contact form in the system browser, with the app, version and platform in the address.
+  ipcMain.handle('reportProblem', async () => {
+    try {
+      await shell.openExternal(reportLink('reader-launcher', app.getVersion(), process.platform));
+      return 'The contact page is open in your browser.';
+    } catch (error) {
+      log.warn('app', `Couldn't open the report-a-problem page`, error);
+      return "The contact page couldn't be opened.";
+    }
   });
   ipcMain.handle('showLogs', async () => {
     const folder = dirname(logFile);

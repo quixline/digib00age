@@ -215,6 +215,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.feedback_outlined),
+            title: const Text('Report a problem or send feedback'),
+            trailing: const Icon(Icons.open_in_new, size: 18),
+            onTap: () => _openUrl(reportProblemUrl()),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('Privacy Policy'),
             trailing: const Icon(Icons.open_in_new, size: 18),

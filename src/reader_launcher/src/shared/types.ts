@@ -45,6 +45,8 @@ export interface ReaderApi {
   onStatus(callback: (status: Status) => void): () => void;
   /** Puts the diagnostic report on the clipboard. Says what was done, in words to show. */
   copyReport(): Promise<string>;
+  /** Opens the website's contact form in the browser. Says what was done, in words to show. */
+  reportProblem(): Promise<string>;
   /** Opens the folder the log is in. Says what was done, in words to show. */
   showLogs(): Promise<string>;
 }

@@ -10,6 +10,7 @@ const api: ReaderApi = {
   removeServer: (origin) => ipcRenderer.invoke('removeServer', origin),
   testServer: (origin) => ipcRenderer.invoke('testServer', origin),
   copyReport: () => ipcRenderer.invoke('copyReport'),
+  reportProblem: () => ipcRenderer.invoke('reportProblem'),
   showLogs: () => ipcRenderer.invoke('showLogs'),
   onStatus(callback) {
     const listener = (_event: unknown, status: Status) => callback(status);
