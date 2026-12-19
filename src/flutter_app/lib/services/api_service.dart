@@ -53,6 +53,22 @@ class ApiService {
     }
   }
 
+  /// What the server says the newest tablet-app version is (v2.14 Item 13):
+  /// the answer for `android`, or null if the server isn't reachable, is too
+  /// old to know the question, or hasn't checked for updates yet.
+  Future<Object?> androidUpdate() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$apiBase/updates'))
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode != 200) return null;
+      final body = jsonDecode(res.body);
+      return body is Map ? body['android'] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<Series>> getLibrary({
     String? group,
     int? tabId,

@@ -3,6 +3,8 @@ digib00age — Home Router
 GET /api/ping                Unauthenticated liveness check (BUG-019 — client apps need a
                              connectivity probe that isn't behind require_admin_auth)
                              Also says the server's version (v2.14 Item 7); clients that only read "status" are unaffected
+GET /api/updates             The newest version of the server, the tablet app and the Desktop Reader, from the answer
+                             the last update check kept (v2.14 Item 13). Unauthenticated like ping; never contacts GitHub
 GET /api/home/strips        Home page strips — defaults + admin-added (HOME_STRIPS_SPEC.md)
 """
 
@@ -27,6 +29,13 @@ STRIP_SIZE = 25
 @router.get("/ping")
 async def ping():
     return {"status": "ok", "version": __version__}
+
+
+@router.get("/updates")
+async def updates():
+    from backend import update_check
+
+    return update_check.for_readers()
 
 
 # ---------------------------------------------------------------------------

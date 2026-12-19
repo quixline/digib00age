@@ -1,4 +1,5 @@
 // Talking to a digib00age server. Every error thrown here has a message that can be shown as it is.
+import type { UpdatesAnswer } from './updates.ts';
 
 /** An error whose message is fit to show the person as it is. `status` is the server's HTTP status, when it answered with one. */
 export class ShownError extends Error {
@@ -73,5 +74,21 @@ export async function pingDetails(server: string, ms = 5000): Promise<{ reachabl
     return { reachable: true, version: typeof body.version === 'string' ? body.version : null };
   } catch {
     return { reachable: false, version: null };
+  }
+}
+
+/**
+ * What the server says the newest version of each part is (v2.14 Item 13). Null if it didn't answer. A server too old to
+ * have the question (a 404) answers "nothing known", which the caller treats like a server that hasn't checked yet.
+ */
+export async function fetchUpdates(server: string, ms = 5000): Promise<UpdatesAnswer | null> {
+  try {
+    const response = await serverRequest(server, '/api/updates', AbortSignal.timeout(ms));
+    const body = await response.json();
+    if (typeof body !== 'object' || body === null) return null;
+    return { server: body.server ?? null, android: body.android ?? null, desktop_reader: body.desktop_reader ?? null };
+  } catch (error) {
+    if (error instanceof ShownError && error.status === 404) return { server: null, android: null, desktop_reader: null };
+    return null;
   }
 }

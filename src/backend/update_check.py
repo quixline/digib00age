@@ -34,6 +34,16 @@ PART_ASSETS = {
     "server": ("-setup.msi", "-linux-install.zip"),
     "android": ("-android.zip",),
 }
+# The Desktop Reader's installers are named digib00age-reader-setup-<v>.exe and digib00age-reader-<v>.deb
+# (src/desktop_reader/package.json), so the prefix tells them from the server's own .msi and zips.
+_READER_PREFIX = "digib00age-reader-"
+_READER_SUFFIXES = (".exe", ".deb")
+
+
+def carries(asset: str, part: str) -> bool:
+    if part == "desktop_reader":
+        return asset.startswith(_READER_PREFIX) and asset.endswith(_READER_SUFFIXES)
+    return asset.endswith(PART_ASSETS[part])
 
 
 class Version(NamedTuple):
@@ -88,7 +98,7 @@ def newest_for(releases: list[dict], part: str, channel: str | None = None) -> d
         v = parse_tag(r.get("tag", ""), r.get("prerelease", False))
         if v is None or (v.beta and channel != "beta"):
             continue
-        if not any(a.endswith(suffix) for a in r.get("assets", []) for suffix in PART_ASSETS[part]):
+        if not any(carries(a, part) for a in r.get("assets", [])):
             continue
         if best is None or v.sort_key > best[0]:
             best = (v.sort_key, r, v)
@@ -155,7 +165,7 @@ class _CheckFailed(Exception):
 # ---------------------------------------------------------------------------
 
 def _steps(kind: str, release: dict) -> list[str]:
-    asset = next((a for a in release["assets"] if any(a.endswith(s) for s in PART_ASSETS["server"])), None)
+    asset = next((a for a in release["assets"] if carries(a, "server")), None)
     backup = "Back up the database first (the Backup Database button above)."
     if kind == "Windows installer":
         pick = next((a for a in release["assets"] if a.endswith("-setup.msi")), asset)
@@ -188,6 +198,7 @@ def status() -> dict:
         "show_notice": False,
         "steps": [],
         "android": None,
+        "desktop_reader": None,
     }
     releases = store.get("releases") or []
     best = newest_for(releases, "server")
@@ -201,11 +212,25 @@ def status() -> dict:
             gone = parse_tag(dismissed or "") if dismissed else None
             out["show_notice"] = gone is None or v.sort_key > gone.sort_key
             out["steps"] = _steps(out["install_type"], best)
-    droid = newest_for(releases, "android")
-    if droid:
-        v = parse_tag(droid["tag"], droid["prerelease"])
-        out["android"] = {"version": v.number, "url": droid["url"]}
+    out["android"] = _newest_of(releases, "android")
+    out["desktop_reader"] = _newest_of(releases, "desktop_reader")
     return out
+
+
+def _newest_of(releases: list[dict], part: str) -> dict | None:
+    best = newest_for(releases, part)
+    if not best:
+        return None
+    v = parse_tag(best["tag"], best["prerelease"])
+    return {"version": v.number, "url": best["url"]}
+
+
+def for_readers() -> dict:
+    """What the tablet and the Desktop Reader are told when they ask their own server (v2.14 Item 13): the newest
+    version of each part, from the answer already kept. Asking never contacts GitHub; until the server has been
+    checked (Check now, or the daily check) every part is null and the readers say nothing."""
+    releases = _stored().get("releases") or []
+    return {part: _newest_of(releases, part) for part in ("server", "android", "desktop_reader")}
 
 
 def set_auto(on: bool) -> dict:

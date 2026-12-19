@@ -32,7 +32,7 @@ test('each menu holds what the approved mock-up shows, in order', () => {
   assert.deepEqual(labels(top(menu, 'File')), ['Open file…', 'Open Recent', '-', 'Local files', 'Manage folders…', '-', 'Exit']);
   assert.deepEqual(labels(top(menu, 'View')), ['Reading mode', 'Fit', '-', 'Zoom in', 'Zoom out', 'Actual size', '-', 'Full screen']);
   assert.deepEqual(labels(top(menu, 'Options')), ['Settings…']);
-  assert.deepEqual(labels(top(menu, 'Help')), ['Welcome', 'User guide', 'Keyboard shortcuts', '-', 'Report a problem or send feedback', 'Copy diagnostic report', 'Show log folder', '-', 'About digib00age Reader']);
+  assert.deepEqual(labels(top(menu, 'Help')), ['Welcome', 'User guide', 'Keyboard shortcuts', '-', 'Report a problem or send feedback', 'Copy diagnostic report', 'Show log folder', '-', 'Check for updates', 'About digib00age Reader']);
   assert.deepEqual(labels(submenu(find(top(menu, 'View'), 'Reading mode'))), ['Scroll', 'Page']);
   assert.deepEqual(labels(submenu(find(top(menu, 'View'), 'Fit'))), ['Fit page', 'Fit width', 'Fit height', 'Actual size']);
 });
@@ -119,7 +119,7 @@ test('no more than ten recent files are shown', () => {
 });
 
 test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Welcome, Exit, Full screen and About work', () => {
-  const now = ['about', 'clearRecent', 'copyReport', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'reportProblem', 'settings', 'showLogs', 'welcome'];
+  const now = ['about', 'checkUpdates', 'clearRecent', 'copyReport', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'reportProblem', 'settings', 'showLogs', 'welcome'];
   assert.deepEqual([...enabledActions(false)].sort(), now);
 });
 
@@ -144,6 +144,6 @@ test('only the reader\'s own actions are passed on to the window', () => {
 
 test('the diagnostic report and the log folder are there all the time, a comic open or not', () => {
   for (const open of [false, true]) {
-    for (const action of ['reportProblem', 'copyReport', 'showLogs'] as const) assert.ok(enabledActions(open).has(action));
+    for (const action of ['reportProblem', 'checkUpdates', 'copyReport', 'showLogs'] as const) assert.ok(enabledActions(open).has(action));
   }
 });

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../services/app_version.dart';
+import '../services/update_notice.dart';
 import '../services/diagnostic_report.dart';
 import '../services/error_log.dart';
 import '../services/settings_service.dart';
@@ -41,6 +42,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _urlController = TextEditingController(text: widget.settings.serverUrl);
+    _askForUpdate();
+  }
+
+  /// A newer tablet-app version told by our own server (v2.14 Item 13), shown
+  /// as a quiet row in About. Not in the Google Play build.
+  UpdateTold? _update;
+
+  Future<void> _askForUpdate() async {
+    if (kPlayBuild || !SettingsService.namesAServer(widget.settings.serverUrl)) return;
+    final told = newerThan(await widget.api.androidUpdate(), appVersion);
+    if (mounted) setState(() => _update = told);
+  }
+
+  /// Check for updates: with a server, ask it and say what it knows; with none,
+  /// the only thing to do is open the download page.
+  Future<void> _checkForUpdates() async {
+    if (!SettingsService.namesAServer(widget.settings.serverUrl)) {
+      await _openUrl(releasesPage);
+      return;
+    }
+    final told = newerThan(await widget.api.androidUpdate(), appVersion);
+    if (!mounted) return;
+    setState(() => _update = told);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(told != null
+          ? 'Version ${told.version} is available.'
+          : "Your server doesn't know of a newer version. The person who runs it "
+              'can check in Admin > Updates.'),
+    ));
   }
 
   @override
@@ -197,6 +227,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 32),
           Text('About', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
+          if (_update != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.system_update_alt,
+                  color: Theme.of(context).colorScheme.primary),
+              title: Text('Version ${_update!.version} is available'),
+              subtitle: Text('You have $appVersion'),
+              trailing: const Icon(Icons.open_in_new, size: 18),
+              onTap: () => _openUrl(safeReleaseUrl(_update!.url)),
+            ),
+          if (!kPlayBuild)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.refresh),
+              title: const Text('Check for updates'),
+              onTap: _checkForUpdates,
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.info_outline),

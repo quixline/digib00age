@@ -7,9 +7,11 @@ import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
 import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
+import { createJsonFile } from '../../../electron_shared/json-file.ts';
 import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
 import { reportLink } from '../../../electron_shared/report-link.ts';
-import { pingDetails, ShownError, useFetch } from '../../../electron_shared/server-request.ts';
+import { RELEASES_PAGE, judge, safeReleaseUrl, type UpdateOutcome } from '../../../electron_shared/updates.ts';
+import { fetchUpdates, pingDetails, ShownError, useFetch } from '../../../electron_shared/server-request.ts';
 import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
 import { COVER_WIDTH, CoverStore } from './library/covers.ts';
@@ -408,6 +410,68 @@ function run(): void {
     }
   }
 
+  // Update notices (v2.14 Item 13). The app asks its own server, which answers from the release list it keeps, so this never
+  // contacts GitHub. Pressed by hand (Help > Check for updates) it always says something; at startup it speaks once per
+  // newer version and is otherwise silent. With no server it can only open the releases page.
+  const noticeFile = createJsonFile<{ seen: string | null }>(join(app.getPath('userData'), 'update-notice.json'), (data) => ({
+    seen: typeof data?.seen === 'string' ? data.seen : null,
+  }));
+
+  async function offerDownload(message: string, detail: string, url: string): Promise<void> {
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'info',
+      title: TITLE,
+      message,
+      detail,
+      buttons: ['Open download page', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) {
+      try {
+        await shell.openExternal(safeReleaseUrl(url));
+      } catch (error) {
+        log.warn('app', "Couldn't open the download page", error);
+      }
+    }
+  }
+
+  async function checkForUpdates(byHand: boolean): Promise<void> {
+    const server = settings.get().server;
+    if (!server) {
+      if (byHand) {
+        try {
+          await shell.openExternal(RELEASES_PAGE);
+        } catch (error) {
+          log.warn('app', "Couldn't open the releases page", error);
+        }
+      }
+      return;
+    }
+    const answer = await fetchUpdates(server);
+    if (!answer) {
+      if (byHand) await dialog.showMessageBox(window, { type: 'info', title: TITLE, message: "The server didn't answer.", detail: "Check that it is running, then try again.", buttons: ['OK'] });
+      return;
+    }
+    const outcome: UpdateOutcome = judge(answer.desktop_reader, app.getVersion());
+    if (outcome.kind === 'newer') {
+      if (!byHand && noticeFile.read().seen === outcome.version) return;
+      noticeFile.write({ seen: outcome.version });
+      await offerDownload(`${TITLE} ${outcome.version} is available.`, `You have ${app.getVersion()}.`, outcome.url);
+    } else if (byHand) {
+      await dialog.showMessageBox(window, {
+        type: 'info',
+        title: TITLE,
+        message: outcome.kind === 'current' ? 'You have the newest version.' : "Your server doesn't know of a newer version.",
+        detail:
+          outcome.kind === 'current'
+            ? `You have ${app.getVersion()}.`
+            : `You have ${app.getVersion()}. The server only knows once it has checked for updates: the person who runs it can do that in Admin > Updates.`,
+        buttons: ['OK'],
+      });
+    }
+  }
+
   async function showLogFolder(): Promise<void> {
     const folder = dirname(logFile);
     mkdirSync(folder, { recursive: true });
@@ -419,6 +483,7 @@ function run(): void {
     if (action === 'exit') app.quit();
     else if (action === 'about') showAbout();
     else if (action === 'reportProblem') void reportProblem();
+    else if (action === 'checkUpdates') void checkForUpdates(true);
     else if (action === 'copyReport') void copyReport();
     else if (action === 'showLogs') void showLogFolder();
     else if (action === 'fullScreen') window.setFullScreen(!window.isFullScreen());
@@ -730,6 +795,8 @@ function run(): void {
     void folderService?.scan();
     library?.startPass();
     void matching?.checkAll();
+    // A little after start, once the window has settled: say so if a newer version is out, once per version.
+    setTimeout(() => void checkForUpdates(false), 8000);
   });
 }
 
