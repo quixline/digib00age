@@ -5,6 +5,7 @@ All paths come from config.json — nothing is hardcoded here.
 """
 
 import hashlib
+import logging
 import re
 import sys
 from contextlib import asynccontextmanager
@@ -12,8 +13,10 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 # ---------------------------------------------------------------------------
 # Resolve project root (one level up from backend/, i.e. src/) — everything
@@ -44,6 +47,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # under a frozen Linux install — that repo root is the /opt install dir,
 # which isn't writable and never has a config.json to begin with.
 from backend.config import get_config, resolve_frontend_dir  # noqa: E402
+from backend import error_log  # noqa: E402
 from backend.version import __version__  # noqa: E402
 
 config = get_config()
@@ -77,6 +81,8 @@ def _warmup_db() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup / shutdown events."""
+    # First, so a fault in anything below is already on record (v2.14 Item 8).
+    error_log.setup()
     init_db()
     # Run the warm-up in a thread so it doesn't block the event loop,
     # but still completes before the server accepts any connections.
@@ -118,6 +124,24 @@ app = FastAPI(
     version=__version__,
     lifespan=lifespan,
 )
+
+_request_log = logging.getLogger("backend.main")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _log_server_errors(request, exc):
+    """Fifteen or so routes turn a caught error into `HTTPException(500, detail=str(exc))`, which
+    used to lose the traceback. The original error is still attached to the exception being
+    raised from it (`__context__`), so every 500 is logged here, once, with its traceback and
+    what was asked for (v2.14 Item 8). The reply the browser gets is unchanged."""
+    if exc.status_code >= 500:
+        cause = exc.__context__ or exc
+        _request_log.error(
+            "%s %s -> %s: %s", request.method, request.url.path, exc.status_code, exc.detail,
+            exc_info=(type(cause), cause, cause.__traceback__),
+        )
+    return await http_exception_handler(request, exc)
+
 
 # Allow requests from any origin on the home network. allow_origins=["*"] combined
 # with allow_credentials=True looks like the classic broken wildcard-plus-credentials

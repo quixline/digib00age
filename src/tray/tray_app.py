@@ -125,28 +125,14 @@ else:
         # into src/ so PROJECT_ROOT above no longer is the repo root).
         REPO_ROOT = os.path.dirname(PROJECT_ROOT)
 
-from backend.config import READER_PORT, _IS_PIP_INSTALLED, resolve_frontend_dir  # noqa: E402
+from backend.config import READER_PORT, _IS_PIP_INSTALLED, resolve_frontend_dir, tray_log_dir  # noqa: E402
+from backend.error_log import rotate_if_large  # noqa: E402
 
-if (getattr(sys, "frozen", False) and not IS_WINDOWS) or _IS_PIP_INSTALLED:
-    # A .deb install lands in /opt, which isn't user-writable — writing
-    # tray.log/reader_stdout.log next to the binary (the dev/Windows-per-user
-    # default below) crashed the app outright on first real install/launch
-    # test (unguarded open() in start_reader() -> PermissionError). Reuse the
-    # same XDG data dir config.py already redirects db/thumbnails to when
-    # frozen on Linux, so logs land somewhere actually writable. A pip
-    # sdist venv install (install.sh) isn't a writability problem the way
-    # /opt is, but it gets the same treatment for consistency — everything
-    # user-generated lands in one place regardless of how the app got onto
-    # disk, matching install.sh's own uninstall-safety guard.
-    from backend.config import _xdg_data_dir
-    _LOG_DIR = str(_xdg_data_dir())
-    os.makedirs(_LOG_DIR, exist_ok=True)
-elif getattr(sys, "frozen", False):
-    # Frozen Windows: PROJECT_ROOT is the per-user install dir, already
-    # writable — no XDG-style redirect needed there.
-    _LOG_DIR = PROJECT_ROOT
-else:
-    _LOG_DIR = os.path.dirname(os.path.abspath(__file__))
+# tray.log and reader_stdout.log live where config.tray_log_dir() says (the same place the Admin
+# "Download logs" zip looks for them): a .deb or pip install can't write beside its binary in /opt,
+# so it uses the XDG data dir; a Windows install its own folder; a source run src/tray/.
+_LOG_DIR = str(tray_log_dir())
+os.makedirs(_LOG_DIR, exist_ok=True)
 
 LOG_PATH = os.path.join(_LOG_DIR, "tray.log")
 HEALTH_CHECK_INTERVAL = 30  # seconds
@@ -193,6 +179,7 @@ stop_event = threading.Event()
 
 def log(message):
     timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    rotate_if_large(LOG_PATH)  # 1 MB, then it becomes tray.log.1
     try:
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(f"[{timestamp}] {message}\n")
@@ -672,6 +659,7 @@ def start_reader():
     # in a child that inherits the same console-less state, which crashes any
     # print() call in start_server.py. Redirect to a file so the child always
     # has real stream objects.
+    rotate_if_large(READER_LOG_PATH)  # the server holds it open while it runs, so only here
     reader_log = open(READER_LOG_PATH, "a", encoding="utf-8")
     if getattr(sys, "frozen", False):
         command = [_frozen_server_executable_path()]

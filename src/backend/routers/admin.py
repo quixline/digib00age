@@ -29,7 +29,7 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Qu
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from backend import attention_log, file_picker, scan_logs
+from backend import attention_log, error_log, file_picker, scan_logs
 from backend import config as config_module
 from backend.config import READER_CHOICES, get_config, save_config, reset_config, get_library_root, reader_choice, REPO_ROOT
 from backend.database import get_db, SessionLocal, checkpoint_wal, engine
@@ -386,13 +386,18 @@ def open_logs_folder():
 
 # Must stay above /admin/logs/{log_name}, which would otherwise take "download".
 @router.get("/admin/logs/download")
-def download_logs():
+def download_logs(db: Session = Depends(get_db)):
+    """The logs folder, the tray's two files (which sit outside it) and diagnostics.txt, the report
+    to read before sharing (v2.14 Item 8)."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("diagnostics.txt", error_log.build_report(db))
         if scan_logs.LOGS_DIR.is_dir():
             for path in sorted(scan_logs.LOGS_DIR.iterdir()):
                 if path.is_file():
                     zf.write(path, path.name)
+        for path in error_log.tray_files():
+            zf.writestr(f"tray/{path.name}", error_log.scrubbed_text(path))
     filename = f"digib00age-logs-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.zip"
     return Response(
         content=buffer.getvalue(),

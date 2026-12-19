@@ -156,6 +156,18 @@ def _logs_dir() -> Path:
     return _xdg_data_dir() / "logs" if _USE_XDG_PATHS else REPO_ROOT / "logs"
 
 
+def tray_log_dir() -> Path:
+    """Where the tray app keeps tray.log and reader_stdout.log. Both sit outside the logs folder, so
+    the Admin "Download logs" zip has to be told where they are. tray_app.py uses this too, so the
+    two can't drift: a packaged or pip Linux install uses the XDG data dir (/opt isn't writable),
+    a Windows install its own folder, and a run from source src/tray/."""
+    if _USE_XDG_PATHS:
+        return _xdg_data_dir()
+    if getattr(sys, "frozen", False):
+        return PROJECT_ROOT  # the install folder, for a frozen Windows build
+    return PROJECT_ROOT / "tray"
+
+
 def _ct_cache_dir() -> Path:
     """Same split again, for ct_bridge.py's ComicVineTalker search-result
     cache. Lower stakes than _logs_dir() — losing this only means re-fetching

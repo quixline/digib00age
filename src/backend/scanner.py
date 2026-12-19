@@ -62,8 +62,17 @@ class ScanProgress:
     cancel_requested: bool = False
     cancelled: bool = False
 
+    # One line per file, so a first scan would put thousands in the error log (v2.14 Item 8).
+    _PER_FILE = ("NEW:", "UPDATED:", "MOVED:", "MISSING:", "REMOVED")
+    _FAILURES = ("ERROR", "THUMBNAIL ERROR")
+
     def add_log(self, msg: str):
-        logger.info(msg)
+        if msg.startswith(self._FAILURES):
+            logger.warning(msg)
+        elif msg.startswith(self._PER_FILE):
+            logger.debug(msg)
+        else:
+            logger.info(msg)
         self.log.append(msg)
         # Keep log from growing unbounded
         if len(self.log) > 500:

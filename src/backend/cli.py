@@ -98,6 +98,9 @@ def main():
         port=READER_PORT,
         reload=False,
         log_level="info",
+        # One console line per request filled reader_stdout.log for ever. What is wanted from the
+        # server now goes to logs/server.log (v2.14 Item 8): errors, with the request that caused them.
+        access_log=False,
     )
 
 
