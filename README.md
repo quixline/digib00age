@@ -1,5 +1,8 @@
 # digib00age
 
+> **For your home network only.** Don't put digib00age on the internet: it has not been built or tested to be trusted
+> there.
+
 A personal, local comic book server to run on a home network. Serves a CBZ
 collection with metadata read from embedded `ComicInfo.xml`.
 
