@@ -14,6 +14,7 @@ const CACHE_NAME = 'digib00age-shell-' + 'ASSET_VERSION_TOKEN';
 const APP_SHELL = [
   '/',
   '/static/css/tokens-base.css',
+  '/static/css/fonts.css',
   '/static/css/tokens-dark.css',
   '/static/css/tokens-light.css',
   '/static/css/style.css',

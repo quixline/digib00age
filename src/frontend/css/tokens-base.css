@@ -6,10 +6,8 @@
    Part of the CSS theme-token refactor — see
    docs/v2.6/code-handoffs/css-theme-token-refactor-plan.md */
 
-/* digib00age brand fonts (v2.6 Item 1 Phase A). First external network
-   dependency in this app — self-hosting the .woff2 files locally is a
-   possible fast-follow if that's ever a problem; not blocking this phase. */
-@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+/* digib00age brand fonts, served by this server (v2.15 Item 3): nothing is loaded from the internet. */
+@import url('fonts.css');
 
 :root {
   --card-min: 120px;
