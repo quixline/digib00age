@@ -56,7 +56,7 @@ def targets(v: str) -> list[tuple[str, str, str, int]]:
         ("pyproject.toml", rf'(^version = ")({num})(")', v, 1),
         ("packaging/windows/installer.wxs", rf'(\bVersion=")({num}\.0)(")', f"{v}.0", 1),
         ("src/chrome-extension/manifest.json", rf'(^  "version": ")({num})(")', v, 1),
-        ("src/flutter_app/pubspec.yaml", rf"(^version: )({num})(\+\d+$)", v, 1),
+        ("src/flutter_app/pubspec.yaml", rf"(^version: )({num})(\+\d+)(?=\r?$)", v, 1),
         ("src/flutter_app/lib/services/app_version.dart", rf"(^const String appVersion = ')({num})(';)", v, 1),
         ("src/reader_launcher/package.json", rf'(^  "version": ")({num})(")', v, 1),
         ("src/desktop_reader/package.json", rf'(^  "version": ")({num})(")', v, 1),
