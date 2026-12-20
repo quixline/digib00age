@@ -4,7 +4,7 @@ import { About } from './About.tsx';
 import { Shortcuts } from './Shortcuts.tsx';
 import { DropZone } from './local/DropZone.tsx';
 import { Reader } from './reader/Reader.tsx';
-import { replace, startAt, visit } from './shell/history.ts';
+import { closeHelp, startAt, visit } from './shell/history.ts';
 import type { History } from './shell/history.ts';
 import { HOME } from './shell/screens.ts';
 import { Shell } from './shell/Shell.tsx';
@@ -26,8 +26,6 @@ function Main() {
   const [refresh, setRefresh] = useState(0);
   const reading = useRef(false);
   reading.current = comic !== null;
-  // The Welcome screen is left behind by whatever takes over from it.
-  const dismissWelcome = () => setHistory((h) => (h.now.welcome ? replace(h, { ...h.now, welcome: false }) : h));
   const leaveReader = () => {
     reading.current = false;
     setComic(null);
@@ -36,7 +34,8 @@ function Main() {
 
   useEffect(() => {
     const stop = window.reader.onComicOpened((opened) => {
-      dismissWelcome();
+      // Welcome and the guide are left behind by the comic that takes over from them.
+      setHistory(closeHelp);
       setComic(opened);
     });
     // Help > Welcome, from the library screens or over a comic, which the app has already closed.
@@ -44,11 +43,16 @@ function Main() {
       if (reading.current) leaveReader();
       setHistory((h) => visit(h, { ...h.now, welcome: true }));
     });
+    const stopGuide = window.reader.onShowGuide(() => {
+      if (reading.current) leaveReader();
+      setHistory((h) => visit(h, { ...h.now, guide: true }));
+    });
     // Listening now: a comic named on the command line can be handed over.
     void window.reader.rendererReady();
     return () => {
       stop();
       stopWelcome();
+      stopGuide();
     };
   }, []);
 
@@ -57,7 +61,8 @@ function Main() {
   const server = settings?.server;
   const lastServer = useRef(server);
   useEffect(() => {
-    if (lastServer.current !== undefined && server !== lastServer.current) setHistory((h) => startAt({ screen: h.now.screen, detail: [] }));
+    // The guide stays up: it is what says to type the address in.
+    if (lastServer.current !== undefined && server !== lastServer.current) setHistory((h) => startAt({ screen: h.now.screen, detail: [], guide: h.now.guide }));
     lastServer.current = server;
   }, [server]);
 

@@ -108,6 +108,8 @@ export interface ReaderApi {
   onShowLocalFiles(callback: () => void): () => void;
   /** Called when the Help menu asks for the welcome screen. */
   onShowWelcome(callback: () => void): () => void;
+  /** Called when the Help menu asks for the User guide. */
+  onShowGuide(callback: () => void): () => void;
   /** Called when the File menu asks for Manage folders. */
   onShowManageFolders(callback: () => void): () => void;
 }

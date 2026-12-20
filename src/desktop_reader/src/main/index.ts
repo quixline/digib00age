@@ -520,6 +520,7 @@ function run(): void {
       library?.clearOpened();
       applyMenu();
     } else if (action === 'welcome') void closeComic().then(() => window.webContents.send('showWelcome'));
+    else if (action === 'userGuide') void closeComic().then(() => window.webContents.send('showGuide'));
     else if (action === 'localFiles') void closeComic().then(() => window.webContents.send('showLocalFiles'));
     else if (action === 'manageFolders') void closeComic().then(() => window.webContents.send('showManageFolders'));
     else if (action === 'settings') window.webContents.send('showSettings');

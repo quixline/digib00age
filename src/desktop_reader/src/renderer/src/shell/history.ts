@@ -1,5 +1,5 @@
 // Where the library screens have been, for the mouse's Back and Forward buttons (v2.14 Item 2). A step is a screen,
-// a folder, a series or issue page, or the Welcome screen; typing a search and turning a page of titles are not.
+// a folder, a series or issue page, the Welcome screen or the User guide; typing a search and turning a page of titles are not.
 // Plain data and functions, so they can be tested without a window.
 import { screenKey } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
@@ -10,6 +10,8 @@ export interface Spot {
   detail: Detail[];
   /** The Welcome screen, asked for from the Help menu, is over all of it. */
   welcome?: boolean;
+  /** The User guide, asked for from the Help menu, is over all of it (v2.15 Item 2). */
+  guide?: boolean;
 }
 
 export interface History {
@@ -28,9 +30,9 @@ const folderKey = (screen: Screen): string => {
 };
 
 /** The same for two spots that show the same thing. */
-export function spotKey({ screen, detail, welcome }: Spot): string {
+export function spotKey({ screen, detail, welcome, guide }: Spot): string {
   const pages = detail.map((d) => (d.kind === 'series' ? `s${d.anchor}:${d.scope?.field ?? ''}=${d.scope?.value ?? ''}` : `i${d.id}`));
-  return JSON.stringify([screenKey(screen), folderKey(screen), pages, welcome === true]);
+  return JSON.stringify([screenKey(screen), folderKey(screen), pages, welcome === true, guide === true]);
 }
 
 const same = (a: Spot | undefined, b: Spot): boolean => a !== undefined && spotKey(a) === spotKey(b);
@@ -61,4 +63,11 @@ export function replace(history: History, next: Spot): History {
   // If that is now the same as the screen before, the two are one step.
   const past = same(history.past.at(-1), next) ? history.past.slice(0, -1) : history.past;
   return { ...history, past, now: next };
+}
+
+/** A comic takes over: Welcome or the guide closes, as a step back when that is all they were over. */
+export function closeHelp(history: History): History {
+  if (!history.now.welcome && !history.now.guide) return history;
+  const under = { ...history.now, welcome: false, guide: false };
+  return same(history.past.at(-1), under) ? back(history) : replace(history, under);
 }

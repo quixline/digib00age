@@ -8,7 +8,8 @@ import type { BrowseList, Screen } from './screens.ts';
 
 interface Props {
   collapsed: boolean;
-  active: Screen;
+  /** The screen the menu marks; null while something that isn't in the menu (the User guide) is over it. */
+  active: Screen | null;
   tabs: readonly LibraryTab[];
   /** While false the entries are dimmed and can't be chosen. */
   enabled: boolean;
@@ -37,8 +38,9 @@ function Entry(props: { label: string; active: boolean; enabled: boolean; collap
 }
 
 export function SideMenu({ collapsed, active, tabs, enabled, noServer, offline, onConnect, onSelect }: Props) {
+  const marked = (screen: Screen) => active !== null && sameScreen(menuScreen(active), screen);
   const entry = (label: string, screen: Screen, glyph: ComponentChildren) => (
-    <Entry label={label} active={sameScreen(menuScreen(active), screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
+    <Entry label={label} active={marked(screen)} enabled={enabled} collapsed={collapsed} onClick={() => onSelect(screen)}>
       {glyph}
     </Entry>
   );
@@ -47,12 +49,12 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, offline, 
   return (
     <nav class={`side-menu${collapsed ? ' collapsed' : ''}`} aria-label="Library">
       {offline && !noServer ? (
-        <Entry label="Local files" active={sameScreen(menuScreen(active), LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
+        <Entry label="Local files" active={marked(LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
           <FolderIcon size={18} />
         </Entry>
       ) : noServer ? (
         <>
-          <Entry label="Local files" active enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
+          <Entry label="Local files" active={active !== null} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
             <FolderIcon size={18} />
           </Entry>
           <div class="side-connect">
@@ -82,7 +84,7 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, offline, 
       {list('Reading', 'reading', '◐')}
       {list('Read', 'read', '✓')}
       <hr />
-      <Entry label="Local files" active={sameScreen(menuScreen(active), LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
+      <Entry label="Local files" active={marked(LOCAL)} enabled collapsed={collapsed} onClick={() => onSelect(LOCAL)}>
         <FolderIcon size={18} />
       </Entry>
       {tabs.length > 0 && (
@@ -93,7 +95,7 @@ export function SideMenu({ collapsed, active, tabs, enabled, noServer, offline, 
             <Entry
               key={tab.id}
               label={tab.name}
-              active={sameScreen(menuScreen(active), { kind: 'library', tab })}
+              active={marked({ kind: 'library', tab })}
               enabled={enabled}
               collapsed={collapsed}
               onClick={() => onSelect({ kind: 'library', tab })}

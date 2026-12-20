@@ -13,6 +13,7 @@ import type { Place } from '../local/localfiles.ts';
 import { ManageFolders } from '../local/ManageFolders.tsx';
 import { useLocal } from '../local/useLocal.ts';
 import type { Local } from '../local/useLocal.ts';
+import { Guide } from './Guide.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
 import { TopBar } from './TopBar.tsx';
@@ -41,6 +42,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
   const server = settings?.server ?? null;
   const { screen, detail } = history.now;
   const welcomeAsked = history.now.welcome === true;
+  const guideAsked = history.now.guide === true;
   // Ways of moving: a new step, a Back shown on the page, and a change that is not a step at all.
   const go = (to: Spot) => onHistory((h) => visit(h, to));
   const goBackTo = (to: Spot) => onHistory((h) => returnTo(h, to));
@@ -91,7 +93,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
   // Choosing what is already on the page (Local files, when it is standing in for Home) is no step.
   const select = (next: Screen) => {
     const to = { screen: next, detail: [] };
-    if (spotKey({ screen: shown, detail }) === spotKey(to)) swap(to);
+    if (spotKey({ ...history.now, screen: shown, detail }) === spotKey(to)) swap(to);
     else go(to);
   };
   const openFolder = (path: string) => screen.kind === 'library' && goBackTo({ screen: { ...screen, path }, detail: [] });
@@ -132,7 +134,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
   const onViewAll = screen.kind === 'strip';
   const inFolder = screen.kind === 'library' && (screen.path ?? '') !== '';
   useEffect(() => {
-    if (welcomeAsked || (!covered && !onViewAll && !inFolder)) return;
+    if (welcomeAsked || guideAsked || (!covered && !onViewAll && !inFolder)) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen && target?.tagName !== 'INPUT' && target?.getAttribute('role') !== 'listbox') {
@@ -176,9 +178,20 @@ export function Shell({ history, onHistory, refresh }: Props) {
   // where the app starts, and File > Local files leaves it.
   const leaveWelcome = server === null ? undefined : () => goBackTo({ ...history.now, welcome: false });
   useEffect(() => {
-    if (!welcomeAsked || !leaveWelcome) return;
+    if (!welcomeAsked || guideAsked || !leaveWelcome) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen) leaveWelcome();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // The User guide goes back with its Back button or Esc, to whatever it was asked for over.
+  const leaveGuide = () => goBackTo({ ...history.now, guide: false });
+  useEffect(() => {
+    if (!guideAsked) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen) leaveGuide();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -237,16 +250,21 @@ export function Shell({ history, onHistory, refresh }: Props) {
   // No server chosen and nothing on this PC yet, or Help > Welcome was chosen: the welcome screen takes the whole window,
   // with Settings still reachable for typing an address. With no server, nothing is drawn until the answer about this
   // PC is in (a flash of Welcome would be wrong).
-  if (settings && (welcomeAsked || (noServer && !hasLocal))) {
+  // The guide, asked for while nothing is set up, takes the window the same way: there is no menu to put beside it.
+  const nothingYet = noServer && !hasLocal;
+  if (settings && (nothingYet || (welcomeAsked && !guideAsked))) {
     return (
       <div class="shell">
-        {(!noServer || local.snapshot !== null) && (
-          <Welcome
-            onBack={leaveWelcome}
-            onConnect={() => setSettingsOpen(true)}
-            onFolderAdded={() => welcomeAsked && swap({ ...history.now, welcome: false })}
-          />
-        )}
+        {(!noServer || local.snapshot !== null) &&
+          (guideAsked ? (
+            <Guide onBack={leaveGuide} />
+          ) : (
+            <Welcome
+              onBack={leaveWelcome}
+              onConnect={() => setSettingsOpen(true)}
+              onFolderAdded={() => welcomeAsked && swap({ ...history.now, welcome: false })}
+            />
+          ))}
         {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
         {foldersOpen && <ManageFolders onClose={() => setFoldersOpen(false)} />}
       </div>
@@ -258,7 +276,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
       <TopBar
         placeholder={searchPlaceholder(shown)}
         value={search}
-        enabled={usable || shown.kind === 'local'}
+        enabled={!guideAsked && (usable || shown.kind === 'local')}
         focusRequest={focusRequest}
         collapsed={collapsed}
         homeEnabled={usable}
@@ -270,7 +288,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
       <div class="shell-body">
       <SideMenu
         collapsed={collapsed}
-        active={shown}
+        active={guideAsked ? null : shown}
         tabs={navigation?.tabs ?? []}
         enabled={usable}
         noServer={noServer}
@@ -279,7 +297,9 @@ export function Shell({ history, onHistory, refresh }: Props) {
         onSelect={select}
       />
       <div class="main">
-        <main class="screen" ref={scroller}>
+        {guideAsked && <Guide onBack={leaveGuide} />}
+        {/* Kept, hidden, under the guide: its filters and place are there on Back. */}
+        <main class="screen" ref={scroller} hidden={guideAsked}>
           {top && (
             <DetailPage
               key={top.kind === 'series' ? `s${top.anchor}${top.scope ? `:${top.scope.field}=${top.scope.value ?? ''}` : ''}` : `i${top.id}`}

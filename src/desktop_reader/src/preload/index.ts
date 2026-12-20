@@ -64,6 +64,7 @@ const api: ReaderApi = {
   openDropped: (paths) => ipcRenderer.invoke('openDropped', paths),
   onShowLocalFiles: (callback) => listen<undefined>('showLocalFiles', () => callback()),
   onShowWelcome: (callback) => listen<undefined>('showWelcome', () => callback()),
+  onShowGuide: (callback) => listen<undefined>('showGuide', () => callback()),
   onShowManageFolders: (callback) => listen<undefined>('showManageFolders', () => callback()),
 };
 

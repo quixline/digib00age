@@ -1,0 +1,142 @@
+/* Help > User guide (v2.15 Item 2), as drawn in the approved mock-up. It fills what it is put in: the screen's place
+   beside the side menu, or the whole window before anything is set up. */
+.guide {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell > .guide {
+  width: 100%;
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 28px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-head h1 {
+  margin: 0;
+  font: 800 30px/1.1 var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.guide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.guide-topics {
+  width: 240px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 10px;
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+
+.guide-topics button {
+  flex: none;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.guide-topics button:hover {
+  background: var(--surface-sunken);
+}
+
+.guide-topics button[aria-current='true'] {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.guide-article {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 22px 40px 40px;
+}
+
+.guide-column {
+  max-width: 640px;
+}
+
+.guide-column h2 {
+  margin: 0;
+  font: 800 26px/1.2 var(--font-body);
+}
+
+.guide-column .guide-lead {
+  margin: 4px 0 8px;
+  color: var(--text-2);
+}
+
+.guide-column h3 {
+  margin: 22px 0 6px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.guide-column p {
+  margin: 0 0 8px;
+}
+
+.guide-column ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.guide-column li {
+  margin-bottom: 6px;
+}
+
+.guide-column code {
+  font: 13px ui-monospace, Consolas, monospace;
+  background: var(--surface-raised);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.guide-column kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-raised);
+  font: 600 12.5px/1.5 var(--font-body);
+  text-align: center;
+}
+
+.guide-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 30px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* The window can be as narrow as 640px: the topics give up some of their width, not the words. */
+@media (max-width: 860px) {
+  .guide-topics {
+    width: 180px;
+  }
+  .guide-article {
+    padding: 18px 20px 30px;
+  }
+}

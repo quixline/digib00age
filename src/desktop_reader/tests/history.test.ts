@@ -1,7 +1,7 @@
 // Where the mouse's Back and Forward buttons go on the library screens (v2.14 Item 2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { back, forward, replace, returnTo, spotKey, startAt, visit } from '../src/renderer/src/shell/history.ts';
+import { back, closeHelp, forward, replace, returnTo, spotKey, startAt, visit } from '../src/renderer/src/shell/history.ts';
 import type { History, Spot } from '../src/renderer/src/shell/history.ts';
 import { HOME, LOCAL } from '../src/renderer/src/shell/screens.ts';
 import type { LibraryTab } from '../src/shared/types.ts';
@@ -65,4 +65,26 @@ test('swapping what is shown adds no step', () => {
 test('swapping to the screen before leaves no step that goes nowhere', () => {
   // Typing a search closes the page over the list; leaving the Welcome screen for a new folder is the same.
   assert.deepEqual(keys(replace(trail(home, all, series), all)), expected([home], all));
+});
+
+test('the User guide is a step of its own, over whatever was there (v2.15 Item 2)', () => {
+  const guide: Spot = { ...series, guide: true };
+  assert.notEqual(spotKey(guide), spotKey(series));
+  const h = trail(home, all, series, guide);
+  assert.deepEqual(keys(back(h)), expected([home, all], series, [guide]));
+});
+
+test('a comic taking over closes the guide or Welcome, leaving no step that goes nowhere', () => {
+  for (const flag of ['guide', 'welcome'] as const) {
+    const h = closeHelp(trail(home, all, { ...all, [flag]: true }));
+    assert.equal(spotKey(h.now), spotKey(all));
+    assert.equal(spotKey(back(h).now), spotKey(home)); // one Back, one visible change
+  }
+});
+
+test('closing the guide with no such step behind it just takes it away, and with none open changes nothing', () => {
+  const alone = closeHelp(startAt({ ...home, guide: true }));
+  assert.deepEqual(keys(alone), expected([], home));
+  const h = trail(home, all);
+  assert.equal(closeHelp(h), h);
 });

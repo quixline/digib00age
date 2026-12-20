@@ -118,14 +118,16 @@ test('no more than ten recent files are shown', () => {
   assert.equal(items.filter((i) => i.type !== 'separator').length, RECENT_SHOWN + 1); // the files and "Clear recent files"
 });
 
-test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Welcome, Exit, Full screen and About work', () => {
-  const now = ['about', 'checkUpdates', 'clearRecent', 'copyReport', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'reportProblem', 'settings', 'shortcuts', 'showLogs', 'welcome'];
+test('with no comic open only opening a file, Recent, Local files, Manage folders, Settings, Welcome, User guide, Exit, Full screen and About work', () => {
+  const now = ['about', 'checkUpdates', 'clearRecent', 'copyReport', 'exit', 'fullScreen', 'localFiles', 'manageFolders', 'openFile', 'reportProblem', 'settings', 'shortcuts', 'showLogs', 'userGuide', 'welcome'];
   assert.deepEqual([...enabledActions(false)].sort(), now);
 });
 
-test('Welcome in the Help menu works all the time, a comic open or not', () => {
-  assert.ok(enabledActions(false).has('welcome'));
-  assert.ok(enabledActions(true).has('welcome'));
+test('Welcome and User guide in the Help menu work all the time, a comic open or not', () => {
+  for (const action of ['welcome', 'userGuide'] as const) {
+    assert.ok(enabledActions(false).has(action));
+    assert.ok(enabledActions(true).has(action));
+  }
 });
 
 test('with a comic open the reader\'s items work, Fit in both modes', () => {
