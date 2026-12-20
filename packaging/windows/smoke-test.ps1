@@ -124,18 +124,29 @@ Invoke-Msi "i" $Msi
 $config = Get-Content (Join-Path $install "config.json") -Raw | ConvertFrom-Json
 Assert ($config.library_roots -contains $comics -and $config.log_size_limit_mb -eq 7) "settings are kept by the upgrade"
 # An upgrade must leave the same program files a fresh install would. Windows Installer keeps a file
-# whose version number is higher than the new one, so compare every file with the new MSI's own.
+# whose version number is higher than the new one, so compare every file with the new MSI's own. That is
+# harmless for these two libraries only, which newer releases keep compatible; anything else left behind
+# (a Python file above all) can stop the server starting.
+$keepable = "MSVCP140.dll", "sqlite3.dll"
 $image = Join-Path $work "image"
 $p = Start-Process msiexec.exe -ArgumentList "/a `"$Msi`" /qn TARGETDIR=`"$image`"" -Wait -PassThru
 Assert ($p.ExitCode -eq 0) "the new MSI unpacks"
 $root = (Get-ChildItem $image -Recurse -Filter digib00age-server.exe).Directory.FullName
-$differ = @(Get-ChildItem $root -Recurse -File | ForEach-Object {
-        $relative = $_.FullName.Substring($root.Length + 1)
-        $there = Join-Path $install $relative
-        if ($relative -ne "config.json" -and (-not (Test-Path -LiteralPath $there) -or
-                (Get-FileHash -LiteralPath $there).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash)) { $relative }
-    })
-Assert ($differ.Count -eq 0) "the upgrade replaced every program file (left behind: $($differ.Count) $(($differ | Select-Object -First 8) -join ', '))"
+$differ = @()
+foreach ($file in Get-ChildItem $root -Recurse -File) {
+    $relative = $file.FullName.Substring($root.Length + 1)
+    $there = Join-Path $install $relative
+    if ($relative -eq "config.json") { continue }
+    if (-not (Test-Path -LiteralPath $there)) { $differ += "$relative (missing)"; continue }
+    if ((Get-FileHash -LiteralPath $there).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) { continue }
+    $old = (Get-Item -LiteralPath $there).VersionInfo.FileVersionRaw
+    $new = $file.VersionInfo.FileVersionRaw
+    if ($keepable -contains $file.Name -and $old -gt $new) {
+        Write-Host "note: the newer $relative from the previous release is kept ($old, this MSI has $new)"
+    }
+    else { $differ += "$relative ($old installed, $new in this MSI)" }
+}
+Assert ($differ.Count -eq 0) "the upgrade left every program file as it should ($($differ.Count) wrong: $(($differ | Select-Object -First 8) -join '; '))"
 $server = Start-Server
 Test-Version
 Assert (@(Invoke-RestMethod "$base/api/library").Count -ge 1) "the library is kept by the upgrade"
