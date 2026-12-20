@@ -23,7 +23,10 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          # Never lower than the Python the last release was built with: an upgrade keeps a newer
+          # Python file over an older one, and the two don't load together (the first 1.2.0 build,
+          # on 3.13, wouldn't start when installed over v1.1-beta). smoke-test.ps1 checks this.
+          python-version: "3.14"
 
       - name: Check the version (and the release tag, if this is a release build)
         working-directory: .
