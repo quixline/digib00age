@@ -48,6 +48,7 @@
       <a href="#advanced-settings" class="guide-sub-link">Advanced</a>
       <a href="#processing-tools" class="guide-sub-link">Processing Tools</a>
       <a href="/guide/editor">Editor</a>
+      <a href="/guide/desktop-reader">Desktop Reader</a>
       <a href="/guide/editor-mobile">Mobile Reader</a>
     </nav>
 
@@ -70,12 +71,13 @@
 
       <h2 id="admin-overview">Overview, Stats &amp; Live Scan</h2>
       <p>The <strong>Admin</strong> page (accessible via the gear icon in the top header) is the command center for server scanning, backups, appearance, access rules, and file processing tools.</p>
+      <p>Your server's version number is shown beside the word <strong>Admin</strong>. If a Processing Tools run can't finish safely, the files are listed under <strong>Needs Attention</strong> at the top of the page until you mark them resolved.</p>
       
       <div class="guide-card">
         <h3>Library Stats &amp; Scan Controls</h3>
         <ul>
           <li><strong>Library Stats:</strong> Read-only summary cards showing Total Files, Series, Singles, Total Read (count &amp; percentage), and In Progress issues.</li>
-          <li><strong>Library Scan Logs:</strong> Cards for <strong>Last Scan</strong> date, <strong>Files Found</strong>, <strong>New Files</strong>, <strong>Changed Files</strong>, and <strong>Missing Records</strong> (with a <strong>Clean Up</strong> button to remove catalogued entries whose files are no longer on disk). Every card except Files Found has its own <strong>Logs</strong> button opening recent scan entries; a card's border turns <strong style="color:var(--accent);">green</strong> when unviewed log entries exist — opening the log modal clears the badge.</li>
+          <li><strong>Library Scan Logs:</strong> Cards for <strong>Last Scan</strong> date, <strong>Files Found</strong>, <strong>New Files</strong>, <strong>Changed Files</strong>, and <strong>Missing Records</strong> (with a <strong>Clean Up</strong> button to remove catalogued entries whose files are no longer on disk). Every card except Files Found has its own <strong>Logs</strong> button opening recent scan entries; a card's border turns <strong style="color:var(--accent);">green</strong> when unviewed log entries exist — opening the log modal clears the badge. The <strong>Changed Files</strong> log says what changed in each file: its details, its pages, or a move or rename. It shows the latest scan, plus anything you have edited in digib00age since.</li>
           <li><strong>Scan Now:</strong> Triggers an immediate rescan of all configured roots. Shows live progress, scanned counts, and reports thumbnail errors if any occur (affected files are still catalogued). While a scan is running the button becomes <strong>Stop Scan</strong> — stopping takes effect once the file currently being processed finishes, not mid-file.</li>
         </ul>
       </div>
@@ -88,7 +90,9 @@
         <li><strong>Back:</strong> Return to the library view.</li>
         <li><strong>User Guide:</strong> Open this documentation.</li>
         <li><strong>Open Editor:</strong> Launch the batch Full Editor in the current tab.</li>
+        <li><strong>Report a Problem:</strong> Opens a new issue on the project's GitHub page. You need a GitHub account. Nothing is sent from your server.</li>
         <li><strong>Backup Database:</strong> Trigger an immediate manual database snapshot to your configured backup folder.</li>
+        <li><strong>Updates:</strong> Shows your version and the newest one. <strong>Check now</strong> looks straight away; the daily check is off unless you switch it on. A check asks GitHub for the release list and sends nothing about your library. When a newer version exists, a notice at the top of Admin gives the steps to update. It never downloads or installs anything.</li>
         <li><strong>Password Reset:</strong> Change the active admin password (requires existing password).</li>
         <li><strong>Forgot Password?:</strong> Displays local recovery steps (stop server process, clear stored password fields in <code>config.json</code>, restart).</li>
         <li><strong>Install App:</strong> Install digib00age as a Progressive Web App (PWA) on your desktop or mobile device.</li>
@@ -131,7 +135,7 @@
       <details class="guide-accordion">
         <summary id="access-logs">Access Logs &amp; Size Limits</summary>
         <div class="guide-accordion-content">
-          <p>View the disk directory path where scan and processing log files are saved, with a <strong>Download Logs</strong> button that saves them all as a zip file on the device you're using. On a Windows or Linux desktop install, opened on that computer as <code>localhost</code>, an <strong>Open</strong> button also opens the folder directly. You can also configure <strong>Log Size Limit (MB)</strong> to automatically cap log file size on disk.</p>
+          <p>View the disk directory path where scan and processing log files are saved, with a <strong>Download Logs</strong> button. <strong>Download Logs</strong> saves a zip with the server's logs and a diagnostic report to the device you're using. Passwords, keys and your home folder's name are removed. Comic file names can appear, so read it before you send it. On a Windows or Linux desktop install, opened on that computer as <code>localhost</code>, an <strong>Open</strong> button also opens the folder directly. You can also configure <strong>Log Size Limit (MB)</strong> to automatically cap log file size on disk.</p>
         </div>
       </details>
 
@@ -163,7 +167,7 @@
           <p>Under <strong>Library Appearance &rarr; Reader</strong>, <strong>Read button opens</strong> sets what happens when anyone clicks <strong>Read</strong> or a comic's cover:</p>
           <ul>
             <li><strong>Web reader</strong> (the default) opens the built-in reader in the browser.</li>
-            <li><strong>digib00age Reader Launcher</strong> hands the comic to the Reader Launcher app on the computer being used, which opens it in a reader program such as CDisplayEx. See <a href="/guide/library#reader-launcher">Reader Launcher</a>.</li>
+            <li><strong>digib00age Reader Launcher</strong> hands the comic to the Reader Launcher app on the computer being used, which opens it in a reader program such as digib00age Reader or CDisplayEx. See <a href="/guide/library#reader-launcher">Reader Launcher</a>.</li>
           </ul>
           <p>The choice applies to every comic and every device. The Reader Launcher has to be installed on each computer you browse from, so leave this on <strong>Web reader</strong> unless it is. Phones, tablets and Macs always use the web reader. If the app doesn't open, the page offers a link to the web reader instead.</p>
         </div>

@@ -48,6 +48,7 @@
       <a href="#selection-bar" class="guide-sub-link">Bulk Actions</a>
       <a href="/guide/admin">Admin</a>
       <a href="/guide/editor">Editor</a>
+      <a href="/guide/desktop-reader">Desktop Reader</a>
       <a href="/guide/editor-mobile">Mobile Reader</a>
     </nav>
 
@@ -86,7 +87,11 @@
         <li><strong>Active Filter Chips</strong> — each active filter generates an individual chip (e.g. <code>Genre: Sci-Fi ✕</code>). Click the <strong>✕</strong> on any chip to clear just that filter, or click <strong>Clear All Filters</strong> to reset everything at once.</li>
       </ul>
 
-      <p>Each cover card shows title, year, genre tag, issue or page count, and your star rating. A gold star marks a favourite and a flag marks a comic flagged for review. The green bar at the foot of a cover shows how far you have read, and a full bar means read.</p>
+      <p><strong>Search</strong> looks at series and titles first, then writer, story arc, publisher and genre, then summaries. In summaries it matches from the start of a word, so &ldquo;ant&rdquo; finds &ldquo;ants&rdquo; but not &ldquo;giant&rdquo;.</p>
+      <p><strong>A to Z rail.</strong> When a list is sorted A-Z, the letters down the right jump to the first title under each one, ignoring a leading &ldquo;The&rdquo;, &ldquo;A&rdquo; or &ldquo;An&rdquo;. It is hidden while you search. It works in Folder View too.</p>
+      <p><strong>Page box.</strong> On long lists, type a page number beside the page buttons and press <kbd>Enter</kbd>.</p>
+
+      <p>Each cover card shows title, year, genre tag, issue or page count, and your star rating. A gold star marks a favourite and a flag marks a comic flagged for review. The green bar at the foot of a cover shows how far you have read, and a full bar means read. In list view the bar runs down the left edge of each row instead.</p>
 
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
 
@@ -102,16 +107,13 @@
       <div class="guide-card">
         <h3>Web Reader Features &amp; Controls</h3>
         <ul>
-          <li><strong>3-Zone Tap Navigation:</strong>
-            <ul>
-              <li><strong>Left 25%:</strong> Turn to previous page.</li>
-              <li><strong>Middle 50%:</strong> Toggle header &amp; footer toolbars visibility.</li>
-              <li><strong>Right 25%:</strong> Turn to next page.</li>
-            </ul>
-          </li>
-          <li><strong>Zoom &amp; Pan:</strong> Zoom in (<code>+</code>) up to 300%, zoom out (<code>−</code>) down to 50%, or reset (<code>Fit</code>). When zoomed in, click-and-drag directly on the page to pan around smoothly.</li>
-          <li><strong>Navigation Controls:</strong> Interactive page slider, page count indicator (<code>Page X / Y</code>), and Fullscreen button (<code>⛶</code>).</li>
-          <li><strong>Automatic Progress Tracking &amp; Next Issue Prompt:</strong> Page turns save progress automatically to the server. Upon reaching the final page, status updates to <strong>Read</strong> and an "Issue Complete" modal prompts you to jump straight to the next issue (<code>Next issue →</code>) or <code>Stay here</code>.</li>
+          <li><strong>Scroll or Page.</strong> Scroll shows the pages as one column; Page shows one at a time. Scroll is the default, and your browser remembers your choice.</li>
+          <li><strong>Page mode clicks.</strong> Left quarter: previous page. Right quarter: next page. Middle: hide or show the bars.</li>
+          <li><strong>Fit.</strong> Fit page, width, height or actual size. Each mode remembers its own.</li>
+          <li><strong>Zoom.</strong> Up to 5 times, with <code>+</code> and <code>−</code>, <kbd>Ctrl</kbd> and the mouse wheel, or a double-click. Drag to move a zoomed page.</li>
+          <li><strong>The bars</strong> fade when the mouse is still. A click in the middle hides them until you click there again.</li>
+          <li><strong>Progress</strong> is saved as you go, and the comic opens where you left off.</li>
+          <li><strong>Next issue.</strong> Turn past the last page and it asks whether to open the next one.</li>
         </ul>
 
         <h3>Web Reader Keyboard Shortcuts</h3>
@@ -124,24 +126,44 @@
           </thead>
           <tbody>
             <tr>
-              <td><kbd>←</kbd> / <kbd>↑</kbd></td>
-              <td>Previous page</td>
-            </tr>
-            <tr>
-              <td><kbd>→</kbd> / <kbd>↓</kbd> / <kbd>Space</kbd></td>
+              <td><kbd>→</kbd> or <kbd>Page Down</kbd></td>
               <td>Next page</td>
             </tr>
             <tr>
-              <td><kbd>Home</kbd> / <kbd>End</kbd></td>
-              <td>Jump to First Page / Last Page</td>
+              <td><kbd>←</kbd> or <kbd>Page Up</kbd></td>
+              <td>Previous page</td>
             </tr>
             <tr>
-              <td><kbd>F</kbd></td>
-              <td>Toggle Fullscreen Mode</td>
+              <td><kbd>↓</kbd> / <kbd>↑</kbd></td>
+              <td>Scroll a little</td>
+            </tr>
+            <tr>
+              <td><kbd>Space</kbd> / <kbd>Shift</kbd>+<kbd>Space</kbd></td>
+              <td>Down / up a screen</td>
+            </tr>
+            <tr>
+              <td><kbd>Home</kbd> / <kbd>End</kbd></td>
+              <td>First / last page</td>
+            </tr>
+            <tr>
+              <td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td>
+              <td>Fit page / width / height / actual size</td>
+            </tr>
+            <tr>
+              <td><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></td>
+              <td>Zoom in / out / normal</td>
+            </tr>
+            <tr>
+              <td><kbd>F</kbd> or <kbd>F11</kbd></td>
+              <td>Full screen</td>
+            </tr>
+            <tr>
+              <td><kbd>Enter</kbd></td>
+              <td>Open the next issue, when asked</td>
             </tr>
             <tr>
               <td><kbd>Esc</kbd></td>
-              <td>Exit Fullscreen / Close Reader</td>
+              <td>Close the Fit menu, then leave full screen, then go back</td>
             </tr>
           </tbody>
         </table>
@@ -149,7 +171,7 @@
 
       <div class="guide-callout">
         <span class="guide-callout-label">Tip</span>
-        <p>In addition to the Web Reader, a dedicated native digib00age reader app is also available for Android, for online or offline reading — see the <a href="/guide/editor-mobile">Mobile Reader guide</a> for setup and details.</p>
+        <p>There are also digib00age reader apps for Windows and Linux (see the <a href="/guide/desktop-reader">Desktop Reader guide</a>) and for Android tablets (see the <a href="/guide/editor-mobile">Mobile Reader guide</a>), for online or offline reading.</p>
       </div>
 
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>
@@ -174,9 +196,18 @@
         </ol>
       </div>
 
+      <div class="guide-card">
+        <h3>With the Desktop Reader, theme and problems</h3>
+        <ul>
+          <li><strong>With the Desktop Reader.</strong> digib00age Reader can be the Launcher's reader program. On Linux it is chosen already if it is installed; on Windows, choose it with <strong>Browse&hellip;</strong>. Your place is then kept and sent back to your server.</li>
+          <li><strong>Theme.</strong> The Launcher follows the theme of the web page you pressed <strong>Read</strong> on.</li>
+          <li><strong>Problems.</strong> The Launcher's Problems section has <strong>Report a problem</strong>, <strong>Copy diagnostic report</strong> and <strong>Show log folder</strong>.</li>
+        </ul>
+      </div>
+
       <div class="guide-callout">
         <span class="guide-callout-label">Good to know</span>
-        <p>Closing the window leaves the Launcher running in the tray, ready for the next <strong>Read</strong>; choose <strong>Quit</strong> from the tray icon&rsquo;s menu to stop it. Comics are downloaded to a temporary folder and removed after a day. If you click several comics in a row they open one after another, and the Launcher shows how many are still waiting. On Linux, if the &ldquo;Allow&rdquo; question is hidden behind other windows, a notification tells you; click it to bring the question forward. Reading progress made in the other reader program isn't sent back to your library.</p>
+        <p>Closing the window leaves the Launcher running in the tray, ready for the next <strong>Read</strong>; choose <strong>Quit</strong> from the tray icon&rsquo;s menu to stop it. Comics are downloaded to a temporary folder and removed after a day. If you click several comics in a row they open one after another, and the Launcher shows how many are still waiting. On Linux, if the &ldquo;Allow&rdquo; question is hidden behind other windows, a notification tells you; click it to bring the question forward. Reading progress is sent back only when the reader program is digib00age Reader.</p>
       </div>
 
       <a href="#library-index" class="guide-back-to-top">↑ Back to top</a>

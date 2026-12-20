@@ -288,6 +288,10 @@ if FRONTEND_DIR.exists():
     async def guide_editor_full_page():
         return _page("guide-editor-full.html")
 
+    @app.get("/guide/desktop-reader", include_in_schema=False)
+    async def guide_desktop_reader_page():
+        return _page("guide-desktop-reader.html")
+
     @app.get("/guide/editor-mobile", include_in_schema=False)
     async def guide_editor_mobile_page():
         return _page("guide-editor-mobile.html")

@@ -42,16 +42,23 @@
       <a href="#linux" class="guide-sub-link">Linux</a>
       <a href="#docker" class="guide-sub-link">Docker</a>
       <a href="#android" class="guide-sub-link">Android</a>
+      <a href="#desktop-apps" class="guide-sub-link">Desktop apps</a>
       <a href="#first-steps" class="guide-sub-link">First Steps</a>
       <a href="/guide/library">Library</a>
       <a href="/guide/admin">Admin</a>
       <a href="/guide/editor">Editor</a>
+      <a href="/guide/desktop-reader">Desktop Reader</a>
       <a href="/guide/editor-mobile">Mobile Reader</a>
     </nav>
 
     <main class="guide-main">
       <h1>Installing digib00age</h1>
       <p class="guide-subtitle">Pick the platform that matches your setup — more detail than the quick Downloads section on digib00age.cc.</p>
+
+      <div class="guide-callout guide-callout-warning">
+        <span class="guide-callout-label">For your home network only</span>
+        <p>digib00age is built and tested for use at home. Don't put it on the internet: it has not been built or tested to be trusted there.</p>
+      </div>
 
       <div class="guide-toc">
         <span class="guide-toc-label">Quick Jump:</span>
@@ -60,6 +67,7 @@
           <a href="#linux" class="guide-toc-pill">Linux</a>
           <a href="#docker" class="guide-toc-pill">Docker</a>
           <a href="#android" class="guide-toc-pill">Android</a>
+          <a href="#desktop-apps" class="guide-toc-pill">Desktop apps</a>
           <a href="#first-steps" class="guide-toc-pill">First Steps</a>
         </div>
       </div>
@@ -69,8 +77,8 @@
       <h2 id="windows">Windows</h2>
       <p>Ships as a <strong>per-user MSI installer</strong> — no administrator rights needed, nothing installed system-wide. It installs to <code>C:\digib00age</code> unless you choose another folder (Program Files and the Windows folder can't be used) and runs from the system tray. Upgrading keeps the folder you already use.</p>
       <ol>
-        <li>Download the Windows installer from the<a href="https://digib00age.cc/#download" target="_blank" rel="noopener">Downloads section on digib00age.cc</a> (or this project's <a href="https://github.com/quixline/digib00age/releases" target="_blank" rel="noopener">GitHub Releases</a>) and run it.</li>
-        <li>Windows SmartScreen may flag it as unrecognized — the installer isn't code-signed yet. Choose <strong>More info</strong> &rarr; <strong>Run anyway</strong> to continue.</li>
+        <li>Download the Windows installer from the <a href="https://digib00age.cc/#download" target="_blank" rel="noopener">Downloads section on digib00age.cc</a> (or this project's <a href="https://github.com/quixline/digib00age/releases" target="_blank" rel="noopener">GitHub Releases</a>) and run it.</li>
+        <li>Windows may show &ldquo;Windows protected your PC&rdquo; because the installers aren't code-signed yet: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
         <li>On first launch, Windows Firewall asks whether to allow <code>digib00age-server</code> through public and private networks. Leave <strong>Public unchecked</strong> and <strong>Private checked</strong>, then <strong>Allow</strong> — this is a home-network server, not one you want reachable from a public wifi.</li>
         <li>The server starts from the tray and opens your library in a browser from the tray menu.</li>
       </ol>
@@ -96,7 +104,7 @@
       <h2 id="docker">Docker</h2>
       <p>Prefer a container? Any OS that runs Docker works, with no Python environment to manage. New to Docker — see <a href="https://www.docker.com/" target="_blank" rel="noopener">docker.com</a> for what it is and how to install Docker Desktop (Windows/Mac) or Docker Engine (Linux) first.</p>
       <ol>
-        <li><code>docker pull ghcr.io/quixline/digib00age:v1.1-beta</code></li>
+        <li><code>docker pull ghcr.io/quixline/digib00age:v1.2.0</code></li>
         <li>Download <code>docker-compose.yml</code> from the Downloads section, and edit its one <code>volumes:</code> line if your library isn't under <code>/mnt</code>.</li>
         <li><code>docker compose up -d</code></li>
       </ol>
@@ -109,7 +117,20 @@
 
       <h2 id="android">Android</h2>
       <p>The native Android reader installs as a direct APK — it's not on the Google Play Store yet. It's a reader only, not a server: install it on a tablet and point it at whichever install above is already running your library.</p>
+      <p>If you still have the first beta (v1-beta), uninstall it before installing this version. That removes its downloads and any reading progress not yet sent to your server.</p>
       <p><a href="/guide/editor-mobile">Full Mobile Reader guide, including connecting it to your server and downloading issues for offline reading &rarr;</a></p>
+
+      <a href="#windows" class="guide-back-to-top">↑ Back to top</a>
+
+      <h2 id="desktop-apps">Desktop apps</h2>
+      <p>Two optional apps for Windows and Linux computers. Neither is a server: each needs one of the installs above, or in the Desktop Reader's case, comics on the computer itself.</p>
+      <ul>
+        <li><strong>digib00age Reader</strong> reads your library and comics stored on the computer. See <a href="/guide/desktop-reader">Desktop Reader</a>.</li>
+        <li><strong>digib00age Reader Launcher</strong> makes the library's Read button open comics in a reader program you choose. See <a href="/guide/library#reader-launcher">Reader Launcher</a>.</li>
+      </ul>
+      <p><strong>Windows:</strong> run the installer. It installs for your account only and needs no administrator rights.</p>
+      <p><strong>Linux (Ubuntu and similar):</strong> install the <code>.deb</code> from your software installer, or with apt from the folder it was saved to, for example <code>sudo apt install ./digib00age-reader-1.2.0.deb</code>.</p>
+      <p>Windows may show &ldquo;Windows protected your PC&rdquo; because the installers aren't code-signed yet: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
 
       <a href="#windows" class="guide-back-to-top">↑ Back to top</a>
 
