@@ -6,7 +6,7 @@ import { homedir, release, type } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
-import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
+import { denyAllPermissions, switchOffSpellChecker, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { reportLink } from '../../../electron_shared/report-link.ts';
 import { pingDetails, pingServer, useFetch } from '../../../electron_shared/server-request.ts';
 import { findLinkInArgv } from '../shared/link.ts';
@@ -263,6 +263,7 @@ function run(): void {
 
   void app.whenReady().then(async () => {
     denyAllPermissions(session.defaultSession);
+    switchOffSpellChecker(session.defaultSession);
     // The installed app registers the link as itself; a code folder run points it back at the folder (Windows) or leaves
     // it to the dev script (Linux).
     const registration = protocolRegistration(app.isPackaged, process.platform);

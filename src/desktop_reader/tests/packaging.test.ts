@@ -107,6 +107,7 @@ test('the window is sandboxed, isolated, and cannot open or navigate anywhere', 
 test('only the app\'s own page may message the main process, no permission is ever given, and no webview can be attached', () => {
   assert.match(main, /guardIpc\(ipcMain, \(event\) => senderIsOwnPage\(event, pageRules\)\)/);
   assert.match(main, /denyAllPermissions\(session\.defaultSession\)/);
+  assert.match(main, /switchOffSpellChecker\(session\.defaultSession\)/);
   assert.match(main, /'will-attach-webview', \(event\) => event\.preventDefault\(\)/);
   // the guard goes in before the first handler is registered
   assert.ok(main.indexOf('guardIpc(') < main.indexOf('ipcMain.handle('), 'guardIpc must come before the first ipcMain.handle');

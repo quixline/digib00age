@@ -6,7 +6,7 @@ import { release, type } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
-import { denyAllPermissions, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
+import { denyAllPermissions, switchOffSpellChecker, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { createJsonFile } from '../../../electron_shared/json-file.ts';
 import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
 import { reportLink } from '../../../electron_shared/report-link.ts';
@@ -807,6 +807,7 @@ function run(): void {
 
   void app.whenReady().then(() => {
     denyAllPermissions(session.defaultSession);
+    switchOffSpellChecker(session.defaultSession);
     // Electron's own fetch trusts the certificates the system does.
     useFetch((input, init) => net.fetch(input as string, { ...init, cache: 'no-store' }));
     // The window, its menu and the native dialogs all take the saved theme from the start.

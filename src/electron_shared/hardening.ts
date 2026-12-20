@@ -71,3 +71,19 @@ export function denyAllPermissions(session: SessionLike): void {
   session.setPermissionCheckHandler(() => false);
   session.setDevicePermissionHandler(() => false);
 }
+
+/** The part of an Electron session that spell checking goes through. */
+export interface SpellSessionLike {
+  setSpellCheckerLanguages(languages: string[]): void;
+  setSpellCheckerEnabled(enabled: boolean): void;
+}
+
+/**
+ * Neither app checks spelling, and on Linux Electron downloads a dictionary from Google as soon as an app starts. Emptying
+ * the language list is what stops the download; switching the checker off alone does not. Call as soon as the app is ready,
+ * before a window is made.
+ */
+export function switchOffSpellChecker(session: SpellSessionLike): void {
+  session.setSpellCheckerLanguages([]);
+  session.setSpellCheckerEnabled(false);
+}

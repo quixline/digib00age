@@ -2,7 +2,7 @@
 // messages to the main process, and no page may be given a permission.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { denyAllPermissions, guardIpc, isOwnPage, senderIsOwnPage } from '../hardening.ts';
+import { denyAllPermissions, guardIpc, isOwnPage, senderIsOwnPage, switchOffSpellChecker } from '../hardening.ts';
 
 const rules = { pageFolderUrl: 'file:///C:/Apps/Reader/resources/app.asar/out/renderer/' };
 
@@ -101,4 +101,17 @@ test('every permission a page asks for is refused, asked or checked', () => {
   }
   assert.deepEqual(answers, [false, false, false, false, false]);
   assert.equal(device!(), false);
+});
+
+// On Linux, Electron downloads a spelling dictionary from Google as soon as an app starts, unless the language list is
+// emptied; switching the checker off alone does not stop it (measured with Electron 45, v2.15 Item 3).
+test('the spell checker is switched off and left with no language to fetch a dictionary for', () => {
+  let languages: string[] | null = null;
+  let enabled: boolean | null = null;
+  switchOffSpellChecker({
+    setSpellCheckerLanguages: (list) => void (languages = list),
+    setSpellCheckerEnabled: (on) => void (enabled = on),
+  });
+  assert.deepEqual(languages, []);
+  assert.equal(enabled, false);
 });
