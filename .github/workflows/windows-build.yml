@@ -8,6 +8,11 @@ name: Windows build (PyInstaller + WiX MSI)
 # this has run cleanly a few times.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release this build is for, e.g. v1.2.0 (or none for a test build)"
+        required: true
+        type: string
 
 jobs:
   build:
@@ -19,6 +24,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      - name: Check the version (and the release tag, if this is a release build)
+        working-directory: .
+        env:
+          DIGIB00AGE_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python packaging/set_version.py --check
 
       - name: Install Python dependencies
         shell: pwsh
@@ -74,6 +85,18 @@ jobs:
         run: |
           wix build installer.wxs -ext WixToolset.UI.wixext -acceptEula wix7 `
             -d DistDir="dist\digib00age" -out digib00age-setup.msi
+
+      - name: Install the MSI and check it (upgrade from the last release, then a fresh install)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RELEASE: v1.1-beta
+        run: |
+          gh release download $env:PREVIOUS_RELEASE --pattern "*-setup.msi" --dir previous
+          $version = python -c "import re;print(re.search(r'__version__ = .([0-9.]+).', open('src/backend/version.py').read())[1])"
+          $channel = python -c "import re;print(re.search(r'CHANNEL = .(beta|final).', open('src/backend/version.py').read())[1])"
+          packaging/windows/smoke-test.ps1 -Msi packaging\windows\digib00age-setup.msi `
+            -PreviousMsi (Get-ChildItem previous\*-setup.msi).FullName -Version $version -Channel $channel
 
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v4

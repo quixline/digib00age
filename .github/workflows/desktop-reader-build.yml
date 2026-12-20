@@ -9,6 +9,11 @@ name: Desktop Reader build (Windows NSIS installer + Linux .deb)
 # keeps Chromium's sandbox on in Ubuntu 24.04+, which an AppImage can't (DECISIONS.md, 2026-12-10).
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release this build is for, e.g. v1.2.0 (or none for a test build)"
+        required: true
+        type: string
 
 jobs:
   build:
@@ -30,6 +35,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the version (and the release tag, if this is a release build)
+        working-directory: .
+        env:
+          DIGIB00AGE_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python packaging/set_version.py --check
 
       - uses: actions/setup-node@v4
         with:
