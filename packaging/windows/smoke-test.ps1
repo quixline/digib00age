@@ -124,7 +124,7 @@ Invoke-Msi "i" $Msi
 $config = Get-Content (Join-Path $install "config.json") -Raw | ConvertFrom-Json
 Assert ($config.library_roots -contains $comics -and $config.log_size_limit_mb -eq 7) "settings are kept by the upgrade"
 # An upgrade must leave the same program files a fresh install would. Windows Installer keeps a file
-# whose version number is higher than the new one, so compare every file with the new MSI's own. That is
+# whose version number is the same or higher than the new one, so compare every file with the new MSI's own. That is
 # harmless for these two libraries only, which newer releases keep compatible; anything else left behind
 # (a Python file above all) can stop the server starting.
 $keepable = "MSVCP140.dll", "sqlite3.dll"
@@ -141,8 +141,8 @@ foreach ($file in Get-ChildItem $root -Recurse -File) {
     if ((Get-FileHash -LiteralPath $there).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) { continue }
     $old = (Get-Item -LiteralPath $there).VersionInfo.FileVersionRaw
     $new = $file.VersionInfo.FileVersionRaw
-    if ($keepable -contains $file.Name -and $old -gt $new) {
-        Write-Host "note: the newer $relative from the previous release is kept ($old, this MSI has $new)"
+    if ($keepable -contains $file.Name -and $old -ge $new) {
+        Write-Host "note: $relative from the previous release is kept ($old, this MSI has $new)"
     }
     else { $differ += "$relative ($old installed, $new in this MSI)" }
 }
