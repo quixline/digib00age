@@ -100,11 +100,11 @@ MAINTAINER, one-time per release, on the machine building the image
 
   2. From the repo root:
 
-         .\packaging\docker\publish.ps1 -Tag v1.1-beta
+         .\packaging\docker\publish.ps1 -Tag v1.2.0
 
      Builds the image and pushes that tag to ghcr.io/quixline/digib00age.
-     Add -Latest to also move :latest to this build (not done for v1.1-beta:
-     the release compose file is pinned to the version tag instead).
+     Add -Latest to also move :latest to this build. The release compose file
+     is pinned to the version tag, so it doesn't depend on :latest.
 
   3. First time only: set the GHCR package visibility to Public (GitHub ->
      your account/org -> Packages -> digib00age -> Package settings ->
@@ -141,7 +141,7 @@ NOT just the curl line by itself:
      PowerShell, and PowerShell 7+ - no need to know or care which shell
      you're in:
 
-         curl.exe -fsSL https://github.com/quixline/digib00age/releases/download/v1.1-beta/setup.ps1 -o setup.ps1
+         curl.exe -fsSL https://github.com/quixline/digib00age/releases/download/v1.2.0/setup.ps1 -o setup.ps1
          powershell -ExecutionPolicy Bypass -File setup.ps1
 
      `curl.exe` is used explicitly rather than plain `curl` because in

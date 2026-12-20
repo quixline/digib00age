@@ -2,7 +2,7 @@
 /// (v2.14 Item 7). Written by `packaging/set_version.py`, which copies it from
 /// `src/backend/version.py`: change it there, not here. The `+N` build counter
 /// in pubspec.yaml is Android's own and isn't part of it.
-const String appVersion = '1.1.0';
+const String appVersion = '1.2.0';
 
 /// The website's contact form, with the app, version and platform in the address
 /// so the form can fill them in. Nothing is sent from the app.

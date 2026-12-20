@@ -3,12 +3,16 @@
     python packaging/set_version.py            write them
     python packaging/set_version.py --check    say which differ, change nothing (exit 1 if any)
 
+With DIGIB00AGE_RELEASE_TAG set (e.g. v1.2.0; the build workflows set it), --check also fails if the
+tag doesn't match the version and CHANNEL.
+
 A release or development number is changed in src/backend/version.py only. The tablet's `+N` build
 counter (pubspec.yaml) is Android's own count and is left alone.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -22,6 +26,27 @@ def current() -> str:
     if not match:
         raise SystemExit("src/backend/version.py: no __version__ = \"X.Y.Z\" line")
     return match.group(1)
+
+
+def channel() -> str:
+    text = (ROOT / "src/backend/version.py").read_text(encoding="utf-8")
+    match = re.search(r'^CHANNEL = "(beta|final)"$', text, re.M)
+    if not match:
+        raise SystemExit('src/backend/version.py: no CHANNEL = "beta" or "final" line')
+    return match.group(1)
+
+
+def tag_problems(tag: str, version: str, chan: str) -> list[str]:
+    """What is wrong with building `tag` from a tree that says `version` and `chan`."""
+    m = re.fullmatch(r"v(\d+)\.(\d+)(?:\.(\d+))?(-.+)?", tag)
+    if not m:
+        return [f"unreadable release tag {tag!r}"]
+    problems = []
+    if f"{m[1]}.{m[2]}.{m[3] or 0}" != version:
+        problems.append(f"tag {tag} but version.py says {version}")
+    if chan != ("beta" if m[4] else "final"):
+        problems.append(f"tag {tag} but CHANNEL is {chan!r}")
+    return problems
 
 
 # (file, pattern with the number in group 2, what replaces it, how many matches to change)
@@ -69,6 +94,9 @@ if __name__ == "__main__":
     check = "--check" in sys.argv[1:]
     problems = run(write=not check)
     if check:
+        tag = os.environ.get("DIGIB00AGE_RELEASE_TAG")
+        if tag and tag != "none":
+            problems += tag_problems(tag, current(), channel())
         for line in problems:
             print(line)
         sys.exit(1 if problems else 0)

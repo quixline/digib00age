@@ -15,12 +15,21 @@ The metadata editor used to be a separate Flask app ("CAPT") syncing over a webh
 Basic Editor — quick single-issue edits, popup from /issue/{id}
 Full Editor — batch tagging of new comics before they enter the library, at /editor
 
+Two optional desktop apps for Windows and Linux sit alongside it: the Desktop Reader (src/desktop_reader/) reads
+comics from your server or from the computer itself, and the Reader Launcher (src/reader_launcher/) opens comics from
+the web library in a reader you already have.
+
 ## Running it
 
 **Most users:** download a prebuilt installer from **[digib00age.cc](https://digib00age.cc)**
 — Windows MSI, Linux zip, or a one-line Docker setup, with full install
 instructions on the site. Installers are also available directly from this
 repo's [Releases](../../releases) page.
+
+**Upgrading from a beta:** back up your database first (Admin page), then upgrade the server and the Android app
+together. If you still have the Android app from `v1-beta`, uninstall it before installing the new one: it was signed
+with a different key, so Android won't update it. Uninstalling removes its downloads and any reading progress not yet
+synced to the server; your library on the server isn't affected. From `v1.1-beta` the app updates over the top.
 
 **Running from source** (cloning this repo):
 
@@ -87,8 +96,8 @@ on install. Run `gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor`,
 then log out and back in (or restart your desktop panel) and it should show
 correctly.
 
-This repo contains the full application source. Packaging/deployment tooling
-and internal working docs are intentionally left out of the public repo to
-keep it minimal — open an issue if you need something that isn't here.
+This repo contains the full application source and the packaging scripts that build the installers (packaging/).
+Internal working docs are intentionally left out of the public repo — open an issue if you need something that isn't
+here.
 
 **BUILT WITH AI**
