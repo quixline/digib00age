@@ -175,3 +175,16 @@ export const TOPICS: Topic[] = [
     ],
   },
 ];
+
+/**
+ * The topics the Microsoft Store's copy shows: it has no update check of its own, and the Reader Launcher can't open it, as
+ * a Store app's program can't be chosen there.
+ */
+export function topicsFor(store: boolean): typeof TOPICS {
+  if (!store) return TOPICS;
+  return TOPICS.filter((topic) => topic.key !== 'launcher').map((topic) =>
+    topic.key !== 'help'
+      ? topic
+      : { ...topic, blocks: topic.blocks.map((block) => ('p' in block && block.p.startsWith('**Check for updates**') ? { p: 'The Microsoft Store keeps this app up to date.' } : block)) },
+  );
+}

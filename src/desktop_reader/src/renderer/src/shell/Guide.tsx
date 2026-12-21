@@ -1,20 +1,23 @@
 // Help > User guide, as drawn in the approved mock-up (v2.15 Item 2): a Back button, the topics down the left and one
 // topic at a time beside them. The words are in guide-topics.ts.
-import { useRef, useState } from 'preact/hooks';
-import { runs, TOPICS } from './guide-topics.ts';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { runs, topicsFor } from './guide-topics.ts';
 import type { Block } from './guide-topics.ts';
 import './guide.css';
 
 export function Guide({ onBack }: { onBack(): void }) {
   const [at, setAt] = useState(0);
   const article = useRef<HTMLDivElement>(null);
+  const [store, setStore] = useState(false);
+  useEffect(() => void window.reader.getAppInfo().then((info) => setStore(info.store)), []);
+  const topics = topicsFor(store);
   const show = (index: number) => {
     setAt(index);
     if (article.current) article.current.scrollTop = 0;
   };
-  const topic = TOPICS[at];
-  const before = TOPICS[at - 1];
-  const after = TOPICS[at + 1];
+  const topic = topics[at];
+  const before = topics[at - 1];
+  const after = topics[at + 1];
 
   return (
     <section class="guide" aria-labelledby="guide-title">
@@ -24,7 +27,7 @@ export function Guide({ onBack }: { onBack(): void }) {
       </div>
       <div class="guide-body">
         <nav class="guide-topics" aria-label="Guide topics">
-          {TOPICS.map((t, index) => (
+          {topics.map((t, index) => (
             <button key={t.key} type="button" aria-current={index === at ? 'true' : undefined} onClick={() => show(index)}>
               {t.name}
             </button>

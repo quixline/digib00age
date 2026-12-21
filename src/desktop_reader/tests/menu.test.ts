@@ -37,6 +37,12 @@ test('each menu holds what the approved mock-up shows, in order', () => {
   assert.deepEqual(labels(submenu(find(top(menu, 'View'), 'Fit'))), ['Fit page', 'Fit width', 'Fit height', 'Actual size']);
 });
 
+// The Microsoft Store does that copy's updates; the notice would send people to the other installer (v2.16).
+test('the Microsoft Store copy has no Check for updates, and everything else', () => {
+  const full = labels(top(make().menu, 'Help'));
+  assert.deepEqual(labels(top(make({ store: true }).menu, 'Help')), full.filter((label) => label !== 'Check for updates'));
+});
+
 test('the keys are the ones in the mock-up', () => {
   const { menu } = make();
   const keys = (m: string) => Object.fromEntries(top(menu, m).filter((i) => i.accelerator).map((i) => [i.label, i.accelerator]));

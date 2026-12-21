@@ -88,3 +88,8 @@ test('a library database that did not open, and a run from the code folder, are 
 test('the footer says what is left out', () => {
   assert.ok(buildReport(input()).includes("Not included: the server's address, the list of watched folders"));
 });
+
+test('the report says when the app came from the Microsoft Store', () => {
+  assert.ok(buildReport(input({ store: true })).includes('Install: from the Microsoft Store'));
+  assert.ok(!buildReport(input()).includes('Microsoft Store'));
+});

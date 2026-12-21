@@ -14,7 +14,8 @@
     "build:web": "node scripts/build-web.mjs",
     "check:web": "node scripts/build-web.mjs --check",
     "test": "node --test \"tests/*.test.ts\" \"../electron_shared/tests/*.test.ts\"",
-    "dist": "npm run build && electron-builder"
+    "dist": "npm run build && electron-builder",
+    "dist:store": "npm run build && electron-builder --win appx --publish never"
   },
   "devDependencies": {
     "@types/node": "^24",
@@ -67,6 +68,18 @@
         }
       ],
       "icon": "assets/icon.ico"
+    },
+    "appx": {
+      "identityName": "Quixline.digib00ageComicReader",
+      "publisher": "CN=4FB968AD-F260-401E-90F7-9E519AB67588",
+      "publisherDisplayName": "Quixline",
+      "displayName": "digib00age Comic Reader",
+      "applicationId": "digib00ageReader",
+      "languages": [
+        "en-GB"
+      ],
+      "backgroundColor": "transparent",
+      "artifactName": "digib00age-reader-store-${version}.${ext}"
     },
     "nsis": {
       "oneClick": true,

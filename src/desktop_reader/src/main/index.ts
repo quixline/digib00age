@@ -47,6 +47,8 @@ import { createTabCache, NavigationService } from './server/navigation.ts';
 import { applySettingsPatch, createSettingsStore, nativeThemeSource } from './settings.ts';
 
 const TITLE = 'digib00age Reader';
+// The Microsoft Store's copy: the Store does its updates, so it offers no download of its own.
+const fromStore = process.windowsStore === true;
 // Folders are listed again when the window gains focus, unless they were listed this recently.
 const FOCUS_SCAN_EVERY_MS = 15_000;
 // Coming back to the window asks the server about every comic again no more often than this (so a place read elsewhere shows
@@ -84,7 +86,7 @@ function run(): void {
   // is kept out of it, and out of the diagnostic report.
   const logFile = join(app.getPath('logs'), 'desktop-reader.log');
   startLog(logFile, { home: app.getPath('home'), hidden: () => [settings.get().server] });
-  log.info('app', `Starting ${TITLE} ${app.getVersion()} (${app.isPackaged ? 'installed' : 'run from the code folder'}), ${process.platform} ${process.arch}, Electron ${process.versions.electron}`);
+  log.info('app', `Starting ${TITLE} ${app.getVersion()} (${fromStore ? 'from the Microsoft Store' : app.isPackaged ? 'installed' : 'run from the code folder'}), ${process.platform} ${process.arch}, Electron ${process.versions.electron}`);
   // Watched, not handled: Electron shows what it always showed.
   process.on('uncaughtExceptionMonitor', (error) => log.error('app', 'An error nothing caught', error));
   process.on('unhandledRejection', (reason) => log.error('app', 'A promise failed and nothing was waiting for it', reason));
@@ -400,6 +402,7 @@ function run(): void {
       chromium: process.versions.chrome,
       node: process.versions.node,
       installed: app.isPackaged,
+      store: fromStore,
       settings: settings.get(),
       settingsDamaged: settings.damaged(),
       server: { set: server !== null, ...answer },
@@ -532,6 +535,7 @@ function run(): void {
       Menu.buildFromTemplate(
         buildMenu({
           platform: process.platform,
+          store: fromStore,
           recent: recentFiles(),
           enabled: enabledActions(current !== null),
           run: perform,
@@ -767,6 +771,7 @@ function run(): void {
       name: TITLE,
       version: app.getVersion(),
       platform: process.platform,
+      store: fromStore,
       electron: process.versions.electron,
       chromium: process.versions.chrome,
       node: process.versions.node,
@@ -827,7 +832,7 @@ function run(): void {
     library?.startPass();
     void matching?.checkAll();
     // A little after start, once the window has settled: say so if a newer version is out, once per version.
-    setTimeout(() => void checkForUpdates(false), 8000);
+    if (!fromStore) setTimeout(() => void checkForUpdates(false), 8000);
   });
 }
 

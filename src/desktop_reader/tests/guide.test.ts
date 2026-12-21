@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMenu, enabledActions } from '../src/main/menu.ts';
 import type { MenuAction } from '../src/main/menu.ts';
-import { runs, TOPICS } from '../src/renderer/src/shell/guide-topics.ts';
+import { runs, topicsFor, TOPICS } from '../src/renderer/src/shell/guide-topics.ts';
 import type { Block } from '../src/renderer/src/shell/guide-topics.ts';
 
 const texts = (block: Block): string[] => ('h' in block ? [block.h] : 'p' in block ? [block.p] : block.ul);
@@ -48,6 +48,15 @@ test('the keys beside a menu path are the menu\'s own', () => {
     const shown = [...keys.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]).join('+');
     assert.equal(item(top, name)?.accelerator?.replace('CommandOrControl', 'Ctrl'), shown, `${top} › ${name}`);
   }
+});
+
+test('the Microsoft Store copy\'s guide names no update check and no Reader Launcher', () => {
+  const store = topicsFor(true);
+  const words = store.flatMap((topic) => [topic.name, topic.lead, ...topic.blocks.flatMap(texts)]).join('\n');
+  assert.doesNotMatch(words, /Check for updates|Reader Launcher/);
+  assert.match(words, /Microsoft Store keeps this app up to date/);
+  assert.deepEqual(store.map((t) => t.key), TOPICS.filter((t) => t.key !== 'launcher').map((t) => t.key));
+  assert.equal(topicsFor(false), TOPICS);
 });
 
 test('bold, keys and code are picked out of a line, and nothing of the marks is left', () => {

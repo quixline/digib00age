@@ -3,6 +3,8 @@ export interface AppInfo {
   name: string;
   version: string;
   platform: string;
+  /** The Microsoft Store's copy. */
+  store: boolean;
   electron: string;
   chromium: string;
   node: string;

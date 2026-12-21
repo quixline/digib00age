@@ -15,6 +15,8 @@ export interface ReportInput {
   node: string;
   /** Installed, or run from the code folder. */
   installed: boolean;
+  /** The Microsoft Store's copy. */
+  store?: boolean;
   settings: Settings;
   server: { set: boolean; reachable: boolean; version: string | null };
   library: {
@@ -45,7 +47,7 @@ export function buildReport(input: ReportInput): string {
     '',
     '== App ==',
     `Version: ${input.version}`,
-    `Install: ${input.installed ? 'installed' : 'run from the code folder'}`,
+    `Install: ${input.store ? 'from the Microsoft Store' : input.installed ? 'installed' : 'run from the code folder'}`,
     `Platform: ${input.platform} ${input.arch} (${input.system})`,
     `Electron: ${input.electron}, Chromium ${input.chromium}, Node ${input.node}`,
     '',

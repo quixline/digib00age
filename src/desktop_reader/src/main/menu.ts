@@ -32,6 +32,8 @@ export type MenuAction =
 
 export interface MenuDeps {
   platform: string;
+  /** The Microsoft Store's copy, which the Store keeps up to date. */
+  store?: boolean;
   /** Files opened lately, newest first. */
   recent: string[];
   /** The actions that do something yet. */
@@ -125,7 +127,7 @@ export function buildMenu(deps: MenuDeps): MenuItemConstructorOptions[] {
         item('Copy diagnostic report', 'copyReport'),
         item('Show log folder', 'showLogs'),
         { type: 'separator' },
-        item('Check for updates', 'checkUpdates'),
+        ...(deps.store ? [] : [item('Check for updates', 'checkUpdates')]),
         item('About digib00age Reader', 'about'),
       ],
     },

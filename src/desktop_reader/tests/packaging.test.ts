@@ -53,6 +53,33 @@ test('Windows gets a per-user NSIS installer that keeps its data on uninstall', 
   assert.equal(build.nsis?.deleteAppDataOnUninstall, false);
 });
 
+// The Microsoft Store copy (v2.16). The identity values are Partner Center's and the shown name is the one reserved there.
+test('the Store package carries the identity and name Partner Center holds', () => {
+  assert.equal(build.appx?.identityName, 'Quixline.digib00ageComicReader');
+  assert.equal(build.appx?.publisher, 'CN=4FB968AD-F260-401E-90F7-9E519AB67588');
+  assert.equal(build.appx?.publisherDisplayName, 'Quixline');
+  assert.equal(build.appx?.displayName, 'digib00age Comic Reader');
+});
+
+test('the Store package has its own command, and npm run dist and the release builds leave it out', () => {
+  assert.match(pkg.scripts?.['dist:store'] ?? '', /electron-builder --win appx --publish never/);
+  assert.doesNotMatch(pkg.scripts?.dist ?? '', /appx/);
+  assert.ok(!targetNames(build.win?.target).includes('appx'));
+});
+
+test('the Store tiles are there, each at the size its name says', () => {
+  const tiles: [string, number, number][] = [
+    ['StoreLogo.png', 50, 50], ['StoreLogo.scale-200.png', 100, 100],
+    ['Square44x44Logo.png', 44, 44], ['Square150x150Logo.png', 150, 150], ['Square150x150Logo.scale-200.png', 300, 300],
+    ['Wide310x150Logo.png', 310, 150], ['Wide310x150Logo.scale-200.png', 620, 300],
+    ...[16, 24, 32, 48, 256].map((n): [string, number, number] => [`Square44x44Logo.targetsize-${n}_altform-unplated.png`, n, n]),
+  ];
+  for (const [name, width, height] of tiles) {
+    const png = readFileSync(new URL(`assets/appx/${name}`, root));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height], name);
+  }
+});
+
 // An AppImage can't carry the AppArmor profile that lets Ubuntu 24.04+ run the app with its sandbox on.
 test('Linux gets a .deb and nothing that would run without the sandbox', () => {
   assert.deepEqual(targetNames(build.linux?.target), ['deb']);
@@ -90,6 +117,12 @@ test('the desktop file name matches the executable the .deb installs', () => {
 
 test('npm test runs the code both Electron apps share', () => {
   assert.match(pkg.scripts?.test ?? '', /\.\.\/electron_shared\/tests/);
+});
+
+test('the Store copy says nothing at startup about a newer version', () => {
+  const source = readFileSync(new URL('src/main/index.ts', root), 'utf8');
+  assert.match(source, /const fromStore = process\.windowsStore === true;/);
+  assert.match(source, /if \(!fromStore\) setTimeout\(\(\) => void checkForUpdates\(false\), 8000\);/);
 });
 
 // The window must stay sandboxed and isolated, and the page may load nothing from outside itself.
