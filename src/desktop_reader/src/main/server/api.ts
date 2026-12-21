@@ -1,5 +1,5 @@
 // The app's way of asking the saved server for JSON. Every error thrown here has a message that can be shown as it is.
-import { serverRequest, ShownError } from '../../../../electron_shared/server-request.ts';
+import { readJson, serverRequest, ShownError } from '../../../../electron_shared/server-request.ts';
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -18,7 +18,7 @@ export async function getJson(server: string, path: string, options: GetOptions 
     options.notFound,
   );
   try {
-    return await response.json();
+    return await readJson(response);
   } catch {
     throw new ShownError(`The server at ${server} gave an answer this app can't read.`);
   }

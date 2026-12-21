@@ -3,7 +3,7 @@
 // pages are asked for by token and number. A token is all the window can read.
 import { randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { ShownError } from '../../../../electron_shared/server-request.ts';
 import { ArchiveUnreadable } from '../archive/archive-kind.ts';
@@ -63,8 +63,18 @@ type Open = {
   | { kind: 'rar'; path: string; solid: SolidPages | null }
 );
 
-/** Where unpacked pages of solid RARs are kept while their comics are open. Emptied at start-up. */
-export const SOLID_FOLDER = join(tmpdir(), 'digib00age-reader-solid');
+/**
+ * Where unpacked pages of solid RARs are kept while their comics are open. Emptied at start-up. On Linux the temp folder is
+ * shared by everyone on the computer, so someone else could make this folder first and read or swap the pages; a per-user
+ * cache folder is used there instead, as for the Reader Launcher's downloads (security review, 21 December 2026, finding 7).
+ */
+export function solidFolderFor(where: { platform: string; temp: string; home: string; env: Record<string, string | undefined> }): string {
+  if (where.platform !== 'linux') return join(where.temp, 'digib00age-reader-solid');
+  // Not inside the Launcher's own folder (digib00age-reader), which the reader treats as the Launcher's downloads.
+  return join(where.env.XDG_CACHE_HOME || join(where.home, '.cache'), 'digib00age-reader-solid');
+}
+
+export const SOLID_FOLDER = solidFolderFor({ platform: process.platform, temp: tmpdir(), home: homedir(), env: process.env });
 
 export interface LocalComicsOptions {
   cache?: PageCache;
@@ -72,18 +82,29 @@ export interface LocalComicsOptions {
   bsdtar?: () => Promise<Bsdtar>;
   /** Where the pages of an open solid RAR are written. */
   solidFolder?: string;
+  /** The most a solid RAR's pages may come to, unpacked. */
+  solidBudget?: number;
+  /** The largest page opened; MAX_PAGE_BYTES unless a test says otherwise. */
+  maxPageBytes?: number;
 }
+
+/** The most an open solid RAR's pages may take on disk: far more than any real comic. */
+export const SOLID_BUDGET = 4 * 1024 * 1024 * 1024;
 
 export class LocalComics {
   readonly #cache: PageCache;
   readonly #open = new Map<string, Open>();
   readonly #bsdtar: () => Promise<Bsdtar>;
   readonly #solidFolder: string;
+  readonly #solidBudget: number;
+  readonly #maxPage: number;
 
   constructor(options: LocalComicsOptions = {}) {
     this.#cache = options.cache ?? new PageCache();
     this.#bsdtar = options.bsdtar ?? rememberingFinder();
     this.#solidFolder = options.solidFolder ?? SOLID_FOLDER;
+    this.#solidBudget = options.solidBudget ?? SOLID_BUDGET;
+    this.#maxPage = options.maxPageBytes ?? MAX_PAGE_BYTES;
   }
 
   /** Deletes what an earlier run left behind (pages of a solid RAR that was open when the app stopped). */
@@ -118,8 +139,15 @@ export class LocalComics {
       const { listing, pages: entries } = comic.rar;
       let solid: SolidPages | null = null;
       if (listing.solid) {
+        // Every page is unpacked to disk in one run, at the sizes the file's own headers give. A page over the limit is never
+        // collected (asking for it is refused, as for any comic), and a comic whose pages come to more than the budget isn't
+        // opened (security review, 21 December 2026, finding 2).
+        const kept = pages.flatMap((page, index) => (page.size <= this.#maxPage ? [index] : []));
+        if (kept.reduce((total, index) => total + pages[index].size, 0) > this.#solidBudget) {
+          throw new ShownError('This comic is too large to open: its pages would need more than 4 GB of space while it is read.');
+        }
         const places = ordinalsOf(listing);
-        const pageOfOrdinal = new Map(names.map((name, index) => [places.get(entries.get(name)!)!, index]));
+        const pageOfOrdinal = new Map(kept.map((index) => [places.get(entries.get(names[index])!)!, index]));
         const files = listing.entries.filter((e) => !e.isDirectory);
         solid = new SolidPages(bsdtar, path, files, pageOfOrdinal, join(this.#solidFolder, token));
       }
@@ -157,7 +185,7 @@ export class LocalComics {
   async #read(comic: Open, page: number): Promise<PageData> {
     const entry = comic.pages[page];
     // The list says how big a page unpacks to, so a bad one is refused before it is unpacked.
-    if (entry.size > MAX_PAGE_BYTES) throw new PageError(413, 'The page is too large to open.');
+    if (entry.size > this.#maxPage) throw new PageError(413, 'The page is too large to open.');
     try {
       let bytes: Uint8Array;
       if (comic.kind === 'zip') bytes = await readZipEntry(comic.source, comic.entries[page]);

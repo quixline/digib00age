@@ -64,3 +64,13 @@ test('data that is not bzip2 is refused', () => {
   assert.throws(() => bunzip2(new TextEncoder().encode('PK not bzip2 at all')), { name: 'FormatError' });
   assert.throws(() => bunzip2(new TextEncoder().encode('BZh0 bad level')), { name: 'FormatError' });
 });
+
+test('a stream that unpacks past its limit is refused as soon as it gets there', () => {
+  // 49 bytes that unpack to 10 MB of zeros.
+  const bomb = load('zeros-10mb.bz2');
+  assert.equal(bunzip2(bomb).length, 10_000_000);
+  assert.equal(bunzip2(bomb, 0, 10_000_000).length, 10_000_000);
+  assert.throws(() => bunzip2(bomb, 1024, 1024), { name: 'FormatError' });
+  assert.throws(() => bunzip2(bomb, 0, 9_999_999), { name: 'FormatError' });
+  assert.deepEqual(bunzip2(load('runs.bz2'), 0, runs().length), runs());
+});

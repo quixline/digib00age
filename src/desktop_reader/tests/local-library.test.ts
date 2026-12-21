@@ -2,12 +2,12 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LocalChange } from '../src/shared/types.ts';
 import { comicInArgv } from '../src/main/library/argv.ts';
-import { CoverStore, sniffImage } from '../src/main/library/covers.ts';
+import { CoverStore, MAX_UNSHRUNK_COVER_BYTES, sniffImage } from '../src/main/library/covers.ts';
 import { DeviceStore } from '../src/main/library/device-store.ts';
 import type { DeviceComic } from '../src/main/library/device-store.ts';
 import { FileDetailsReader } from '../src/main/library/file-details.ts';
@@ -276,6 +276,41 @@ test('a cover is shrunk when it can be, kept as the page when it cannot, and fou
   assert.equal(await raw.read('cd'.repeat(32)), null, 'no such cover');
   assert.equal(sniffImage(new Uint8Array([0x47, 0x49, 0x46, 0x38])), 'image/gif');
   assert.equal(sniffImage(new Uint8Array([1, 2, 3])), 'application/octet-stream');
+});
+
+// Security review, 21 December 2026, findings 1 and 8: a page that can't be shrunk is kept only if it is a small picture, and
+// the covers folder doesn't grow for ever.
+test("a page that can't be shrunk is kept only if it is a picture, and a small one", async (t) => {
+  const dir = scratch(t);
+  const raw = new CoverStore(dir, async () => null);
+  const jpeg = (size: number) => Object.assign(new Uint8Array(size), { 0: 0xff, 1: 0xd8 });
+  assert.equal(await raw.make('a1'.repeat(32), jpeg(MAX_UNSHRUNK_COVER_BYTES + 1)), null, 'too big');
+  assert.equal(await raw.make('a2'.repeat(32), new Uint8Array(1000)), null, 'not a picture');
+  assert.ok((await raw.make('a3'.repeat(32), jpeg(MAX_UNSHRUNK_COVER_BYTES)))?.endsWith('.orig'));
+  const throws = new CoverStore(join(dir, 'x'), () => {
+    throw new Error('no');
+  });
+  assert.equal(await throws.make('a4'.repeat(32), new Uint8Array(10)), null);
+});
+
+test('a cover that fails to be written leaves nothing behind', async (t) => {
+  const dir = scratch(t);
+  const fp = 'b1'.repeat(32);
+  mkdirSync(join(dir, `${fp}.png`)); // a folder where the cover should go: the move fails
+  const covers = new CoverStore(dir, () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+  assert.equal(await covers.make(fp, new Uint8Array([1])), null);
+  assert.deepEqual(readdirSync(dir).filter((name) => name.endsWith('.part')), []);
+});
+
+test('the sweep deletes covers of comics no longer listed and half-written files, and nothing else', async (t) => {
+  const dir = scratch(t);
+  const keep = 'c1'.repeat(32);
+  const gone = 'c2'.repeat(32);
+  for (const name of [`${keep}.png`, `${gone}.png`, `${gone}.orig`, `${keep}.png.123.part`, 'notes.txt']) writeFileSync(join(dir, name), 'x');
+  const covers = new CoverStore(dir, () => null);
+  assert.equal(await covers.sweep(new Set([keep])), 3);
+  assert.deepEqual(readdirSync(dir).sort(), [`${keep}.png`, 'notes.txt']);
+  assert.equal(await new CoverStore(join(dir, 'none'), () => null).sweep(new Set()), 0, 'no folder yet');
 });
 
 test('the covers address names a fingerprint and nothing else, and is not mistaken for a comic being read', () => {

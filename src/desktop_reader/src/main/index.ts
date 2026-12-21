@@ -1,12 +1,12 @@
 // The Electron part: the windows, the menu and the wiring. Behaviour lives in modules beside this one.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, protocol, session, shell } from 'electron';
 import { existsSync, mkdirSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { release, type } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { log, runningLog, startLog } from '../../../electron_shared/error-log.ts';
-import { denyAllPermissions, switchOffSpellChecker, guardIpc, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
+import { denyAllPermissions, switchOffSpellChecker, guardIpc, isOwnPage, senderIsOwnPage } from '../../../electron_shared/hardening.ts';
 import { createJsonFile } from '../../../electron_shared/json-file.ts';
 import { downloadsFolder } from '../../../electron_shared/launcher-downloads.ts';
 import { reportLink } from '../../../electron_shared/report-link.ts';
@@ -14,6 +14,7 @@ import { RELEASES_PAGE, judge, safeReleaseUrl, type UpdateOutcome } from '../../
 import { fetchUpdates, pingDetails, ShownError, useFetch } from '../../../electron_shared/server-request.ts';
 import type { AddFilesResult, AddFolderResult, AppInfo, DropResult, FieldScope, LocalFolder, LocalSnapshot, OpenComic } from '../shared/types.ts';
 import { comicInArgv } from './library/argv.ts';
+import { CoverWindow } from './library/cover-window.ts';
 import { COVER_WIDTH, CoverStore } from './library/covers.ts';
 import { DeviceStore } from './library/device-store.ts';
 import type { DeviceComic } from './library/device-store.ts';
@@ -154,13 +155,9 @@ function run(): void {
     log.error('library', "The device library couldn't be opened; no places are kept for comics on this PC", error);
     store = null;
   }
-  // Electron's own image code reads JPEG and PNG only; a cover in another kind of picture is kept as the page.
-  const covers = new CoverStore(join(app.getPath('userData'), 'covers'), (page) => {
-    const image = nativeImage.createFromBuffer(Buffer.from(page));
-    if (image.isEmpty()) return null;
-    const small = image.getSize().width > COVER_WIDTH ? image.resize({ width: COVER_WIDTH, quality: 'good' }) : image;
-    return new Uint8Array(small.toPNG());
-  });
+  // A cover's picture is decoded in a hidden, sandboxed window, never here (security review, 21 December 2026, finding 3).
+  const coverWindow = new CoverWindow({ preload: join(import.meta.dirname, '../preload/cover.cjs'), lockDown });
+  const covers = new CoverStore(join(app.getPath('userData'), 'covers'), (page) => coverWindow.shrink(page, COVER_WIDTH));
   let folderService: FolderService | null = null;
   let library: LocalLibrary | null = null;
   if (store) {
@@ -202,6 +199,8 @@ function run(): void {
     });
     lockDown(window);
     window.once('ready-to-show', () => window.show());
+    // The hidden window that shrinks covers must not keep the app running once this one has gone.
+    window.on('closed', () => coverWindow.close());
     // Full screen is changed from the menu, a key or a button; the reader follows whichever.
     window.on('enter-full-screen', () => window.webContents.send('fullScreen', true));
     window.on('leave-full-screen', () => window.webContents.send('fullScreen', false));
@@ -819,6 +818,12 @@ function run(): void {
     nativeTheme.themeSource = nativeThemeSource(settings.get().theme);
     if (settings.damaged()) log.warn('app', "The settings file couldn't be read and was set aside; the defaults are used");
     handlePageSchemes(protocol, serverPages, localComics, covers);
+    // The page comes from a file, and to its policy 'self' means any file: address, a network share's included (loading one on
+    // Windows sends the person's network sign-in to whoever runs it). Only the app's own files are given out (security review,
+    // 21 December 2026, finding 8).
+    protocol.handle('file', (request) =>
+      isOwnPage(request.url, pageRules) ? net.fetch(request, { bypassCustomProtocolHandlers: true }) : new Response(null, { status: 404 }),
+    );
     progress.start();
     syncQueue.start();
     createWindow();
@@ -828,8 +833,13 @@ function run(): void {
       void folderService?.scanIfStale(FOCUS_SCAN_EVERY_MS);
       void matching?.checkAllIfStale(MATCH_ALL_EVERY_MS);
     });
-    void folderService?.scan();
-    library?.startPass();
+    // Covers of comics no longer listed go first, before any file is read and a cover is being written.
+    const keep = new Set([...(store?.allDetails().values() ?? [])].flatMap((details) => (details.fingerprint ? [details.fingerprint] : [])));
+    void (store ? covers.sweep(keep) : Promise.resolve(0)).then((removed) => {
+      if (removed) log.info('library', `${removed} cover(s) of comics no longer listed were deleted`);
+      void folderService?.scan();
+      library?.startPass();
+    });
     void matching?.checkAll();
     // A little after start, once the window has settled: say so if a newer version is out, once per version.
     if (!fromStore) setTimeout(() => void checkForUpdates(false), 8000);

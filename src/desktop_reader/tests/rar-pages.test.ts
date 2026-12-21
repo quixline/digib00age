@@ -20,7 +20,7 @@ import {
 import type { Bsdtar } from '../src/main/archive/rar-unpacker.ts';
 import { DeviceStore } from '../src/main/library/device-store.ts';
 import { FileDetailsReader, inspectComic } from '../src/main/library/file-details.ts';
-import { LocalComics } from '../src/main/pages/local-pages.ts';
+import { LocalComics, solidFolderFor } from '../src/main/pages/local-pages.ts';
 import { PageCache } from '../src/main/pages/page-cache.ts';
 import { rar4Archive, rar4End, rar4Main, rar4Stored, rar5Archive, rar5End, rar5File, rar5Main, rar5Stored } from './support/rar-builder.ts';
 
@@ -47,6 +47,12 @@ async function withFolder<T>(body: (folder: string) => Promise<T>): Promise<T> {
 
 const comics = (folder: string, extra: ConstructorParameters<typeof LocalComics>[0] = {}): LocalComics =>
   new LocalComics({ cache: new PageCache(), solidFolder: join(folder, 'solid'), ...extra });
+
+/** Closes a solid comic and waits until its pages folder has gone, so the test's own folder can be removed after it. */
+async function closed(files: LocalComics, folder: string, token: string): Promise<void> {
+  files.close(token);
+  for (let i = 0; i < 100 && existsSync(join(folder, 'solid', token)); i++) await new Promise((r) => setTimeout(r, 20));
+}
 
 async function allPages(files: LocalComics, path: string): Promise<{ token: string; pages: Uint8Array[] }> {
   const { token, pageCount } = await files.open(path);
@@ -231,6 +237,41 @@ describe('reading a .cbr with the real bsdtar', { skip }, () => {
       const { token } = await files.open(path);
       await assert.rejects(files.page(token, 0), { message: "This page couldn't be read from the comic." });
       assert.equal(new TextDecoder().decode((await files.page(token, 1)).bytes), 'two');
+    });
+  });
+
+  // Security review, 21 December 2026, finding 2: the sizes come from the file's own headers, so they are held to limits.
+  test('a solid RAR5 page over the size limit is never collected, and refused when asked for', async () => {
+    await withFolder(async (folder) => {
+      const path = join(folder, 'solid-big.cbr');
+      await writeFile(path, rar5Archive([rar5Main({ solid: true }), rar5Stored('1.jpg', bytes('one')), rar5Stored('2.jpg', bytes('a page that is too big')), rar5Stored('3.jpg', bytes('three')), rar5End()]));
+      const files = comics(folder, { maxPageBytes: 10 });
+      const { token } = await files.open(path);
+      assert.equal(new TextDecoder().decode((await files.page(token, 2)).bytes), 'three');
+      assert.equal(new TextDecoder().decode((await files.page(token, 0)).bytes), 'one');
+      await assert.rejects(files.page(token, 1), { status: 413 });
+      const written = await readdir(join(folder, 'solid', token));
+      assert.deepEqual(written.sort(), ['0', '2'], 'the big page was not written');
+      await closed(files, folder, token);
+    });
+  });
+
+  test('the solid pages folder is per-user on Linux and in the temp folder elsewhere', () => {
+    const home = '/home/someone';
+    assert.equal(solidFolderFor({ platform: 'linux', temp: '/tmp', home, env: {} }), join(home, '.cache', 'digib00age-reader-solid'));
+    assert.equal(solidFolderFor({ platform: 'linux', temp: '/tmp', home, env: { XDG_CACHE_HOME: '/c' } }), join('/c', 'digib00age-reader-solid'));
+    assert.equal(solidFolderFor({ platform: 'win32', temp: 'T', home, env: {} }), join('T', 'digib00age-reader-solid'));
+  });
+
+  test('a solid RAR5 whose pages come to more than the budget is not opened', async () => {
+    await withFolder(async (folder) => {
+      const path = join(folder, 'solid-budget.cbr');
+      await writeFile(path, rar5Archive([rar5Main({ solid: true }), rar5Stored('1.jpg', bytes('first')), rar5Stored('2.jpg', bytes('second')), rar5End()]));
+      await assert.rejects(comics(folder, { solidBudget: 10 }).open(path), { message: /too large to open/ });
+      const files = comics(folder, { solidBudget: 11 });
+      const { token } = await files.open(path);
+      assert.equal(new TextDecoder().decode((await files.page(token, 1)).bytes), 'second');
+      await closed(files, folder, token);
     });
   });
 

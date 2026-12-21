@@ -55,11 +55,55 @@ export async function serverRequest(
   return response;
 }
 
+/** The largest JSON answer read: far more than a library of a hundred thousand comics lists. */
+export const MAX_JSON_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The body of [response], read as it arrives and given up with a [ShownError] saying [tooLarge] as soon as it passes [max]
+ * bytes, so a server (or anyone between it and the app) can't fill memory by sending for ever (security review, 21 December
+ * 2026, finding 5). A body the server says is too large isn't read at all.
+ */
+export async function readBody(response: Response, max: number, tooLarge: string): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('content-length'));
+  if (declared > max) {
+    await response.body?.cancel().catch(() => {});
+    throw new ShownError(tooLarge);
+  }
+  if (!response.body) return new Uint8Array(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      throw new ShownError(tooLarge);
+    }
+    chunks.push(value);
+  }
+  if (chunks.length === 1) return chunks[0];
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.length;
+  }
+  return body;
+}
+
+/** The JSON in [response], at most [max] bytes of it. Throws as `response.json()` does for an answer that isn't JSON. */
+export async function readJson(response: Response, max = MAX_JSON_BYTES): Promise<any> {
+  const bytes = await readBody(response, max, 'The server sent an answer too large to read.');
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
 /** Whether this is a digib00age server that answers. */
 export async function pingServer(server: string, ms = 5000): Promise<boolean> {
   try {
     const response = await serverRequest(server, '/api/ping', AbortSignal.timeout(ms));
-    return (await response.json())?.status === 'ok';
+    return (await readJson(response))?.status === 'ok';
   } catch {
     return false;
   }
@@ -69,7 +113,7 @@ export async function pingServer(server: string, ms = 5000): Promise<boolean> {
 export async function pingDetails(server: string, ms = 5000): Promise<{ reachable: boolean; version: string | null }> {
   try {
     const response = await serverRequest(server, '/api/ping', AbortSignal.timeout(ms));
-    const body = await response.json();
+    const body = await readJson(response);
     if (body?.status !== 'ok') return { reachable: false, version: null };
     return { reachable: true, version: typeof body.version === 'string' ? body.version : null };
   } catch {
@@ -84,7 +128,7 @@ export async function pingDetails(server: string, ms = 5000): Promise<{ reachabl
 export async function fetchUpdates(server: string, ms = 5000): Promise<UpdatesAnswer | null> {
   try {
     const response = await serverRequest(server, '/api/updates', AbortSignal.timeout(ms));
-    const body = await response.json();
+    const body = await readJson(response);
     if (typeof body !== 'object' || body === null) return null;
     return { server: body.server ?? null, android: body.android ?? null, desktop_reader: body.desktop_reader ?? null };
   } catch (error) {

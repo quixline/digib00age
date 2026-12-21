@@ -70,7 +70,8 @@ export class SolidPages {
 
   async #unpack(signal: AbortSignal): Promise<void> {
     try {
-      await mkdir(this.#folder, { recursive: true });
+      // Only this person may look in, wherever the folder is.
+      await mkdir(this.#folder, { recursive: true, mode: 0o700 });
       const bsdtar = await this.#bsdtar();
       const writes: Promise<void>[] = [];
       await unpackAll(

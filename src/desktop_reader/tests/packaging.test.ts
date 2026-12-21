@@ -151,8 +151,16 @@ test('only one copy runs, and the app never claims the digib00age link', () => {
   assert.doesNotMatch(main, /setAsDefaultProtocolClient/);
 });
 
-test('the page allows nothing from outside itself, except pictures from the two page schemes', () => {
-  assert.match(page, /Content-Security-Policy" content="default-src 'self'; img-src 'self' dgb-server: dgb-local:"/);
+test('the page allows nothing from outside itself, except pictures from the two page schemes, and no plug-ins, base or forms', () => {
+  assert.match(
+    page,
+    /Content-Security-Policy" content="default-src 'self'; img-src 'self' dgb-server: dgb-local:; object-src 'none'; base-uri 'none'; form-action 'none'"/,
+  );
+});
+
+// To a page from a file, 'self' is any file: address, a network share's included; the main process gives out only the app's own.
+test('file: addresses are answered only for the app\'s own files', () => {
+  assert.match(main, /protocol\.handle\('file', \(request\) =>\s+isOwnPage\(request\.url, pageRules\)/);
 });
 
 // The build workflow runs by hand and only leaves downloadable files: nothing is published.
@@ -228,4 +236,18 @@ test('uninstalling takes the reader off that list again', () => {
   assert.ok(uninstall.includes('DeleteRegValue HKCU "Software\\RegisteredApplications" "digib00age Reader"'));
   assert.ok(uninstall.includes(`DeleteRegKey HKCU "${OURS}\\Capabilities"`));
   assert.ok(uninstall.includes(`DeleteRegKey /ifempty HKCU "${OURS}"`));
+});
+
+// Security review, 21 December 2026, finding 4: the switches built into the program are set so the signed program can't be
+// run as plain Node.js, given code through an environment variable or --inspect, or made to load code from outside app.asar.
+test("Electron's fuses are set so the signed program only ever runs the app's own checked code", () => {
+  assert.deepEqual(build.electronFuses, {
+    runAsNode: false,
+    enableCookieEncryption: true,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  });
+  assert.notEqual(build.asar, false, 'the fuses need the app packed in app.asar');
 });

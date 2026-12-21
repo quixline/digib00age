@@ -7,7 +7,7 @@
 // the server do, and what the fingerprint depends on.
 import { open } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { inflateRaw } from 'node:zlib';
+import { crc32, inflateRaw } from 'node:zlib';
 import { bunzip2 } from './bzip2.ts';
 import { FormatError } from './format-error.ts';
 
@@ -128,31 +128,45 @@ export function readZipEntries(source: ZipSource): Promise<ZipEntry[]> {
   });
 }
 
-/** The unpacked contents of [entry] in the zip in [source]. */
+/**
+ * The most packed bytes an entry of [size] can take. Deflate and bzip2 both add well under 1/64 to data that won't pack,
+ * so more than this is a damaged or crafted entry, not worth reading from the file.
+ */
+function packedLimit(size: number): number {
+  return size + Math.ceil(size / 64) + 1024;
+}
+
+/**
+ * The unpacked contents of [entry] in the zip in [source]. The list's size and checksum are what the fingerprint is made of,
+ * so they are held to: unpacking stops at the size the list gives, and bytes that don't come to that size and checksum are
+ * refused as damaged. The list can say anything, so a caller refuses an entry it says is too large before asking for it.
+ */
 export function readZipEntry(source: ZipSource, entry: ZipEntry): Promise<Uint8Array> {
   return source.withBytes(async (file) => {
     if (entry.flags & 0x1) throw new FormatError("Password-protected archives aren't supported");
+    if (![0, 8, 12].includes(entry.method)) throw new FormatError(`Unsupported compression method ${entry.method}`);
+    if (entry.compressedSize > packedLimit(entry.size)) throw damaged();
     const header = await view(file, entry.offset, 30);
     expect(header, 0, ENTRY_SIGNATURE);
     const dataStart = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
     const data = await bytes(file, dataStart, entry.compressedSize);
 
-    switch (entry.method) {
-      case 0:
-        return plain(data);
-      case 8:
-        try {
-          return plain(await inflate(data));
-        } catch {
-          throw new FormatError('The archive is damaged or incomplete');
-        }
-      case 12:
-        return plain(bunzip2(data, entry.size));
-      default:
-        throw new FormatError(`Unsupported compression method ${entry.method}`);
-    }
+    let out: Uint8Array;
+    if (entry.method === 0) out = data;
+    else if (entry.method === 8) {
+      try {
+        // Past the size the list gives, inflating stops with an error rather than filling memory.
+        out = await inflate(data, { maxOutputLength: Math.max(entry.size, 1) });
+      } catch {
+        throw damaged();
+      }
+    } else out = bunzip2(data, entry.size, entry.size);
+    if (out.length !== entry.size || crc32(out) !== entry.crc32) throw damaged();
+    return plain(out);
   });
 }
+
+const damaged = (): FormatError => new FormatError('The archive is damaged or incomplete');
 
 /** The same bytes as a plain Uint8Array, whichever kind of buffer they came in. */
 function plain(data: Uint8Array): Uint8Array {

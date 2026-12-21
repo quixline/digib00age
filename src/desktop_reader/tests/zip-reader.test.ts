@@ -125,6 +125,7 @@ test('the same layouts read from a file on disk', async (t) => {
   }
 });
 
+// Had the page been read on opening, it would come back as it was; read when asked, its changed bytes fail the list's checksum.
 test('a page is read from the file when it is asked for, not on opening', async (t) => {
   const path = tempFile(t, built(0));
   const source = new FileZipSource(path);
@@ -136,7 +137,8 @@ test('a page is read from the file when it is asked for, not on opening', async 
   bytes.set(new TextEncoder().encode('ONE'), at);
   writeFileSync(path, bytes);
 
-  assert.match(text(await readZipEntry(source, pages.get('a/001.jpg')!)), /^ONE one/);
+  await assert.rejects(readZipEntry(source, pages.get('a/001.jpg')!), { name: 'FormatError' });
+  assert.match(text(await readZipEntry(source, pages.get('b/002.png')!)), /^two two/);
 });
 
 /** A source that notes every read, over a zip held in memory. */
@@ -226,6 +228,54 @@ test('a password-protected entry, an unknown method and damaged data are refused
   damaged.fill(0xff, bad.offset + 30 + 'bad.jpg'.length, bad.offset + 30 + 'bad.jpg'.length + 4);
   const entries = await readZipEntries(new BytesZipSource(damaged));
   await assert.rejects(readZipEntry(new BytesZipSource(damaged), entries[2]), { name: 'FormatError' });
+});
+
+// The list can say anything (security review, 21 December 2026, findings 1 and 6). Unpacking stops at the size it gives, and
+// bytes that don't come to its size and checksum are refused, so a few bytes can't unpack to gigabytes and a zip can't borrow
+// another comic's fingerprint.
+
+test('an entry that unpacks to more than its list says is refused, without unpacking the rest', async () => {
+  const big = new Uint8Array(20_000_000);
+  const bombs = buildZip([
+    { name: 'deflate.jpg', data: big, method: 8, size: 1024 },
+    { name: 'stored.jpg', data: big, size: 1024 },
+    // 49 bytes of bzip2 that unpack to 10 MB.
+    { name: 'bzip2.jpg', data: readFileSync(new URL('fixtures/bzip2/zeros-10mb.bz2', import.meta.url)), method: 12, size: 1024, crc32: 0 },
+  ]);
+  const source = new BytesZipSource(bombs);
+  for (const entry of await readZipEntries(source)) {
+    const started = performance.now();
+    await assert.rejects(readZipEntry(source, entry), { name: 'FormatError' }, entry.name);
+    assert.ok(performance.now() - started < 1000, `${entry.name} took too long to refuse`);
+  }
+});
+
+test('an entry that unpacks to less than its list says is refused', async () => {
+  const source = new BytesZipSource(buildZip([{ name: 'short.jpg', data: ONE, method: 8, size: ONE.length + 1 }]));
+  const [entry] = await readZipEntries(source);
+  await assert.rejects(readZipEntry(source, entry), { name: 'FormatError' });
+});
+
+test("an entry whose bytes don't match the list's checksum is refused, deflated or stored", async () => {
+  for (const method of [0, 8]) {
+    const source = new BytesZipSource(buildZip([{ name: 'other.jpg', data: ONE, method, crc32: 0x12345678 }]));
+    const [entry] = await readZipEntries(source);
+    await assert.rejects(readZipEntry(source, entry), { name: 'FormatError' }, `method ${method}`);
+  }
+});
+
+test('an entry whose packed size is far more than it could unpack from is refused before it is read', async () => {
+  const source = new BytesZipSource(buildZip([{ name: 'padded.jpg', data: new Uint8Array(100_000), size: 10 }]));
+  const [entry] = await readZipEntries(source);
+  await assert.rejects(readZipEntry(source, entry), { name: 'FormatError' });
+});
+
+test('an empty entry reads as empty', async () => {
+  for (const method of [0, 8]) {
+    const source = new BytesZipSource(buildZip([{ name: 'empty.jpg', data: '', method }]));
+    const [entry] = await readZipEntries(source);
+    assert.equal((await readZipEntry(source, entry)).length, 0);
+  }
 });
 
 // What the fingerprint depends on: how a name is read, and which names are pages.

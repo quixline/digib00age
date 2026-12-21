@@ -118,19 +118,23 @@ class HuffmanTable {
   }
 }
 
-/** Grows as it is written to; starts at the size the zip says the entry has. */
+/** Grows as it is written to; starts at the size the zip says the entry has, and never grows past [limit]. */
 class Output {
   private bytes: Uint8Array;
+  private readonly limit: number;
   length = 0;
 
-  constructor(sizeHint: number) {
-    this.bytes = new Uint8Array(Math.max(sizeHint, 1024));
+  constructor(sizeHint: number, limit: number) {
+    this.limit = limit;
+    this.bytes = new Uint8Array(Math.min(Math.max(sizeHint, 1024), limit));
   }
 
   push(byte: number, times: number): void {
     const end = this.length + times;
+    // A few bytes of bzip2 can stand for gigabytes: more than the entry can hold is refused, not unpacked.
+    if (end > this.limit) throw new FormatError('The archive is damaged or incomplete');
     if (end > this.bytes.length) {
-      const grown = new Uint8Array(Math.max(end, this.bytes.length * 2));
+      const grown = new Uint8Array(Math.min(Math.max(end, this.bytes.length * 2), this.limit));
       grown.set(this.bytes.subarray(0, this.length));
       this.bytes = grown;
     }
@@ -143,8 +147,11 @@ class Output {
   }
 }
 
-/** The unpacked bytes of the bzip2 stream in [data]. [sizeHint] is only a first guess at the size. */
-export function bunzip2(data: Uint8Array, sizeHint = 0): Uint8Array {
+/**
+ * The unpacked bytes of the bzip2 stream in [data]. [sizeHint] is only a first guess at the size; a stream that would unpack to
+ * more than [limit] bytes is refused with a [FormatError] as soon as it gets there.
+ */
+export function bunzip2(data: Uint8Array, sizeHint = 0, limit = Number.MAX_SAFE_INTEGER): Uint8Array {
   const reader = new BitReader(data);
   if (reader.bits(8) !== 0x42 || reader.bits(8) !== 0x5a || reader.bits(8) !== 0x68) {
     throw new FormatError('Not bzip2 data');
@@ -153,7 +160,7 @@ export function bunzip2(data: Uint8Array, sizeHint = 0): Uint8Array {
   if (level < 1 || level > 9) throw new FormatError('Not bzip2 data');
   const blockLimit = level * 100000;
 
-  const out = new Output(sizeHint);
+  const out = new Output(sizeHint, limit);
   const tt = new Uint32Array(blockLimit);
   let combined = 0;
 

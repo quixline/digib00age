@@ -5,7 +5,7 @@
 // Progress must never reach another comic: before anything is sent for a file, the server is asked (within the last minute) that
 // the file's fingerprint still belongs to that issue. Ported from the mobile app's sync rules (SPEC.md §19, "Reading and progress
 // for matched files"), less the downloads, which the desktop app doesn't have.
-import { serverRequest } from '../../../../electron_shared/server-request.ts';
+import { readJson, serverRequest } from '../../../../electron_shared/server-request.ts';
 import { createJsonFile } from '../../../../electron_shared/json-file.ts';
 import type { JsonFile } from '../../../../electron_shared/json-file.ts';
 import type { ReadStatus } from '../../shared/types.ts';
@@ -224,7 +224,7 @@ export class SyncQueue {
         method: 'POST',
         json: { items: batch.map((p) => ({ issue_id: p.issue, current_page: p.page, status: p.status, updated_at: p.updatedAt })) },
       });
-      results = ((await response.json()) as { results?: unknown } | null)?.results;
+      results = ((await readJson(response)) as { results?: unknown } | null)?.results;
     } catch (error) {
       const status = (error as { status?: number }).status;
       // A request the server won't take is not worth sending again; a server without the route may get it later, so keep the places.

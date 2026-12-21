@@ -1,6 +1,6 @@
 // What the reader asks the server about an issue it is about to open: its name, the page it was left at
 // and the issue that follows it (GET /api/issue/{id}).
-import { serverRequest, ShownError } from '../../../../electron_shared/server-request.ts';
+import { readJson, serverRequest, ShownError } from '../../../../electron_shared/server-request.ts';
 
 export interface IssueInfo {
   id: number;
@@ -24,7 +24,7 @@ export function issueLabel(series: unknown, number: unknown, title: unknown, id:
 /** The server's answer for an issue, waiting at most [timeoutMs]. Throws a [ShownError] fit to show as it is. */
 export async function fetchIssue(server: string, id: number, timeoutMs = TIMEOUT_MS): Promise<IssueInfo> {
   const response = await serverRequest(server, `/api/issue/${id}`, AbortSignal.timeout(timeoutMs), "The server couldn't find that comic.");
-  const data: Record<string, unknown> | null = await response.json().catch(() => null);
+  const data: Record<string, unknown> | null = await readJson(response).catch(() => null);
   if (!data || typeof data !== 'object') throw new ShownError(`The server at ${server} gave an answer this app can't read.`);
   const page = data.current_page;
   const next = data.next_issue_id;

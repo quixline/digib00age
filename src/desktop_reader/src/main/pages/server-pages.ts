@@ -1,6 +1,6 @@
 // Pages of a comic on the server. The address is always the one saved in the settings,
 // read at each request: a window can name an issue and a page, never a place to ask.
-import { serverRequest, ShownError } from '../../../../electron_shared/server-request.ts';
+import { readBody, readJson, serverRequest, ShownError } from '../../../../electron_shared/server-request.ts';
 import { PageCache, PageError } from './page-cache.ts';
 import type { PageData } from './page-cache.ts';
 
@@ -41,7 +41,7 @@ export class ServerPages {
       AbortSignal.timeout(PAGE_TIMEOUT_MS),
       "The server couldn't find that comic.",
     );
-    const count = (await response.json().catch(() => null))?.page_count;
+    const count = (await readJson(response).catch(() => null))?.page_count;
     if (!Number.isSafeInteger(count) || count < 0) {
       throw new ShownError(`The server at ${server} gave an answer this app can't read.`);
     }
@@ -76,8 +76,7 @@ export class ServerPages {
         const response = await serverRequest(server, `/api/cover/${issue}${query}`, AbortSignal.timeout(COVER_TIMEOUT_MS), 'The server has no cover for that.');
         const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
         if (!type.startsWith('image/')) throw new ShownError('The server answered with something that is not a picture.');
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.length > MAX_COVER_BYTES) throw new ShownError('The cover is too large to show.');
+        const bytes = await readBody(response, MAX_COVER_BYTES, 'The cover is too large to show.');
         return { bytes, type };
       } catch (error) {
         if (!(error instanceof ShownError)) throw new PageError(502, `The server at ${server} didn't answer.`);
@@ -108,10 +107,7 @@ export class ServerPages {
       const response = await serverRequest(server, `/api/page/${issue}/${page}`, signal, NO_SUCH_PAGE);
       const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
       if (!type.startsWith('image/')) throw new ShownError('The server answered with something that is not a picture.');
-      const declared = Number(response.headers.get('content-length'));
-      if (declared > MAX_PAGE_BYTES) throw new ShownError('The page is too large to open.');
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length > MAX_PAGE_BYTES) throw new ShownError('The page is too large to open.');
+      const bytes = await readBody(response, MAX_PAGE_BYTES, 'The page is too large to open.');
       return { bytes, type };
     } catch (error) {
       // A page the server hasn't got is a 404 to the window; anything else is the server's trouble.

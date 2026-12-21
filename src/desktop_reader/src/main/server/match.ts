@@ -1,6 +1,6 @@
 // Asking the server which of its comics the files on this PC are (POST /api/match), by the fingerprint of their pages.
 // Read field by field, like the rest of the server's answers, so one odd value never blanks the page.
-import { ShownError, serverRequest } from '../../../../electron_shared/server-request.ts';
+import { readJson, ShownError, serverRequest } from '../../../../electron_shared/server-request.ts';
 import type { ReadStatus, ServerComic } from '../../shared/types.ts';
 
 /** The most fingerprints the server takes in one call. */
@@ -73,7 +73,7 @@ export async function askMatch(server: string, fingerprints: readonly string[], 
     });
     let data: unknown;
     try {
-      data = await response.json();
+      data = await readJson(response);
     } catch {
       throw new ShownError(`The server at ${server} gave an answer this app can't read.`);
     }
