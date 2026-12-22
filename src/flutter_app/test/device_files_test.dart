@@ -174,14 +174,11 @@ void main() {
       expect(android.argumentsOf('releaseAccess'), isEmpty);
     });
 
-    test('uses a file link as a path', () async {
-      final file = (await service.resolveSharedUri(
-          'file:///storage/emulated/0/Download/My%20Comic%20%231.cbz'))!;
+    test("doesn't take a file link (v2.17 Item 9)", () async {
+      final file = await service.resolveSharedUri(
+          'file:///data/user/0/com.digib00age.digib00age/app_flutter/x.cbz');
 
-      expect(file.location, '/storage/emulated/0/Download/My Comic #1.cbz');
-      expect(file.name, 'My Comic #1.cbz');
-      expect(file.lasting, isTrue);
-      expect(file.oldPath, isNull);
+      expect(file, isNull);
       expect(android.calls, isEmpty);
     });
 

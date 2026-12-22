@@ -351,14 +351,9 @@ class LocalCbzService {
   // via "Open With" (see BUG-017). Android-only, same reasoning as pickFile()
   // above.
   Future<DeviceFile?> resolveSharedUri(String uriString) async {
-    if (!_android) return null;
-    final uri = Uri.parse(uriString);
-    // Already a path, in link form.
-    if (uri.scheme == 'file') {
-      final path = uri.toFilePath(windows: false);
-      return DeviceFile(
-          location: path, name: p.url.basename(path), lasting: true);
-    }
+    // Only content: links. A file: link is a path any app could send, such as
+    // one in this app's own storage (v2.17 Item 9).
+    if (!_android || Uri.parse(uriString).scheme != 'content') return null;
     final shared = await _localFilePickerChannel
         .invokeMapMethod<String, Object?>('resolveSharedUri', uriString);
     return shared == null ? null : _deviceFile(shared);

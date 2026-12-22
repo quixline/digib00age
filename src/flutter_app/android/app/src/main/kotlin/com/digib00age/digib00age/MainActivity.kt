@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
     // taken off the list, and left out of Android's backup, which has little
     // room.
     private val copiesDir get() = File(noBackupFilesDir, "added")
+    private val maxCopyBytes = 4L * 1024 * 1024 * 1024
     private val pickCbzRequestCode = 4242
     private var pendingResult: MethodChannel.Result? = null
     private val pickFolderRequestCode = 4243
@@ -489,7 +490,12 @@ class MainActivity : FlutterActivity() {
                 FileOutputStream(part).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var read: Int
+                    var copied = 0L
                     while (input.read(buffer).also { read = it } != -1) {
+                        copied += read
+                        // A file that doesn't end can't fill the tablet
+                        // (v2.17 Item 9): the same limit as a download.
+                        check(copied <= maxCopyBytes) { "The file is too large to copy" }
                         output.write(buffer, 0, read)
                     }
                 }

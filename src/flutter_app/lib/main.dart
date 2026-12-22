@@ -152,9 +152,10 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
       return;
     }
     // BUG-017: a .cbz opened from outside the app (file manager "Open
-    // With", browser download) arrives here as a content://|file:// URI,
-    // via the same app_links stream the digib00age:// deep link uses.
-    if (uri.scheme == 'content' || uri.scheme == 'file') {
+    // With", browser download) arrives here as a content:// URI, via the same
+    // app_links stream the digib00age:// deep link uses. A file:// one isn't
+    // taken (v2.17 Item 9).
+    if (uri.scheme == 'content') {
       _openSharedCbz(uri);
     }
   }

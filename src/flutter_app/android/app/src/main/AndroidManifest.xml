@@ -61,6 +61,9 @@
             android:theme="@android:style/Theme.NoDisplay">
             <!-- BUG-017: open .cbz files shared/opened from outside the app
                  (file manager "Open With", browser download notification).
+                 content: links only: no app sends file: links since Android 7,
+                 and one would let any app have a path in the app's own storage
+                 opened and listed (v2.17 Item 9).
                  Android has no single canonical CBZ MIME type, so match on
                  the several MIME types real file managers actually use... -->
             <intent-filter>
@@ -70,9 +73,6 @@
                 <data android:scheme="content" android:mimeType="application/vnd.comicbook+zip"/>
                 <data android:scheme="content" android:mimeType="application/x-cbz"/>
                 <data android:scheme="content" android:mimeType="application/zip"/>
-                <data android:scheme="file" android:mimeType="application/vnd.comicbook+zip"/>
-                <data android:scheme="file" android:mimeType="application/x-cbz"/>
-                <data android:scheme="file" android:mimeType="application/zip"/>
             </intent-filter>
             <!-- ...and as a fallback, on the literal .cbz extension for
                  managers that send application/octet-stream or some other
@@ -90,9 +90,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.cbz"/>
-                <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.cbz"/>
                 <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.cbr"/>
-                <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.cbr"/>
             </intent-filter>
             <!-- v2.9 Item 5: a CBR, by the types file managers give it. RAR
                  has no single canonical type either, and a CBR is a RAR, so
@@ -107,11 +105,6 @@
                 <data android:scheme="content" android:mimeType="application/x-rar-compressed"/>
                 <data android:scheme="content" android:mimeType="application/vnd.rar"/>
                 <data android:scheme="content" android:mimeType="application/x-rar"/>
-                <data android:scheme="file" android:mimeType="application/x-cbr"/>
-                <data android:scheme="file" android:mimeType="application/vnd.comicbook-rar"/>
-                <data android:scheme="file" android:mimeType="application/x-rar-compressed"/>
-                <data android:scheme="file" android:mimeType="application/vnd.rar"/>
-                <data android:scheme="file" android:mimeType="application/x-rar"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

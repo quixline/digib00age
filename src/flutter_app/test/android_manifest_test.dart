@@ -36,24 +36,20 @@ void main() {
     ];
 
     for (final type in types) {
-      for (final scheme in ['content', 'file']) {
-        test('$type as a $scheme link', () {
-          expect(
-              activity('OpenFileActivity'),
-              contains('<data android:scheme="$scheme" '
-                  'android:mimeType="$type"/>'));
-        });
-      }
-    }
-
-    for (final scheme in ['content', 'file']) {
-      test('by its .cbr name as a $scheme link', () {
+      test('$type as a content link', () {
         expect(
             activity('OpenFileActivity'),
-            contains('<data android:scheme="$scheme" android:mimeType="*/*" '
-                'android:pathPattern=".*\\\\.cbr"/>'));
+            contains('<data android:scheme="content" '
+                'android:mimeType="$type"/>'));
       });
     }
+
+    test('by its .cbr name as a content link', () {
+      expect(
+          activity('OpenFileActivity'),
+          contains('<data android:scheme="content" android:mimeType="*/*" '
+              'android:pathPattern=".*\\\\.cbr"/>'));
+    });
 
     test('only the screen that passes files on takes them', () {
       for (final type in types) {
@@ -67,6 +63,10 @@ void main() {
       expect(activity('OpenFileActivity'),
           contains('android:mimeType="application/vnd.comicbook+zip"'));
     });
+  });
+
+  test('no file: links are taken (v2.17 Item 9)', () {
+    expect(manifest, isNot(contains('android:scheme="file"')));
   });
 
   test('only one copy of the app can be running', () {
