@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/download_service.dart';
 import 'package:digib00age/services/issue_check.dart';
+import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/matched_links.dart';
 import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
@@ -65,6 +67,20 @@ void main() {
     expect(api.syncPayloads, isEmpty);
     expect(api.issueCalls, isEmpty);
     expect(store.dirtyItems(), hasLength(1));
+  });
+
+  test("a new server address drops only streamed issues' unsent places "
+      '(v2.17 Item 8)', () async {
+    MatchedLinks(settings.prefs).put(
+        const MatchedIssue(issueId: 21, fingerprint: 'moons', series: 'A'));
+    for (final id in [7, 8, 20, 21]) {
+      store.recordProgress(id, currentPage: 4, status: 'reading');
+    }
+    await downloads.delete(8);
+
+    SyncService.forgetStreamed(settings);
+
+    expect(store.dirtyItems().map((p) => p.issueId), unorderedEquals([7, 8, 21]));
   });
 
   test('sends each dirty item with the server field names', () async {

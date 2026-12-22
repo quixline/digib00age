@@ -8,6 +8,7 @@ import '../services/update_notice.dart';
 import '../services/diagnostic_report.dart';
 import '../services/error_log.dart';
 import '../services/settings_service.dart';
+import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -150,9 +151,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // An empty address would reach nothing: the one there was stays.
     final named = SettingsService.namesAServer(typed);
     if (named) {
+      final before = widget.settings.serverUrl;
       widget.settings.serverUrl = typed;
       // As saved, not as typed.
       widget.api.baseUrl = widget.settings.serverUrl;
+      if (before.isNotEmpty && before != widget.settings.serverUrl) {
+        SyncService.forgetStreamed(widget.settings);
+      }
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

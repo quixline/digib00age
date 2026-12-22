@@ -77,7 +77,10 @@ def sync_progress(body: SyncBatch, db: Session = Depends(get_db)):
             continue
 
         progress = _get_or_create_progress(item.issue_id, db)
-        client_ts = _parse_client_ts(item.updated_at)
+        # A device clock set ahead mustn't store a time still to come, which
+        # would keep every other device's reading from winning until it passed
+        # (v2.17 Item 8): no reading happened later than now.
+        client_ts = min(_parse_client_ts(item.updated_at), datetime.now(timezone.utc))
 
         server_ts = progress.last_read_at
         if server_ts is not None and server_ts.tzinfo is None:

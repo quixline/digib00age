@@ -40,7 +40,7 @@ class DownloadService {
       // By name, so that a download listed under another form of the same
       // path is kept.
       final listed = {
-        for (final d in _listIn(settings)) p.basename(d.localFilePath)
+        for (final d in listIn(settings)) p.basename(d.localFilePath)
       };
       await for (final entry in downloads.list(followLinks: false)) {
         if (entry is! File || listed.contains(p.basename(entry.path))) continue;
@@ -54,9 +54,10 @@ class DownloadService {
     }
   }
 
-  List<DownloadedIssue> list() => _listIn(settings);
+  List<DownloadedIssue> list() => listIn(settings);
 
-  static List<DownloadedIssue> _listIn(SettingsService settings) {
+  /// The downloads, read without a service. Throws if the list is damaged.
+  static List<DownloadedIssue> listIn(SettingsService settings) {
     final raw = settings.prefs.getStringList(_manifestKey) ?? [];
     return raw
         .map((s) => DownloadedIssue.fromJson(jsonDecode(s) as Map<String, dynamic>))

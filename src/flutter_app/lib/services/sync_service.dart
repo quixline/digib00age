@@ -8,6 +8,7 @@ import 'api_service.dart';
 import 'download_service.dart';
 import 'issue_check.dart';
 import 'matched_copies.dart';
+import 'matched_links.dart';
 import 'next_issue.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
@@ -75,6 +76,30 @@ class SyncService {
       downloads.findByIssueId(issueId) ?? _linked(issueId);
 
   static const _lastSyncedKey = 'last_synced_at';
+
+  /// Called when the server's address is changed (v2.17 Item 8). A streamed
+  /// issue's unsent place is known only by the old server's id for it: sent to
+  /// another server, it would land on whatever issue has that id there. A
+  /// download's or matched file's place stays, as it is checked before it goes.
+  /// Never throws.
+  static void forgetStreamed(SettingsService settings) {
+    try {
+      final store = SyncStore(settings.prefs);
+      final downloaded = {
+        for (final d in DownloadService.listIn(settings)) d.issueId
+      };
+      final links = MatchedLinks(settings.prefs);
+      for (final p in store.dirtyItems()) {
+        if (p.removed == null &&
+            !downloaded.contains(p.issueId) &&
+            links.find(p.issueId) == null) {
+          store.remove(p.issueId);
+        }
+      }
+    } catch (e) {
+      ErrorLog.warn('sync', "Couldn't clear unsent places after the server changed", e);
+    }
+  }
 
   DateTime? get lastSyncedAt {
     final raw = settings.prefs.getString(_lastSyncedKey);

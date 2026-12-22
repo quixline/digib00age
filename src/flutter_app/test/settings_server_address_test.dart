@@ -3,6 +3,7 @@
 import 'package:digib00age/screens/settings_screen.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/settings_service.dart';
+import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,11 +22,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester,
+      [Map<String, Object> values = const {}]) async {
     tester.view.physicalSize = const Size(1200, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    settings = await loadSettings();
+    settings = await loadSettings(values);
     api = ApiService(settings.serverUrl);
     asked = [];
     await tester.pumpWidget(MaterialApp(
@@ -111,6 +113,28 @@ void main() {
           findsOneWidget);
     });
   }
+
+  group("a streamed issue's unsent place (v2.17 Item 8)", () {
+    Future<List<int>> afterSaving(WidgetTester tester, String typed) async {
+      await show(tester, {'server_url': 'http://quixy:9800'});
+      SyncStore(settings.prefs)
+          .recordProgress(20, currentPage: 4, status: 'reading');
+      await tester.enterText(find.byType(TextField), typed);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      return [
+        for (final p in SyncStore(settings.prefs).dirtyItems()) p.issueId
+      ];
+    }
+
+    testWidgets('is dropped when the address changes', (tester) async {
+      expect(await afterSaving(tester, 'otherbox:9800'), isEmpty);
+    });
+
+    testWidgets('stays when the same address is saved again', (tester) async {
+      expect(await afterSaving(tester, 'quixy:9800/'), [20]);
+    });
+  });
 
   group('plain http outside the home network (v2.17 Item 5)', () {
     const warning = "This connection isn't encrypted";
