@@ -111,7 +111,8 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     super.initState();
     _api = ApiService(widget.settings.serverUrl);
     _localCbz = LocalCbzService();
-    _downloads = DownloadService(_api, widget.settings, _localCbz);
+    _downloads = DownloadService(_api, widget.settings, _localCbz)
+      ..forgetMissing();
     _syncStore = SyncStore(widget.settings.prefs);
     final database = SqliteDeviceLibrary();
     _deviceLibrary = widget.library ?? database;

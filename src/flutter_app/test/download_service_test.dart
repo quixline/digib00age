@@ -73,6 +73,36 @@ void main() {
     });
   });
 
+  group('a download whose file is gone (v2.17 Item 10)', () {
+    test('is taken off the list, keeping its unsent place', () async {
+      final gone = await downloads.download(7, series: 'A');
+      await downloads.download(8, series: 'B');
+      SyncStore(settings.prefs)
+          .recordProgress(7, currentPage: 2, status: 'reading');
+      File(gone.localFilePath).deleteSync();
+
+      await downloads.forgetMissing();
+
+      expect(downloads.list().map((d) => d.issueId), [8]);
+      expect(SyncStore(settings.prefs).find(7)?.removed, isNotNull);
+    });
+
+    test('is found by its name in the downloads folder too', () async {
+      final kept = await downloads.download(7, series: 'A');
+      downloads.update(DownloadedIssue(
+        issueId: 7,
+        series: 'A',
+        localFilePath: '/elsewhere/downloads/7.cbz',
+        pageCount: kept.pageCount,
+        downloadedAt: kept.downloadedAt,
+      ));
+
+      await downloads.forgetMissing();
+
+      expect(downloads.findByIssueId(7), isNotNull);
+    });
+  });
+
   test('download writes the file and records it in the manifest', () async {
     final entry = await downloads.download(7, series: 'The Foundry', number: '1');
 

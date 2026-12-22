@@ -69,6 +69,35 @@ void main() {
     expect(manifest, isNot(contains('android:scheme="file"')));
   });
 
+  group("Android's backup (v2.17 Item 10)", () {
+    const kept = [
+      '<include domain="sharedpref" path="FlutterSharedPreferences.xml"/>',
+      '<include domain="database" path="device_library.db"/>',
+    ];
+    String rules(String name) =>
+        File('android/app/src/main/res/xml/$name.xml').readAsStringSync();
+
+    test('the rules are named for both kinds of Android', () {
+      expect(manifest, contains('android:fullBackupContent="@xml/backup_rules"'));
+      expect(manifest,
+          contains('android:dataExtractionRules="@xml/data_extraction_rules"'));
+    });
+
+    test('only the settings and the device library go', () {
+      final older = rules('backup_rules');
+      final newer = rules('data_extraction_rules');
+      for (final line in kept) {
+        expect(older, contains(line));
+        // In the cloud backup and in device transfer.
+        expect(line.allMatches(newer), hasLength(2));
+      }
+      for (final text in [older, newer]) {
+        expect(RegExp('<include ').allMatches(text), hasLength(
+            text == older ? kept.length : kept.length * 2));
+      }
+    });
+  });
+
   test('only one copy of the app can be running', () {
     expect(activity('MainActivity'),
         contains('android:launchMode="singleTask"'));

@@ -64,6 +64,30 @@ class DownloadService {
         .toList();
   }
 
+  /// Takes off the list each download whose file isn't on this tablet, as
+  /// after the app's settings were restored to a new one: downloads aren't in
+  /// Android's backup (v2.17 Item 10). Each goes as a deleted download does, so
+  /// its unsent place is kept. [folder] is for tests. Never throws.
+  Future<void> forgetMissing({Directory? folder}) async {
+    try {
+      final downloads = folder ??
+          Directory(p.join(
+              (await getApplicationDocumentsDirectory()).path, 'downloads'));
+      for (final d in list()) {
+        // Looked for by name too, as the leftovers are.
+        if (File(d.localFilePath).existsSync() ||
+            File(p.join(downloads.path, p.basename(d.localFilePath)))
+                .existsSync()) {
+          continue;
+        }
+        await delete(d.issueId);
+        ErrorLog.info('download', 'Took a download whose file is gone off the list');
+      }
+    } catch (e) {
+      ErrorLog.warn('download', "Couldn't check the downloads' files", e);
+    }
+  }
+
   DownloadedIssue? findByIssueId(int issueId) {
     for (final d in list()) {
       if (d.issueId == issueId) return d;

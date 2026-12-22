@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's backup, up to Android 11 (v2.17 Item 10). Only the settings, with
+     reading places, and the device library go: downloads, the welcome guide,
+     the log and the app's copies stay on this tablet. Must match the lists in
+     data_extraction_rules.xml. -->
+<full-backup-content>
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml"/>
+    <include domain="database" path="device_library.db"/>
+</full-backup-content>

@@ -100,6 +100,20 @@ void main() {
     expect(listed, isEmpty);
   });
 
+  test('restored without its file, it is written again (v2.17 Item 10)',
+      () async {
+    final settings = await loadSettings();
+    final cbz = LocalCbzService();
+    await guide.listOnce(files, settings, cbz);
+    final listed = (await files.opened()).single;
+    File(listed.location).deleteSync();
+
+    await guide.listOnce(files, settings, cbz);
+
+    expect(File(listed.location).existsSync(), isTrue);
+    expect(await files.opened(), hasLength(1));
+  });
+
   test('a failure leaves it to be tried at the next start', () async {
     final settings = await loadSettings();
     final broken = WelcomeGuide(folder: () async => throw 'no storage');

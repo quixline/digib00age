@@ -51,7 +51,17 @@ class WelcomeGuide {
   /// throws; a failure is tried again at the next start.
   Future<void> listOnce(FileCatalogue files, SettingsService settings,
       LocalCbzService localCbz) async {
-    if (settings.welcomeGuideListed) return;
+    if (settings.welcomeGuideListed) {
+      // The file isn't in Android's backup, though its listing is: after the
+      // app is restored to a new tablet it is written again (v2.17 Item 10).
+      try {
+        final folder = await _folder();
+        if (!await File(p.join(folder.path, fileName)).exists()) {
+          await ensureFile();
+        }
+      } catch (_) {}
+      return;
+    }
     try {
       final path = await ensureFile();
       final dropped = await files.addOpened(OpenedFile(
