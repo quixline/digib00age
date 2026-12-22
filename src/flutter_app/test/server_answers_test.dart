@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'support/fakes.dart';
+
 /// A server on this machine that answers with [reply].
 Future<HttpServer> _serve(
     FutureOr<void> Function(HttpRequest request) reply) async {
@@ -264,6 +266,47 @@ void main() {
         expect(SettingsService.isUnprotectedServer(typed), isFalse,
             reason: typed);
       }
+    });
+  });
+
+  group('with no server set (v2.17 Item 6)', () {
+    test('the app has no address to talk to', () async {
+      final settings = await loadSettings();
+
+      expect(settings.serverUrl, '');
+      expect(SettingsService.namesAServer(settings.serverUrl), isFalse);
+    });
+
+    test('an address that was saved is kept', () async {
+      final settings =
+          await loadSettings({'server_url': 'http://192.168.1.10:9800'});
+
+      expect(settings.serverUrl, 'http://192.168.1.10:9800');
+    });
+
+    test('no one is asked anything', () async {
+      final asked = <Uri>[];
+      final api = ApiService('');
+      await http.runWithClient(() async {
+        expect(api.hasServer, isFalse);
+        expect(await api.checkConnection(), isFalse);
+        expect((await api.pingDetails()).reachable, isFalse);
+        expect(await api.androidUpdate(), isNull);
+        await expectLater(api.getLibrary(), throwsA(isA<NoServerSet>()));
+        await expectLater(api.downloadIssue(1), throwsA(isA<NoServerSet>()));
+        await expectLater(
+            api.syncProgress({'items': []}), throwsA(isA<NoServerSet>()));
+      }, () => MockClient((request) async {
+            asked.add(request.url);
+            return http.Response('{}', 200);
+          }));
+
+      expect(asked, isEmpty);
+    });
+
+    test('nor with only a scheme', () {
+      expect(ApiService('http://').hasServer, isFalse);
+      expect(ApiService('http://quixy:9800').hasServer, isTrue);
     });
   });
 }

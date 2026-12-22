@@ -23,7 +23,6 @@ class SettingsService {
   static const _keySuppressWelcome = 'suppress_welcome';
   static const _keyWelcomeGuideListed = 'welcome_guide_listed';
 
-  static const defaultServerUrl = 'http://192.168.1.10:9800';
   static const _validItemsPerPage = {25, 50, 75, 100};
 
   final SharedPreferences _prefs;
@@ -68,8 +67,11 @@ class SettingsService {
     themeModeNotifier.value = mode;
   }
 
+  /// The server's address, or empty if none has been set: then the app talks
+  /// to no server at all (v2.17 Item 6). There is no default address.
   String get serverUrl {
-    final raw = _prefs.getString(_keyServerUrl) ?? defaultServerUrl;
+    final raw = _prefs.getString(_keyServerUrl);
+    if (raw == null || !namesAServer(raw)) return '';
     return tidyServerUrl(raw);
   }
 

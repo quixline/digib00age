@@ -264,6 +264,17 @@ void main() {
     expect(settings.matchCheckedAt, isNull);
   });
 
+  test('with no server set, nothing is asked (v2.17 Item 6)', () async {
+    await start(downloaded([7]));
+    await folder(['a', 'b']);
+    serve();
+    api.baseUrl = '';
+
+    expect(await matcher.checkAll(), isFalse);
+
+    expect(api.matchCalls, isEmpty);
+  });
+
   test('1,200 files go in three calls', () async {
     await start(downloaded([7]));
     await folder([for (var i = 0; i < 1200; i++) 'f$i']);

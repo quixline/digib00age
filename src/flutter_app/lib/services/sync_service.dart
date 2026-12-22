@@ -128,6 +128,8 @@ class SyncService {
   /// One send of everything waiting. The flag is false if the server couldn't
   /// be talked to.
   Future<(SyncResult, bool)> _send() async {
+    // With no server set, everything waits (v2.17 Item 6).
+    if (!api.hasServer) return (SyncResult(pushed: 0, serverWon: 0, failed: 0), false);
     // Downloads, deleted ones too, are checked first: progress must never go
     // to another comic.
     for (final p in _waiting().values.toList()) {

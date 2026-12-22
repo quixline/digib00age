@@ -98,6 +98,8 @@ class MatchService {
   // Returns whether anything changed, and whether a further pass is worth
   // making.
   Future<(bool, bool)> _pass(bool all) async {
+    // With no server set, nothing is asked (v2.17 Item 6).
+    if (!api.hasServer) return (false, false);
     var changed = false;
     try {
       await forgetIfServerChanged();

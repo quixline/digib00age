@@ -23,6 +23,10 @@ class ApiService {
 
   String get apiBase => '$baseUrl/api';
 
+  /// Whether a server has been set. With none, nothing is asked of anyone: a
+  /// check says it isn't there, and a call throws [NoServerSet] (v2.17 Item 6).
+  bool get hasServer => baseUrl.contains('://') && !baseUrl.endsWith('://');
+
   /// The most an answer may hold, far past any real one (v2.17 Item 5). A
   /// bigger one is refused as it arrives, not read whole.
   static const maxAnswerBytes = 32 * 1024 * 1024;
@@ -46,6 +50,7 @@ class ApiService {
 
   Future<http.Response> _send(String method, Uri uri,
       {Map<String, String>? headers, String? body}) async {
+    if (!hasServer) throw const NoServerSet();
     final client = http.Client();
     try {
       final request = http.Request(method, uri)..followRedirects = false;
@@ -90,6 +95,7 @@ class ApiService {
   // so a LAN client like the Flutter app would read as "offline" without one
   // even with a healthy server (BUG-019).
   Future<bool> checkConnection() async {
+    if (!hasServer) return false;
     try {
       final res = await _get(Uri.parse('$apiBase/ping'))
           .timeout(const Duration(seconds: 3));
@@ -102,6 +108,7 @@ class ApiService {
   /// Whether the server answered, and the version it says it is (an older
   /// server says none). Used by the diagnostic report.
   Future<({bool reachable, String? version})> pingDetails() async {
+    if (!hasServer) return (reachable: false, version: null);
     try {
       final res = await _get(Uri.parse('$apiBase/ping'))
           .timeout(const Duration(seconds: 3));
@@ -118,6 +125,7 @@ class ApiService {
   /// the answer for `android`, or null if the server isn't reachable, is too
   /// old to know the question, or hasn't checked for updates yet.
   Future<Object?> androidUpdate() async {
+    if (!hasServer) return null;
     try {
       final res = await _get(Uri.parse('$apiBase/updates'))
           .timeout(const Duration(seconds: 3));
@@ -302,6 +310,7 @@ class ApiService {
   // It is never more than [maxDownloadBytes], nor more than the server said it
   // would send (v2.17 Item 5); the stream fails as soon as it is.
   Future<(Stream<List<int>> bytes, String extension)> downloadIssue(int issueId) async {
+    if (!hasServer) throw const NoServerSet();
     final client = http.Client();
     try {
       final res = await client.send(http.Request(
@@ -399,6 +408,14 @@ class ApiService {
       throw ApiException(res.statusCode, res.body);
     }
   }
+}
+
+/// A call made with no server set (v2.17 Item 6).
+class NoServerSet implements Exception {
+  const NoServerSet();
+
+  @override
+  String toString() => 'No server is set';
 }
 
 class ApiException implements Exception {

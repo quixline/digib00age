@@ -54,6 +54,19 @@ void main() {
     expect(service.lastSyncedAt, isNotNull);
   });
 
+  test('with no server set, nothing is sent and it all waits (v2.17 Item 6)',
+      () async {
+    store.recordProgress(7, currentPage: 4, status: 'reading');
+    api.baseUrl = '';
+
+    final outcome = await service.syncNow();
+
+    expect(outcome.pushed, 0);
+    expect(api.syncPayloads, isEmpty);
+    expect(api.issueCalls, isEmpty);
+    expect(store.dirtyItems(), hasLength(1));
+  });
+
   test('sends each dirty item with the server field names', () async {
     store.recordProgress(7, currentPage: 4, status: 'reading');
     api.onSync = (_) async => {

@@ -110,11 +110,12 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    Future<void> openSettings(WidgetTester tester) async {
+    Future<void> openSettings(WidgetTester tester,
+        {String? server = 'http://quixy:9800'}) async {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      settings = await loadSettings();
+      settings = await loadSettings({'server_url': ?server});
       final api = ApiService(settings.serverUrl);
       await tester.pumpWidget(MaterialApp(
         theme: buildDarkTheme(),
@@ -149,7 +150,25 @@ void main() {
       expect(copied, contains('Server version: 1.1.0'));
       expect(copied, contains('Downloaded for offline: 7'));
       expect(copied, isNot(contains(settings.serverUrl)));
+      expect(copied, contains('Server set: yes'));
       expect(find.textContaining('Nothing was sent anywhere'), findsOneWidget);
+    });
+
+    testWidgets('with no server set, says so and asks no one (v2.17 Item 6)',
+        (tester) async {
+      final asked = <Uri>[];
+      await http.runWithClient(() async {
+        await openSettings(tester, server: null);
+        await tester.ensureVisible(find.text('Copy diagnostic report'));
+        await tester.tap(find.text('Copy diagnostic report'));
+        await tester.pumpAndSettle();
+      }, () => MockClient((request) async {
+            asked.add(request.url);
+            return http.Response('{}', 200);
+          }));
+
+      expect(copied, contains('Server set: no'));
+      expect(asked, isEmpty);
     });
   });
 }
