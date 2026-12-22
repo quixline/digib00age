@@ -426,6 +426,8 @@ class FakeDeviceChannel {
   /// Holds up listing until completed.
   Completer<void>? holdListing;
   bool failsToRelease = false;
+  /// The folders of moves an earlier run didn't finish.
+  List<String> interrupted = const [];
 
   /// What each folder being written into already holds, by its link.
   final names = <String, List<String>>{};
@@ -473,6 +475,10 @@ class FakeDeviceChannel {
         return null;
       case 'dropFolderWrite':
         return null;
+      case 'interruptedMoves':
+        final folders = interrupted;
+        interrupted = const [];
+        return folders;
       case 'copyIntoFolder':
         if (failsToCopy) throw PlatformException(code: 'COPY_FAILED');
         final wanted = call.arguments as Map;

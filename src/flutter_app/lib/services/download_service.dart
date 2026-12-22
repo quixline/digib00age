@@ -26,7 +26,37 @@ class DownloadService {
 
   static const _manifestKey = 'downloaded_issues';
 
-  List<DownloadedIssue> list() {
+  /// Deletes what a run cut short left in the downloads folder (v2.17 Item 7):
+  /// a download that hadn't arrived, and a file no download is listed with,
+  /// such as one moved into a folder just before the app was stopped. Run
+  /// before anything is downloaded. [folder] is for tests. Never throws.
+  static Future<void> deleteLeftovers(SettingsService settings,
+      {Directory? folder}) async {
+    try {
+      final downloads = folder ??
+          Directory(p.join(
+              (await getApplicationDocumentsDirectory()).path, 'downloads'));
+      if (!await downloads.exists()) return;
+      // By name, so that a download listed under another form of the same
+      // path is kept.
+      final listed = {
+        for (final d in _listIn(settings)) p.basename(d.localFilePath)
+      };
+      await for (final entry in downloads.list(followLinks: false)) {
+        if (entry is! File || listed.contains(p.basename(entry.path))) continue;
+        try {
+          await entry.delete();
+          ErrorLog.info('download', 'Deleted a file left in the downloads folder');
+        } catch (_) {}
+      }
+    } catch (e) {
+      ErrorLog.warn('download', "Couldn't tidy the downloads folder", e);
+    }
+  }
+
+  List<DownloadedIssue> list() => _listIn(settings);
+
+  static List<DownloadedIssue> _listIn(SettingsService settings) {
     final raw = settings.prefs.getStringList(_manifestKey) ?? [];
     return raw
         .map((s) => DownloadedIssue.fromJson(jsonDecode(s) as Map<String, dynamic>))

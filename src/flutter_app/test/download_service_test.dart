@@ -27,6 +27,52 @@ void main() {
     downloads = DownloadService(api, settings, LocalCbzService());
   });
 
+  group('leftovers (v2.17 Item 7)', () {
+    test('a download cut short and an unlisted file are deleted', () async {
+      final kept = await downloads.download(7, series: 'A');
+      final folder = File(kept.localFilePath).parent;
+      final part = File(p.join(folder.path, '8.cbz.part'))..writeAsStringSync('x');
+      final moved = File(p.join(folder.path, '9.cbr'))..writeAsStringSync('x');
+
+      await DownloadService.deleteLeftovers(settings);
+
+      expect(File(kept.localFilePath).existsSync(), isTrue);
+      expect(part.existsSync(), isFalse);
+      expect(moved.existsSync(), isFalse);
+    });
+
+    test('a download is known by its name, wherever its path says it is',
+        () async {
+      final kept = await downloads.download(7, series: 'A');
+      downloads.update(DownloadedIssue(
+        issueId: 7,
+        series: 'A',
+        localFilePath: '/elsewhere/downloads/7.cbz',
+        pageCount: kept.pageCount,
+        downloadedAt: kept.downloadedAt,
+      ));
+
+      await DownloadService.deleteLeftovers(settings);
+
+      expect(File(kept.localFilePath).existsSync(), isTrue);
+    });
+
+    test('a damaged download list deletes nothing', () async {
+      final kept = await downloads.download(7, series: 'A');
+      await settings.prefs.setStringList('downloaded_issues', ['{not json']);
+
+      await DownloadService.deleteLeftovers(settings);
+
+      expect(File(kept.localFilePath).existsSync(), isTrue);
+    });
+
+    test('no downloads folder is no trouble', () async {
+      await DownloadService.deleteLeftovers(settings);
+
+      expect(Directory(p.join(docs.path, 'downloads')).existsSync(), isFalse);
+    });
+  });
+
   test('download writes the file and records it in the manifest', () async {
     final entry = await downloads.download(7, series: 'The Foundry', number: '1');
 

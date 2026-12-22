@@ -131,6 +131,19 @@ class DeviceFolders {
     }
   }
 
+  /// The folders picked for moves that an earlier run of the app didn't
+  /// finish, the first time it is asked; none after that (v2.17 Item 7).
+  /// Never throws.
+  Future<List<String>> interruptedMoves() async {
+    if (!_android) return const [];
+    try {
+      return await _channel.invokeListMethod<String>('interruptedMoves') ??
+          const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Gives up access to a folder no longer added. Never throws.
   Future<void> release(String tree) async {
     if (!_android) return;

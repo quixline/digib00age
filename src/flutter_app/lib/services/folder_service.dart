@@ -90,6 +90,19 @@ class FolderService {
       ? device.dropWrite(target.folder)
       : device.release(target.folder);
 
+  // A move cut short when the app was stopped kept its folder's access: what a
+  // finished move gives up is given up now (v2.17 Item 7). Its hidden copy is
+  // deleted as the app starts.
+  Future<void> _finishInterruptedMoves(List<AddedFolder> added) async {
+    for (final folder in await device.interruptedMoves()) {
+      if (added.any((f) => f.tree == folder)) {
+        await device.dropWrite(folder);
+      } else {
+        await device.release(folder);
+      }
+    }
+  }
+
   /// Lists a folder again, after any scan under way, which may have looked
   /// before the folder changed. Never throws.
   Future<void> relist(String tree) async {
@@ -142,6 +155,7 @@ class FolderService {
       ErrorLog.warn('folders', "Couldn't read the watched folders", e);
       return;
     }
+    await _finishInterruptedMoves(added);
     for (final folder in added) {
       await _list(folder.tree);
     }

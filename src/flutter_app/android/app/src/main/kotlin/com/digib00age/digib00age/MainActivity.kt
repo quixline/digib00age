@@ -1,6 +1,7 @@
 package com.digib00age.digib00age
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -10,6 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Collections
 
@@ -47,6 +49,14 @@ class MainActivity : FlutterActivity() {
     private val readAccess = Intent.FLAG_GRANT_READ_URI_PERMISSION
     private val writeAccess = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     private val folderAccess = readAccess or writeAccess
+    // A move under way, kept on storage so that one cut short is tidied at the
+    // next start (v2.17 Item 7): the hidden copies being written, by the link
+    // they are written through, and the folders picked for writing.
+    private val moves get() = getSharedPreferences("moves", Context.MODE_PRIVATE)
+    private val partsKey = "parts"
+    private val foldersKey = "folders"
+    // The folders of moves cut short in an earlier run, for the app to give up.
+    private var interruptedFolders: List<String> = emptyList()
 
     // BUG-017: FlutterActivity's default behavior auto-forwards any
     // ACTION_VIEW intent's data as a raw route push (Navigator.pushNamed on
@@ -64,9 +74,17 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         rarUnpacker = RarUnpacker(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
-        // Before v2.17 every added folder could be written to, and a move cut
-        // short leaves its folder so: only reading is kept.
-        Thread { dropFolderWrites() }.start()
+        // Taken before anything of this run is noted.
+        val leftovers = noted(partsKey)
+        interruptedFolders = noted(foldersKey).toList()
+        // A hidden copy left by a move cut short is deleted while its folder
+        // can still be written to. Before v2.17 every added folder could be
+        // written to, and a move cut short leaves its folder so: only reading
+        // is kept.
+        Thread {
+            deleteLeftoverCopies(leftovers)
+            dropFolderWrites()
+        }.start()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             // Every call but the two pickers is about one link or path.
             fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
@@ -123,11 +141,18 @@ class MainActivity : FlutterActivity() {
                     } catch (e: SecurityException) {
                         // It was never held.
                     }
+                    unnote(foldersKey, uri().toString())
                     null
                 }
                 "dropFolderWrite" -> inBackground(result, "RELEASE_FAILED") {
                     dropWrite(uri())
+                    unnote(foldersKey, uri().toString())
                     null
+                }
+                // Once: what the app gives up after a move cut short.
+                "interruptedMoves" -> {
+                    result.success(interruptedFolders)
+                    interruptedFolders = emptyList()
                 }
                 // v2.8 Item 6: Move to a folder.
                 "copyIntoFolder" -> inBackground(result, "COPY_FAILED") {
@@ -196,6 +221,7 @@ class MainActivity : FlutterActivity() {
             result.success(null)
             return
         }
+        if (pendingFolderWrite) note(foldersKey, tree.toString())
         inBackground(result, "PICK_FOLDER_FAILED") {
             val top = DocumentsContract.buildDocumentUriUsingTree(
                 tree, DocumentsContract.getTreeDocumentId(tree))
@@ -306,21 +332,34 @@ class MainActivity : FlutterActivity() {
                 contentResolver, folderIn(folder, folder), "application/octet-stream",
                 ".digib00age-${System.currentTimeMillis()}.part")
         ) { "Unable to create a file in the folder" }
+        note(partsKey, written.toString())
         val copy = listedAs(written, tree)
         made[copy] = written
         try {
+            val sent = MessageDigest.getInstance("SHA-256")
             source.inputStream().use { input ->
                 requireNotNull(contentResolver.openFileDescriptor(written, "w")) {
                     "Unable to write the copy"
                 }.use { descriptor ->
                     FileOutputStream(descriptor.fileDescriptor).use { output ->
-                        input.copyTo(output, 64 * 1024)
+                        val buffer = ByteArray(64 * 1024)
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            sent.update(buffer, 0, read)
+                            output.write(buffer, 0, read)
+                        }
                         output.flush()
                         // On storage before the app's own copy is deleted.
                         descriptor.fileDescriptor.sync()
                     }
                 }
             }
+            // Read back whole: the download is deleted only for a copy that
+            // is the same to the byte (v2.17 Item 7).
+            val kept = requireNotNull(contentResolver.openInputStream(written)) {
+                "Unable to read the copy"
+            }.use { sha256(it) }
+            check(kept.contentEquals(sent.digest())) { "The copy differs from the download" }
         } catch (e: Exception) {
             try {
                 deleteMade(copy)
@@ -356,6 +395,8 @@ class MainActivity : FlutterActivity() {
         val renamed = listedAs(now, treeOf(Uri.parse(link)))
         made.remove(link)
         made[renamed] = now
+        // Named, so no longer a leftover.
+        unnote(partsKey, written.toString())
         return renamed
     }
 
@@ -365,6 +406,40 @@ class MainActivity : FlutterActivity() {
             "Unable to delete the copy"
         }
         made.remove(link)
+        unnote(partsKey, written.toString())
+    }
+
+    private fun sha256(input: InputStream): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var read: Int
+        while (input.read(buffer).also { read = it } != -1) digest.update(buffer, 0, read)
+        return digest.digest()
+    }
+
+    // The links noted under [key].
+    private fun noted(key: String): Set<String> =
+        synchronized(moves) { moves.getStringSet(key, null)?.toSet() ?: emptySet() }
+
+    // Written at once, so that it is there if the app is stopped straight after.
+    private fun note(key: String, link: String) = synchronized(moves) {
+        moves.edit().putStringSet(key, noted(key) + link).commit()
+    }
+
+    private fun unnote(key: String, link: String) = synchronized(moves) {
+        if (link in noted(key)) moves.edit().putStringSet(key, noted(key) - link).commit()
+    }
+
+    // Each is tried once: one that can't be deleted, or is gone, is let go.
+    private fun deleteLeftoverCopies(leftovers: Set<String>) {
+        for (link in leftovers) {
+            try {
+                DocumentsContract.deleteDocument(contentResolver, Uri.parse(link))
+            } catch (e: Exception) {
+                // Already gone, or the folder can no longer be written to.
+            }
+            unnote(partsKey, link)
+        }
     }
 
     // What the app needs to read a picked or shared file where it is. Access is made

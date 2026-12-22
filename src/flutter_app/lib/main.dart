@@ -35,6 +35,7 @@ void main() async {
   registerLicences();
   // Pages unpacked from a CBR by a run that was cut short.
   await LocalCbzService.deleteLeftovers();
+  await DownloadService.deleteLeftovers(settings);
   runApp(Digib00ageApp(settings: settings, welcomeGuide: WelcomeGuide()));
 }
 

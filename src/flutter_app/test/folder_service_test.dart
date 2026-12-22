@@ -115,6 +115,19 @@ void main() {
       expect(android.argumentsOf('releaseFolder'), [_zines]);
       expect(android.argumentsOf('dropFolderWrite'), isEmpty);
     });
+
+    test('a move cut short is finished at the first scan (v2.17 Item 7)',
+        () async {
+      await add(_comics);
+      android.interrupted = [_comics, _zines];
+
+      await folders.scan();
+      await folders.scan();
+
+      expect(android.argumentsOf('dropFolderWrite'), [_comics]);
+      expect(android.argumentsOf('releaseFolder'), [_zines]);
+      expect(android.argumentsOf('interruptedMoves'), hasLength(2));
+    });
   });
 
   test('a folder chosen around added ones replaces them', () async {
