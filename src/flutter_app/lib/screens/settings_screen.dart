@@ -118,7 +118,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       counts: counts,
       logLines: ErrorLog.current?.recent() ?? const [],
       now: DateTime.now(),
-      hidden: [server],
+      hidden: ErrorLog.serverParts(server),
     );
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;

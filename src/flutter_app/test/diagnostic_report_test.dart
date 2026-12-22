@@ -1,4 +1,6 @@
 // The diagnostic report (v2.14 Item 10), and the Copy row in Settings.
+import 'dart:io';
+
 import 'package:digib00age/screens/settings_screen.dart';
 import 'package:digib00age/services/api_service.dart';
 import 'package:digib00age/services/app_version.dart';
@@ -152,6 +154,25 @@ void main() {
       expect(copied, isNot(contains(settings.serverUrl)));
       expect(copied, contains('Server set: yes'));
       expect(find.textContaining('Nothing was sent anywhere'), findsOneWidget);
+    });
+
+    testWidgets("the server's host on its own is kept out too (v2.17 Item 11)",
+        (tester) async {
+      final dir = Directory.systemTemp.createTempSync('digib00age_report_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      // Written before the log knew the address.
+      ErrorLog.start(dir);
+      ErrorLog.warn('sync', 'Connection refused, address = quixy, port = 50432');
+      await openSettings(tester);
+
+      await http.runWithClient(() async {
+        await tester.ensureVisible(find.text('Copy diagnostic report'));
+        await tester.tap(find.text('Copy diagnostic report'));
+        await tester.pumpAndSettle();
+      }, () => MockClient((request) async => http.Response('{"status":"ok"}', 200)));
+
+      expect(copied, contains('address = <server>, port = 50432'));
+      expect(copied, isNot(contains('quixy')));
     });
 
     testWidgets('with no server set, says so and asks no one (v2.17 Item 6)',

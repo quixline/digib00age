@@ -119,6 +119,23 @@ void main() {
     expect(text(log), isNot(contains('192.168.1.10')));
   });
 
+  test("the server's host is replaced on its own too (v2.17 Item 11)", () {
+    final log = start(
+        hidden: () => ErrorLog.serverParts('http://192.168.1.10:9800'));
+
+    ErrorLog.warn('sync', 'Connection refused, address = 192.168.1.10, port = 50432');
+    ErrorLog.warn('server', "The server at http://192.168.1.10:9800 didn't answer.");
+
+    expect(text(log), isNot(contains('192.168.1.10')));
+    expect(text(log), contains('address = <server>, port = 50432'));
+    expect(text(log), contains("The server at <server> didn't answer."));
+  });
+
+  test("the parts of the server's address", () {
+    expect(ErrorLog.serverParts('http://quixy:9800'), ['http://quixy:9800', 'quixy']);
+    expect(ErrorLog.serverParts(''), ['']);
+  });
+
   test('a secret in an address, and a password in a link, are removed', () {
     final out = ErrorLog.scrub('GET http://u:hunter2@host/x?api_key=abc123&page=2 token=zzz');
 

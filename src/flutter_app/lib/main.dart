@@ -47,7 +47,7 @@ Future<void> _startErrorLog(SettingsService settings) async {
   try {
     final folder = await getApplicationSupportDirectory();
     ErrorLog.start(Directory('${folder.path}${Platform.pathSeparator}logs'),
-        hidden: () => [settings.serverUrl]);
+        hidden: () => ErrorLog.serverParts(settings.serverUrl));
   } catch (_) {
     return; // no log; the app runs as it did
   }

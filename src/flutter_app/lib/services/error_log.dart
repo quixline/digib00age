@@ -64,6 +64,14 @@ class ErrorLog {
 
   /// Takes out what must never reach a log or a report: the server's address,
   /// and secret-looking values.
+  /// What of the server's [address] is kept out of the log and the report: the
+  /// address, and its host on its own, which a failed connection names
+  /// (v2.17 Item 11). The longer first, so that the address is replaced whole.
+  static List<String> serverParts(String address) {
+    final host = Uri.tryParse(address)?.host ?? '';
+    return [address, if (host.isNotEmpty && host != address) host];
+  }
+
   static String scrub(String text, [List<String> hidden = const []]) {
     var out = text;
     for (final secret in hidden) {
