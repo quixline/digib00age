@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { TITLES_PER_PAGE } from '../../../shared/types.ts';
 import type { ConnectionResult, ReadingMode, Settings, Theme } from '../../../shared/types.ts';
-import { Check } from '../reader/icons.tsx';
+import { isUnprotectedAddress } from '../../../../../electron_shared/server.ts';
+import { Check, Icon } from '../reader/icons.tsx';
 
 interface Choice<T> {
   value: T;
@@ -121,6 +122,19 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
             )}
             {test && !test.ok && <span class="bad">{test.message}</span>}
           </div>
+          {isUnprotectedAddress(address) && (
+            <div class="warn-note" role="note">
+              <Icon size={20}><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4.5" /><path d="M12 17.5v.01" /></Icon>
+              <div>
+                <strong>This connection isn't encrypted</strong>
+                <span>
+                  This address is on the internet and starts with http://. On a shared or public network, others could see which
+                  comics you read and change your reading places. If your server has https://, use that instead. Otherwise, keep to
+                  your home network.
+                </span>
+              </div>
+            </div>
+          )}
         </section>
 
         <div class="two-up">

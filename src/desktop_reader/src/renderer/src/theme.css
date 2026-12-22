@@ -34,6 +34,9 @@
   --dg-star: #f0c419;
   --favourite-text: #f0c419;
   --danger: #ff8a8a;
+  --warn: #ffb547;
+  --warn-tint: rgba(255, 181, 71, 0.10);
+  --warn-border: rgba(255, 181, 71, 0.55);
   --dg-flag: #ff000b;
   --dg-disc-dark: rgba(0, 0, 0, 0.62);
   --dg-disc-light: rgba(255, 255, 255, 0.6);
@@ -72,6 +75,9 @@
     --read-green: #2e9e60;
     --favourite-text: #7d6200;
     --danger: #b3261e;
+    --warn: #8a4b00;
+    --warn-tint: rgba(138, 75, 0, 0.12);
+    --warn-border: #8a4b00;
     --card-top: #d8e3ef;
     --card-bottom: #d8e3ef;
     --card-title: #14161a;

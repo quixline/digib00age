@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseServerAddress } from '../server.ts';
+import { isUnprotectedAddress, parseServerAddress } from '../server.ts';
 
 const accepted: [string, string][] = [
   ['library:9800', 'http://library:9800'], // no scheme: http, as a library on your own network is reached
@@ -60,4 +60,23 @@ test('an address with something after the port says to leave it off', () => {
 test('an address that is not one gives an example in the form people type', () => {
   const result = parseServerAddress('library 9800');
   assert.ok(!result.ok && result.reason.includes('localhost:9800'));
+});
+
+test('plain http to an address outside the home network is flagged', () => {
+  for (const typed of ['comics.example.com', 'http://comics.example.com:9800', '8.8.8.8', '172.32.0.1', '172.15.0.1', '192.169.1.1', '11.0.0.1']) {
+    assert.equal(isUnprotectedAddress(typed), true, typed);
+  }
+});
+
+test('https, this computer and the home network are not flagged', () => {
+  for (const typed of [
+    'https://comics.example.com', 'localhost', 'localhost:9800', '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.10',
+    '169.254.1.1', 'library', 'library:9800', 'nas.local', 'nas.lan', 'nas.home', 'http://[::1]:9800', 'http://[fd12::1]', 'http://[fe80::1]',
+  ]) {
+    assert.equal(isUnprotectedAddress(typed), false, typed);
+  }
+});
+
+test('an address that is not valid is not flagged', () => {
+  for (const typed of ['', '   ', 'ftp://example.com', 'example.com/path']) assert.equal(isUnprotectedAddress(typed), false, typed);
 });

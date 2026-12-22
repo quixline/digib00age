@@ -149,7 +149,7 @@ export const TOPICS: Topic[] = [
     blocks: [
       {
         ul: [
-          '**Server address**, with **Test connection**. Applies when you press Save.',
+          '**Server address**, with **Test connection**. Applies when you press Save. A server away from your home network that starts with `http://` shows a warning, because that connection isn’t encrypted; use `https://` if your server has it.',
           '**Theme**: Auto, Light or Dark.',
           '**Reading mode**: Scroll or Page.',
           '**Titles per page**: 25, 50, 75 or 100.',
