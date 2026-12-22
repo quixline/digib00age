@@ -3,6 +3,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -217,6 +220,32 @@ void main() {
       expect(io.open, isEmpty);
       expect(() => service.readPage(_link, 0),
           throwsA(isA<FileSystemException>()));
+    });
+
+    test('stays open until a page being read from it is done (v2.17 Item 1)',
+        () async {
+      final big = Uint8List(LocalCbzService.inlinePageBytes + 1);
+      final archive = Archive()..addFile(ArchiveFile('p1.jpg', big.length, big));
+      android.files[_link] = ZipEncoder().encode(archive)!;
+      final release = Completer<void>();
+      final reader = LocalCbzService(
+          descriptors: io,
+          onAndroid: true,
+          pageReader: <R>(R Function() work) async {
+            await release.future;
+            return work();
+          });
+      await reader.open(_link);
+      final reading = reader.readPageAsync(_link, 0);
+
+      reader.close(_link);
+      await pumpEventQueue();
+      expect(io.open, hasLength(1), reason: 'closed under the read');
+
+      release.complete();
+      expect(await reading, hasLength(big.length));
+      await pumpEventQueue();
+      expect(io.open, isEmpty);
     });
 
     test('closed while still opening, is closed when it arrives', () async {

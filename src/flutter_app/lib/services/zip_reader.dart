@@ -10,7 +10,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show BZip2Decoder;
+import 'package:archive/archive.dart'
+    show BZip2Decoder, InputStream, OutputStream, BIG_ENDIAN, getCrc32;
+
+import 'archive_listing.dart';
 
 const _endSignature = 0x06054b50;
 const _zip64LocatorSignature = 0x07064b50;
@@ -118,11 +121,35 @@ List<ZipEntry> readZipEntries(ZipSource source) => source.withBytes((file) {
       return _parseListing(_read(file, offset, size), count);
     });
 
-/// The unpacked contents of [entry] in the zip in [source].
+/// The largest page that is unpacked, as on the desktop (v2.17 Item 1). A real
+/// page is a few megabytes; a bigger one is refused before anything is
+/// unpacked.
+const maxPageBytes = 128 * 1024 * 1024;
+
+// The most a page of [size] bytes can take packed: deflate's worst case, with
+// room to spare. More than this isn't a page of that size. The desktop's rule.
+int _packedLimit(int size) => size + (size + 63) ~/ 64 + 1024;
+
+/// The unpacked contents of [entry] in the zip in [source]. Never more than the
+/// size the list gives, and only if it matches the list's checksum: anything
+/// else is [UnreadableReason.damaged] (v2.17 Item 1). A page over
+/// [maxPageBytes] is [UnreadableReason.tooLarge].
 Uint8List readZipEntry(ZipSource source, ZipEntry entry) =>
     source.withBytes((file) {
       if (entry._flags & 0x1 != 0) {
-        throw const FormatException('Password-protected archives aren\'t supported');
+        throw ArchiveUnreadable(UnreadableReason.passwordProtected);
+      }
+      if (entry._method != 0 && entry._method != 8 && entry._method != 12) {
+        throw ArchiveUnreadable(UnreadableReason.notSupported);
+      }
+      if (entry.size > maxPageBytes) {
+        throw ArchiveUnreadable(UnreadableReason.tooLarge);
+      }
+      final stored = entry._method == 0;
+      if (stored
+          ? entry._compressedSize != entry.size
+          : entry._compressedSize > _packedLimit(entry.size)) {
+        throw ArchiveUnreadable(UnreadableReason.damaged);
       }
       final header = _read(file, entry._offset, 30);
       _expect(header, 0, _entrySignature);
@@ -133,18 +160,79 @@ Uint8List readZipEntry(ZipSource source, ZipEntry entry) =>
       final data = Uint8List.sublistView(
           _read(file, dataStart, entry._compressedSize));
 
-      switch (entry._method) {
-        case 0:
-          return data;
-        case 8:
-          return _bytes(ZLibDecoder(raw: true).convert(data));
-        case 12:
-          return _bytes(BZip2Decoder().decodeBytes(data));
-        default:
-          throw FormatException(
-              'Unsupported compression method ${entry._method}');
+      final page = switch (entry._method) {
+        0 => data,
+        8 => _inflate(data, entry.size),
+        _ => _unBzip2(data, entry.size),
+      };
+      if (page.length != entry.size || getCrc32(page) != entry.crc32) {
+        throw ArchiveUnreadable(UnreadableReason.damaged);
       }
+      return page;
     });
+
+// Deflate, a piece at a time, stopping as soon as there is more than [limit].
+Uint8List _inflate(Uint8List data, int limit) {
+  final filter = RawZLibFilter.inflateFilter(raw: true);
+  final out = BytesBuilder(copy: false);
+  void take({required bool end}) {
+    for (List<int>? piece;
+        (piece = filter.processed(flush: !end, end: end)) != null;) {
+      out.add(piece!);
+      if (out.length > limit) {
+        throw ArchiveUnreadable(UnreadableReason.damaged);
+      }
+    }
+  }
+
+  try {
+    const chunk = 64 * 1024;
+    for (var at = 0; at < data.length; at += chunk) {
+      filter.process(data, at, math.min(at + chunk, data.length));
+      take(end: false);
+    }
+    take(end: true);
+  } on ArchiveUnreadable {
+    rethrow;
+  } catch (_) {
+    // The decoder's own complaint about a broken stream.
+    throw ArchiveUnreadable(UnreadableReason.damaged);
+  }
+  return out.takeBytes();
+}
+
+Uint8List _unBzip2(Uint8List data, int limit) {
+  final out = _CappedOutput(limit);
+  try {
+    BZip2Decoder().decodeBuffer(InputStream(data, byteOrder: BIG_ENDIAN),
+        output: out);
+  } on ArchiveUnreadable {
+    rethrow;
+  } catch (_) {
+    throw ArchiveUnreadable(UnreadableReason.damaged);
+  }
+  return Uint8List.sublistView(out.getBytes() as Uint8List);
+}
+
+/// An output that refuses to grow past [limit] bytes.
+class _CappedOutput extends OutputStream {
+  _CappedOutput(this.limit) : super(size: math.max(limit, 1));
+  final int limit;
+
+  @override
+  void writeByte(int value) {
+    if (length >= limit) throw ArchiveUnreadable(UnreadableReason.damaged);
+    super.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, [int? len]) {
+    if (length + (len ?? bytes.length) > limit) {
+      throw ArchiveUnreadable(UnreadableReason.damaged);
+    }
+    super.writeBytes(bytes, len);
+  }
+}
 
 ByteData _read(ZipBytes file, int start, int count) {
   if (start < 0 || count < 0 || start + count > file.length) {
@@ -156,9 +244,6 @@ ByteData _read(ZipBytes file, int start, int count) {
   }
   return ByteData.sublistView(bytes);
 }
-
-Uint8List _bytes(List<int> data) =>
-    data is Uint8List ? data : Uint8List.fromList(data);
 
 void _expect(ByteData data, int at, int signature) {
   if (data.getUint32(at, Endian.little) != signature) {

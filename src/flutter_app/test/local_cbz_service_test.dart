@@ -1,14 +1,18 @@
 // Reading a CBZ from storage a page at a time (BUG-066), across the kinds of zip
 // file a comic can be.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import 'support/zip_builder.dart';
 
 /// What each fixture below holds: two pages, a folder entry and a text file.
 final _one = utf8.encode('one ' * 40);
@@ -158,7 +162,10 @@ void main() {
     bytes.setAll(at, utf8.encode('ONE'));
     File(path).writeAsBytesSync(bytes);
 
-    expect(utf8.decode(service.readPage(path, 0)), startsWith('ONE one'));
+    // Changed, it no longer matches its checksum (v2.17 Item 1).
+    expect(() => service.readPage(path, 0),
+        throwsA(isA<ArchiveUnreadable>()
+            .having((e) => e.reason, 'reason', UnreadableReason.damaged)));
   });
 
   test('only recently read pages are kept in memory', () {
@@ -179,6 +186,85 @@ void main() {
     final first = service.readPage(path, 0);
     expect(identical(first, read[0]), isFalse, reason: 'page 0 should have been let go');
     expect(first[0], 0);
+  });
+
+  group('a page read for the reader (v2.17 Item 1)', () {
+    // A small page and one past the size read on another thread.
+    String twoSizes() {
+      final big = Uint8List(LocalCbzService.inlinePageBytes + 1)..[5] = 9;
+      final archive = Archive()
+        ..addFile(ArchiveFile('1.jpg', _one.length, _one))
+        ..addFile(ArchiveFile('2.jpg', big.length, big));
+      return write(ZipEncoder().encode(archive)!);
+    }
+
+    test('a big page is read on another thread, a small one at once',
+        () async {
+      final away = <int>[];
+      final reader = LocalCbzService(pageReader: <R>(R Function() work) async {
+        away.add(1);
+        return work();
+      });
+      addTearDown(reader.clear);
+      final path = twoSizes();
+
+      expect(await reader.readPageAsync(path, 0), _one);
+      expect(away, isEmpty);
+      final big = await reader.readPageAsync(path, 1);
+      expect(big[5], 9);
+      expect(away, hasLength(1));
+
+      // Kept, as a page read at once is.
+      expect(identical(await reader.readPageAsync(path, 1), big), isTrue);
+      expect(away, hasLength(1));
+    });
+
+    test('really goes to another thread', () async {
+      final path = twoSizes();
+
+      final big = await service.readPageAsync(path, 1);
+
+      expect(big, hasLength(LocalCbzService.inlinePageBytes + 1));
+      expect(big[5], 9);
+    });
+
+    test('a page past the end is a range error', () async {
+      final path = twoSizes();
+
+      expect(service.readPageAsync(path, 2), throwsRangeError);
+    });
+
+    test('a damaged big page says so', () async {
+      final big = Uint8List(LocalCbzService.inlinePageBytes + 1);
+      final path = write(buildZip([
+        RawEntry.of('1.jpg', big, crc32: 12345),
+      ]));
+
+      expect(
+          service.readPageAsync(path, 0),
+          throwsA(isA<ArchiveUnreadable>()
+              .having((e) => e.reason, 'reason', UnreadableReason.damaged)));
+    });
+
+    test('a page read after another comic is opened isn\'t kept for it',
+        () async {
+      final release = Completer<void>();
+      final reader = LocalCbzService(pageReader: <R>(R Function() work) async {
+        await release.future;
+        return work();
+      });
+      addTearDown(reader.clear);
+      final first = twoSizes();
+      final reading = reader.readPageAsync(first, 1);
+      final second = write(_encoded(compress: true), 'other.cbz');
+      reader.listPages(second);
+
+      release.complete();
+      await reading;
+
+      expect(reader.readPage(second, 0), _one);
+      expect(reader.listPages(second), ['a/001.jpg', 'b/002.png']);
+    });
   });
 
   test('Mac junk files are not pages', () {

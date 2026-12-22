@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'archive_listing.dart';
 import 'file_catalogue.dart';
 import 'local_cbz_service.dart';
+import 'read_attempts.dart';
 import 'error_log.dart';
 
 /// A small PNG of a page, for a card.
@@ -40,13 +41,15 @@ class FileDetailsReader {
     this._coverDir,
     this._thumbnail = _shrink,
     this._background,
-  });
+    ReadAttempts? attempts,
+  }) : _attempts = attempts ?? ReadAttempts();
 
   final LocalCbzService localCbz;
   final FileCatalogue files;
   final Directory? _coverDir;
   final Thumbnailer _thumbnail;
   final Background? _background;
+  final ReadAttempts _attempts;
 
   // Files whose cover couldn't be made, so they aren't re-read every time.
   final _noCover = <String>{};
@@ -93,16 +96,29 @@ class FileDetailsReader {
         _unreadable.remove(location);
         return saved;
       }
-      final facts = await inspect(location);
-      _unreadable.remove(location);
-      // A CBR's cover has to be unpacked, which is done here, not where the
-      // list was read (v2.9 Item 5).
-      var page = facts.cover;
-      final item = facts.coverItem;
-      if (page == null && item != null) {
-        page = await localCbz.unpackCover(location, item);
+      // A file whose reads keep being cut short is left alone (v2.17 Item 1).
+      if (!await _attempts.mayRead(location, stamp, size)) {
+        ErrorLog.warn('files', 'Left a comic alone: reading it stopped the app');
+        _unreadable[location] = UnreadableReason.damaged;
+        return null;
       }
-      final cover = await _saveCover(facts.fingerprint, page);
+      await _attempts.starting(location, stamp, size);
+      final ComicFacts facts;
+      String? cover;
+      try {
+        facts = await inspect(location);
+        // A CBR's cover has to be unpacked, which is done here, not where the
+        // list was read (v2.9 Item 5).
+        var page = facts.cover;
+        final item = facts.coverItem;
+        if (page == null && item != null) {
+          page = await localCbz.unpackCover(location, item);
+        }
+        cover = await _saveCover(facts.fingerprint, page);
+      } finally {
+        await _attempts.finished(location);
+      }
+      _unreadable.remove(location);
       if (cover == null) _noCover.add(location);
       final details = FileDetails(
         location: location,

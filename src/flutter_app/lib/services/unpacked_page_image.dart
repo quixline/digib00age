@@ -1,5 +1,6 @@
-// A page of a CBR as an image that waits for the page to be unpacked (v2.9
-// Item 4). A CBZ's pages are read at once and need none of this.
+// A page of a comic on this device as an image that waits for its bytes: a
+// CBR's page while it is unpacked (v2.9 Item 4), a big CBZ page while it is
+// read on another thread (v2.17 Item 1).
 import 'dart:async';
 import 'dart:ui' as ui;
 

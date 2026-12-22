@@ -51,6 +51,11 @@ const _wording = {
         'tell comics apart.',
     _convert,
   ),
+  UnreadableReason.tooLarge: UnreadableWording(
+    'Too large',
+    'This comic has a page too large to open, or would need more than 4 GB of '
+        'space while it is read.',
+  ),
 };
 
 UnreadableWording wordingFor(UnreadableReason reason) => _wording[reason]!;

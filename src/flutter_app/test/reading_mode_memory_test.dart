@@ -28,6 +28,10 @@ class _Pages extends LocalCbzService {
 
   @override
   Uint8List readPage(String filePath, int index) => png;
+
+  @override
+  Future<Uint8List> readPageAsync(String filePath, int index) async =>
+      readPage(filePath, index);
 }
 
 /// Issue 1 is followed by issue 2. One page each, so the first page is the last.

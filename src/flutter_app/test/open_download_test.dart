@@ -32,6 +32,10 @@ class _Pages extends LocalCbzService {
   Uint8List readPage(String filePath, int index) => png;
 
   @override
+  Future<Uint8List> readPageAsync(String filePath, int index) async =>
+      readPage(filePath, index);
+
+  @override
   String fingerprint(String filePath) => 'these pages';
 }
 

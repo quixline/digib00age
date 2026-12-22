@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_cbz_service.dart';
@@ -518,11 +517,6 @@ class LocalComicPageViewState extends State<LocalComicPageView>
 
   // ── Builders ──────────────────────────────────────────────────────────────
 
-  // Reads each page's bytes on demand rather than holding the whole issue's
-  // worth of decoded images at once — see reader_screen.dart's
-  // LocalReaderScreen._load() for why (BUG-020, archive/bugs-fixed-archive.md).
-  Uint8List _pageAt(int index) => widget.localCbz.readPage(widget.filePath, index);
-
   // Flutter decodes Image.memory at the source image's full native
   // resolution by default. Local CBZ scans can run well past the device's
   // own display resolution (e.g. this fix was written against a 1988x3056px
@@ -553,14 +547,15 @@ class LocalComicPageViewState extends State<LocalComicPageView>
 
   Widget _buildContent(BuildContext context) {
     final cacheWidth = _cacheWidth(context);
-    // A CBR's pages are unpacked first, so each waits for its page (v2.9
-    // Item 4); a CBZ's are in hand at once.
-    final unpacked = widget.localCbz.pagesAreAsync(widget.filePath);
+    // Each page's bytes are read when it is wanted, rather than holding the
+    // whole issue's worth of decoded images at once — see reader_screen.dart's
+    // LocalReaderScreen._load() for why (BUG-020). A CBR's pages are unpacked
+    // first (v2.9 Item 4), and a big CBZ page is read on another thread, so
+    // every page is waited for and none holds up the screen (v2.17 Item 1).
     final actual = currentFit == ReaderFit.actual;
     ImageProvider pageImage(int i) {
-      final ImageProvider source = unpacked
-          ? UnpackedPageImage(widget.localCbz, widget.filePath, i)
-          : MemoryImage(_pageAt(i));
+      final ImageProvider source =
+          UnpackedPageImage(widget.localCbz, widget.filePath, i);
       // Actual size needs the picture's own pixels.
       return actual ? source : ResizeImage(source, width: cacheWidth);
     }

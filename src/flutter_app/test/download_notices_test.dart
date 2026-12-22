@@ -28,6 +28,10 @@ class _Pages extends LocalCbzService {
 
   @override
   Uint8List readPage(String filePath, int index) => png;
+
+  @override
+  Future<Uint8List> readPageAsync(String filePath, int index) async =>
+      readPage(filePath, index);
 }
 
 /// Records the requests to change a download; the real ones write files and are

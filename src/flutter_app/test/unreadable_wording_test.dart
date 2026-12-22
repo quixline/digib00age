@@ -37,6 +37,13 @@ void main() {
             'to tell comics apart.',
         _convert,
       ),
+      // v2.17 Item 1: not from the mock-up; the desktop's words, for Tez's look.
+      UnreadableReason.tooLarge: (
+        'Too large',
+        'This comic has a page too large to open, or would need more than 4 GB '
+            'of space while it is read.',
+        null,
+      ),
       UnreadableReason.notSupported: (
         "Can't be read",
         "This file isn't a kind of comic archive the app can read.",

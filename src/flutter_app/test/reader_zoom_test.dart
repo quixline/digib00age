@@ -152,6 +152,10 @@ class _Pages extends LocalCbzService {
 
   @override
   Uint8List readPage(String filePath, int index) => _pages[index];
+
+  @override
+  Future<Uint8List> readPageAsync(String filePath, int index) async =>
+      readPage(filePath, index);
 }
 
 class _ReaderApi extends FakeApi {

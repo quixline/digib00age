@@ -167,6 +167,14 @@ ComicFacts Function() _pathFacts(String path) =>
 ComicFacts Function() _descriptorFacts(int fd, Descriptors io) =>
     () => _factsFrom(FdSource(fd, io), io.length(fd));
 
+// A page of a CBZ, read on another thread (v2.17 Item 1). The same rule as
+// above: nothing goes with it but what it needs.
+Uint8List Function() _pathPage(String path, ZipEntry entry) =>
+    () => readZipEntry(FileZipSource(path), entry);
+
+Uint8List Function() _descriptorPage(int fd, Descriptors io, ZipEntry entry) =>
+    () => readZipEntry(FdSource(fd, io), entry);
+
 /// Whether a comic's location is a link Android hands over, which has to be
 /// opened before it is read, rather than a path.
 bool isContentLink(String location) => location.startsWith('content://');
@@ -199,6 +207,8 @@ class _Held {
   final Future<FdSource> pending;
   FdSource? source;
   var count = 0;
+  // Pages being read from it on another thread, which it stays open for.
+  final reads = <Future<void>>{};
 }
 
 class LocalCbzService {
@@ -208,9 +218,12 @@ class LocalCbzService {
     bool? onAndroid,
     this._unpacker,
     this._pagesFolder,
+    this._pageReader = _isolate,
   }) : _android = onAndroid ?? Platform.isAndroid;
 
   final Descriptors _descriptors;
+  // Where a CBZ page too big to read at once is read.
+  final Background _pageReader;
   final bool _android;
   final _held = <String, _Held>{};
 
@@ -313,8 +326,12 @@ class LocalCbzService {
     if (held == null || --held.count > 0) return;
     _held.remove(location);
     if (_cachedPath == location) clear();
-    // It may still be on its way.
-    held.pending.then((source) => source.close(), onError: (Object _) {});
+    // It may still be on its way, or have pages being read from it: once
+    // closed, its number can be given to another file.
+    held.pending.then((source) async {
+      await Future.wait(held.reads.toList());
+      source.close();
+    }, onError: (Object _) {});
   }
 
   /// Lets go of a file that is no longer needed: gives up lasting access to a
@@ -454,6 +471,11 @@ class LocalCbzService {
   bool pagesAreAsync(String filePath) =>
       _cachedPath == filePath && _rarItems != null;
 
+  /// A CBZ page bigger than this is read on another thread, so that the screen
+  /// never waits for it (v2.17 Item 1). A smaller one takes no longer to read
+  /// than to hand over.
+  static const inlinePageBytes = 1024 * 1024;
+
   Future<RarPages> _rarFor(String filePath) =>
       _rarMaking ??= _makeRar(filePath);
 
@@ -517,24 +539,58 @@ class LocalCbzService {
     if (_rarItems != null) {
       throw StateError("A CBR's pages are unpacked first: use readPageAsync");
     }
-    var page = _pages.remove(index);
-    if (page == null) {
-      page = readZipEntry(_source(filePath), _entries[_names[index]]!);
-      _heldBytes += page.length;
-    }
+    final held = _pages.remove(index);
+    if (held != null) return _pages[index] = held;
+    return _keep(index, readZipEntry(_source(filePath), _entries[_names[index]]!));
+  }
+
+  // Holds [page] as the most recently read, letting go of the oldest.
+  Uint8List _keep(int index, Uint8List page) {
+    final old = _pages.remove(index);
+    if (old != null) _heldBytes -= old.length;
     _pages[index] = page;
+    _heldBytes += page.length;
     while (_heldBytes > _pageCacheBytes && _pages.length > 1) {
       _heldBytes -= _pages.remove(_pages.keys.first)!.length;
     }
     return page;
   }
 
-  /// A page's bytes, whatever the kind of comic. A CBR's page is waited for
-  /// while it is unpacked (with the next few, in one go); one that can't be
-  /// unpacked throws [PageUnavailable].
+  // A CBZ page, read on another thread if it is big.
+  Future<Uint8List> _readZipPage(String filePath, int index) async {
+    RangeError.checkValidIndex(index, _names, 'page');
+    final held = _pages[index];
+    final entry = _entries[_names[index]]!;
+    if (held != null || entry.size <= inlinePageBytes) {
+      return readPage(filePath, index);
+    }
+    final Future<Uint8List> reading;
+    if (isContentLink(filePath)) {
+      final open = _held[filePath];
+      final source = open?.source;
+      if (source == null) {
+        throw FileSystemException("The file isn't open", filePath);
+      }
+      reading = _pageReader(
+          _descriptorPage(source.descriptor, _descriptors, entry));
+      final done = reading.then<void>((_) {}, onError: (Object _) {});
+      open!.reads.add(done);
+      done.whenComplete(() => open.reads.remove(done));
+    } else {
+      reading = _pageReader(_pathPage(filePath, entry));
+    }
+    final page = await reading;
+    // The comic may have been closed, or another opened, while it was read.
+    return _cachedPath == filePath ? _keep(index, page) : page;
+  }
+
+  /// A page's bytes, whatever the kind of comic, as the reader shows them. A
+  /// CBR's page is waited for while it is unpacked (with the next few, in one
+  /// go); one that can't be unpacked throws [PageUnavailable]. A big CBZ page is
+  /// read on another thread.
   Future<Uint8List> readPageAsync(String filePath, int index) async {
     _loadList(filePath);
-    if (_rarItems == null) return readPage(filePath, index);
+    if (_rarItems == null) return _readZipPage(filePath, index);
     RangeError.checkValidIndex(index, _names, 'page');
     final rar = await _rarFor(filePath);
     return rar.page(index);

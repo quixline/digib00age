@@ -86,6 +86,7 @@ void main() {
         'multiPart',
         'solidRar4',
         'noChecksums',
+        'tooLarge',
       ]);
     });
   });

@@ -1,5 +1,7 @@
 // Reading a file's size, pages, fingerprint and cover for its card
 // (v2.8 Item 2).
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,6 +9,7 @@ import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/read_attempts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -45,6 +48,7 @@ void main() {
         return Uint8List.fromList([...page, 0]);
       },
       background: _inline,
+      attempts: ReadAttempts(File(p.join(dir.path, 'attempts.json'))),
     );
   });
 
@@ -67,6 +71,83 @@ void main() {
     expect(File(details.coverPath!).readAsBytesSync(),
         [...'page 1'.codeUnits, 0]);
     expect(files.known[_link]!.coverPath, details.coverPath);
+  });
+
+  group('a file whose read stopped the app (v2.17 Item 1)', () {
+    late File list;
+    FileDetailsReader fresh() => FileDetailsReader(localCbz, files,
+        coverDir: Directory(p.join(dir.path, 'covers')),
+        thumbnail: (page) async => Uint8List.fromList(page),
+        background: _inline,
+        attempts: ReadAttempts(list));
+
+    // As if the app had been stopped part-way through reading it [times].
+    Future<void> cutShort(String location, int times,
+        {int? stamp, int? size}) async {
+      for (var i = 0; i < times; i++) {
+        await ReadAttempts(list).starting(location, stamp, size);
+      }
+    }
+
+    setUp(() => list = File(p.join(dir.path, 'reading.json')));
+
+    test('is read again once', () async {
+      await cutShort(_link, 1, stamp: 5);
+
+      expect(await fresh().read(_link, stamp: 5), isNotNull);
+    });
+
+    test('is left alone once it has stopped the app twice', () async {
+      await cutShort(_link, 2, stamp: 5);
+      final reader = fresh();
+
+      expect(await reader.read(_link, stamp: 5), isNull);
+      expect(reader.unreadableReason(_link), UnreadableReason.damaged);
+      expect(opens(), 0, reason: 'not even opened');
+    });
+
+    test('is read again once it has changed', () async {
+      await cutShort(_link, 2, stamp: 5);
+
+      expect(await fresh().read(_link, stamp: 6), isNotNull);
+      expect(await fresh().read(_link, stamp: 6, size: 1), isNotNull);
+    });
+
+    test('a read that finishes leaves nothing noted', () async {
+      final path = copyOnDisk(cbzBytes());
+      await cutShort(path, 1, stamp: 1);
+      await fresh().read(path, stamp: 1);
+      await fresh().read(_link);
+
+      // Nor does one that fails.
+      await fresh().read(copyOnDisk([1, 2, 3], 'junk.cbz'));
+
+      expect(jsonDecode(list.readAsStringSync()), isEmpty);
+    });
+
+    test('a damaged list of reads is started again', () async {
+      list.writeAsStringSync('{"content://docs/comic": {"tri');
+
+      expect(await fresh().read(_link), isNotNull);
+    });
+
+    test('is noted before it is read', () async {
+      final noted = Completer<Object?>();
+      final reader = FileDetailsReader(localCbz, files,
+          coverDir: Directory(p.join(dir.path, 'covers')),
+          thumbnail: (page) async {
+            noted.complete(jsonDecode(list.readAsStringSync()));
+            return Uint8List.fromList(page);
+          },
+          background: _inline,
+          attempts: ReadAttempts(list));
+
+      await reader.read(_link, stamp: 3);
+
+      expect(await noted.future, {
+        _link: {'stamp': 3, 'size': null, 'tries': 1},
+      });
+    });
   });
 
   test('a path is read the same way', () async {

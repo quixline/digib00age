@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:digib00age/widgets/comic_page_view.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/unpacked_page_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,10 @@ class _Downloaded extends LocalCbzService {
 
   @override
   Uint8List readPage(String filePath, int index) => pages[index];
+
+  @override
+  Future<Uint8List> readPageAsync(String filePath, int index) async =>
+      readPage(filePath, index);
 }
 
 /// Holds the current page and mode the way the reader screens do.
@@ -149,8 +154,7 @@ class Reader {
     final provider = (image.image as ResizeImage).imageProvider;
     return switch (provider) {
       _Streamed(:final page) => page,
-      MemoryImage(:final bytes) =>
-        service.pages.indexWhere((p) => identical(p, bytes)),
+      UnpackedPageImage(:final index) => index,
       _ => -1,
     };
   }

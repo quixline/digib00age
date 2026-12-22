@@ -60,6 +60,10 @@ enum UnreadableReason {
 
   /// A page has no CRC-32, which a fingerprint needs (RAR5 with BLAKE2).
   noChecksums,
+
+  /// A page is bigger than the reader unpacks, or all of them together would
+  /// take more room than it gives a comic (v2.17 Items 1 and 3).
+  tooLarge,
 }
 
 const _messages = {
@@ -69,6 +73,7 @@ const _messages = {
   UnreadableReason.multiPart: 'The archive is one part of a multi-part set',
   UnreadableReason.solidRar4: 'The archive is a solid RAR4',
   UnreadableReason.noChecksums: 'The archive has no CRC-32 checksums',
+  UnreadableReason.tooLarge: 'The archive has pages too large to open',
 };
 
 /// An archive that can't be read, and the reason.
