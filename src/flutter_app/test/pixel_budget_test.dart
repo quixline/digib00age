@@ -12,6 +12,7 @@ import 'package:digib00age/widgets/comic_page_view.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fakes.dart';
 import 'support/png_builder.dart';
 
 /// A comic on the device whose every page is [page].
@@ -130,7 +131,10 @@ void main() {
   });
 
   group('a page from the server', () {
-    test('has the limit', () {
+    test('has the limit', () async {
+      // Its cache makes a folder.
+      await useTempDocumentsDir();
+
       expect(serverPage('http://server/page/1'), isA<PixelBudgetImage>());
     });
 

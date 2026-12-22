@@ -25,6 +25,11 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color favouriteGold;
   final Color favouriteText;
 
+  // A warning notice: its words and icon, what is behind it, and its edge.
+  final Color warn;
+  final Color warnTint;
+  final Color warnBorder;
+
   // The library's card face (cover cards, folder tiles, list rows).
   final Color cardTop;
   final Color cardBottom;
@@ -58,6 +63,9 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.readGreen,
     required this.favouriteGold,
     required this.favouriteText,
+    required this.warn,
+    required this.warnTint,
+    required this.warnBorder,
     required this.cardTop,
     required this.cardBottom,
     required this.cardTitle,
@@ -90,6 +98,9 @@ class AppColors extends ThemeExtension<AppColors> {
     readGreen: Color(0xFF3FB877),
     favouriteGold: Color(0xFFF0C419),
     favouriteText: Color(0xFFF0C419),
+    warn: Color(0xFFFFB547),
+    warnTint: Color(0x1AFFB547),
+    warnBorder: Color(0x8CFFB547),
     cardTop: Color(0xFF1B2028),
     cardBottom: Color(0xFF12161D),
     cardTitle: Color(0xFFF3ECE0),
@@ -120,6 +131,9 @@ class AppColors extends ThemeExtension<AppColors> {
     readGreen: Color(0xFF2E9E60),
     favouriteGold: Color(0xFFF0C419),
     favouriteText: Color(0xFF7D6200),
+    warn: Color(0xFF8A4B00),
+    warnTint: Color(0x1F8A4B00),
+    warnBorder: Color(0xFF8A4B00),
     cardTop: Color(0xFFD8E3EF),
     cardBottom: Color(0xFFD8E3EF),
     cardTitle: Color(0xFF14161A),
@@ -153,6 +167,9 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? readGreen,
     Color? favouriteGold,
     Color? favouriteText,
+    Color? warn,
+    Color? warnTint,
+    Color? warnBorder,
     Color? cardTop,
     Color? cardBottom,
     Color? cardTitle,
@@ -180,6 +197,9 @@ class AppColors extends ThemeExtension<AppColors> {
       readGreen: readGreen ?? this.readGreen,
       favouriteGold: favouriteGold ?? this.favouriteGold,
       favouriteText: favouriteText ?? this.favouriteText,
+      warn: warn ?? this.warn,
+      warnTint: warnTint ?? this.warnTint,
+      warnBorder: warnBorder ?? this.warnBorder,
       cardTop: cardTop ?? this.cardTop,
       cardBottom: cardBottom ?? this.cardBottom,
       cardTitle: cardTitle ?? this.cardTitle,
@@ -212,6 +232,9 @@ class AppColors extends ThemeExtension<AppColors> {
       readGreen: Color.lerp(readGreen, other.readGreen, t)!,
       favouriteGold: Color.lerp(favouriteGold, other.favouriteGold, t)!,
       favouriteText: Color.lerp(favouriteText, other.favouriteText, t)!,
+      warn: Color.lerp(warn, other.warn, t)!,
+      warnTint: Color.lerp(warnTint, other.warnTint, t)!,
+      warnBorder: Color.lerp(warnBorder, other.warnBorder, t)!,
       cardTop: Color.lerp(cardTop, other.cardTop, t)!,
       cardBottom: Color.lerp(cardBottom, other.cardBottom, t)!,
       cardTitle: Color.lerp(cardTitle, other.cardTitle, t)!,

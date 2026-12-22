@@ -111,4 +111,42 @@ void main() {
           findsOneWidget);
     });
   }
+
+  group('plain http outside the home network (v2.17 Item 5)', () {
+    const warning = "This connection isn't encrypted";
+
+    testWidgets('is warned about as it is typed', (tester) async {
+      await show(tester);
+
+      await tester.enterText(find.byType(TextField), 'comics.example.com:9800');
+      await tester.pump();
+      expect(find.text(warning), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'https://comics.example.com');
+      await tester.pump();
+      expect(find.text(warning), findsNothing);
+    });
+
+    for (final typed in ['192.168.0.5:9800', 'quixy:9800', 'nas.local']) {
+      testWidgets('"$typed" is not warned about', (tester) async {
+        await show(tester);
+
+        await tester.enterText(find.byType(TextField), typed);
+        await tester.pump();
+
+        expect(find.text(warning), findsNothing);
+      });
+    }
+
+    testWidgets('is only a warning: the address is still saved', (tester) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), '8.8.8.8:9800');
+      await tester.pump();
+
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(settings.serverUrl, 'http://8.8.8.8:9800');
+    });
+  });
 }

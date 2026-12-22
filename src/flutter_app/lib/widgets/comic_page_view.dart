@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/local_cbz_service.dart';
 import '../services/pixel_budget.dart';
+import '../services/server_images.dart';
 import '../services/unpacked_page_image.dart';
 import 'comic_page_image.dart';
 import 'fitted_page.dart';
@@ -29,9 +30,11 @@ bool _pastTheEnd(OverscrollNotification n, ReadingMode mode) =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// A page from the server, refused before it is decoded if it has too many
-/// pixels (v2.17 Item 2).
+/// pixels (v2.17 Item 2), and fetched no bigger than a page can be (v2.17
+/// Item 5).
 ImageProvider serverPage(String url) =>
-    PixelBudgetImage(CachedNetworkImageProvider(url));
+    PixelBudgetImage(
+        CachedNetworkImageProvider(url, cacheManager: serverPageCache));
 
 class ComicPageView extends StatefulWidget {
   final List<String> pageUrls;

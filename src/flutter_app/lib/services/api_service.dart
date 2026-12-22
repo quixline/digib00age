@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 import '../models/series.dart';
 import '../models/issue.dart';
@@ -8,7 +13,7 @@ import '../models/server_details.dart';
 import 'error_log.dart';
 
 class ApiService {
-  String baseUrl; // e.g. "http://192.168.1.10:9800"
+  String baseUrl; // e.g. "http://<server>:9800"
 
   ApiService(this.baseUrl);
 
@@ -17,6 +22,64 @@ class ApiService {
   static const requestTimeout = Duration(seconds: 10);
 
   String get apiBase => '$baseUrl/api';
+
+  /// The most an answer may hold, far past any real one (v2.17 Item 5). A
+  /// bigger one is refused as it arrives, not read whole.
+  static const maxAnswerBytes = 32 * 1024 * 1024;
+
+  /// An answer bigger than this is decoded on another thread, so the screen
+  /// doesn't wait for it.
+  static const backgroundDecodeBytes = 256 * 1024;
+
+  /// The biggest comic downloaded: far past any real one, but short of filling
+  /// a tablet.
+  static const maxDownloadBytes = 4 * 1024 * 1024 * 1024;
+
+  // Every call is made here (v2.17 Item 5): a redirect is never followed, so
+  // the answer is always the server's own, and an answer is read only up to
+  // [maxAnswerBytes].
+  Future<http.Response> _get(Uri uri) => _send('GET', uri);
+
+  Future<http.Response> _post(Uri uri,
+          {Map<String, String>? headers, String? body}) =>
+      _send('POST', uri, headers: headers, body: body);
+
+  Future<http.Response> _send(String method, Uri uri,
+      {Map<String, String>? headers, String? body}) async {
+    final client = http.Client();
+    try {
+      final request = http.Request(method, uri)..followRedirects = false;
+      if (headers != null) request.headers.addAll(headers);
+      if (body != null) request.body = body;
+      final res = await client.send(request);
+      final bytes = await _readCapped(res.stream, res.contentLength,
+          maxAnswerBytes, 'The server sent too much');
+      return http.Response.bytes(bytes, res.statusCode,
+          headers: res.headers, request: res.request);
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<Uint8List> _readCapped(Stream<List<int>> stream, int? length,
+      int limit, String tooMuch) async {
+    if (length != null && length > limit) throw FormatException(tooMuch);
+    final out = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      out.add(chunk);
+      if (out.length > limit) throw FormatException(tooMuch);
+    }
+    return out.takeBytes();
+  }
+
+  // A big answer is decoded on another thread.
+  static Future<Object?> _decode(http.Response res) {
+    final text = res.body;
+    if (res.bodyBytes.length <= backgroundDecodeBytes) {
+      return Future.value(jsonDecode(text));
+    }
+    return Isolate.run(() => jsonDecode(text));
+  }
 
   String coverUrl(int issueId) => '$apiBase/cover/$issueId';
   String pageUrl(int issueId, int pageNumber) => '$apiBase/page/$issueId/$pageNumber';
@@ -28,8 +91,7 @@ class ApiService {
   // even with a healthy server (BUG-019).
   Future<bool> checkConnection() async {
     try {
-      final res = await http
-          .get(Uri.parse('$apiBase/ping'))
+      final res = await _get(Uri.parse('$apiBase/ping'))
           .timeout(const Duration(seconds: 3));
       return res.statusCode == 200;
     } catch (_) {
@@ -41,11 +103,10 @@ class ApiService {
   /// server says none). Used by the diagnostic report.
   Future<({bool reachable, String? version})> pingDetails() async {
     try {
-      final res = await http
-          .get(Uri.parse('$apiBase/ping'))
+      final res = await _get(Uri.parse('$apiBase/ping'))
           .timeout(const Duration(seconds: 3));
       if (res.statusCode != 200) return (reachable: false, version: null);
-      final body = jsonDecode(res.body);
+      final body = (await _decode(res));
       final version = body is Map ? body['version'] : null;
       return (reachable: true, version: version is String ? version : null);
     } catch (_) {
@@ -58,11 +119,10 @@ class ApiService {
   /// old to know the question, or hasn't checked for updates yet.
   Future<Object?> androidUpdate() async {
     try {
-      final res = await http
-          .get(Uri.parse('$apiBase/updates'))
+      final res = await _get(Uri.parse('$apiBase/updates'))
           .timeout(const Duration(seconds: 3));
       if (res.statusCode != 200) return null;
-      final body = jsonDecode(res.body);
+      final body = (await _decode(res));
       return body is Map ? body['android'] : null;
     } catch (_) {
       return null;
@@ -85,18 +145,18 @@ class ApiService {
     };
     final uri = Uri.parse('$apiBase/library')
         .replace(queryParameters: params.isEmpty ? null : params);
-    final res = await http.get(uri);
+    final res = await _get(uri);
     _assertOk(res);
-    final list = jsonDecode(res.body) as List;
+    final list = (await _decode(res)) as List;
     return list.map((e) => Series.fromJson(e as Map<String, dynamic>)).toList();
   }
 
   // Visible custom tabs (CUSTOM_TABS_SPEC.md) for the nav rail's Libraries
   // section, in creation order.
   Future<List<CustomTabInfo>> getNavConfig() async {
-    final res = await http.get(Uri.parse('$apiBase/nav/config'));
+    final res = await _get(Uri.parse('$apiBase/nav/config'));
     _assertOk(res);
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final body = (await _decode(res)) as Map<String, dynamic>;
     return (body['custom_tabs'] as List)
         .map((e) => CustomTabInfo.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -111,9 +171,9 @@ class ApiService {
   ) async {
     final uri = Uri.parse('$apiBase/library/tab/$tabId/folder')
         .replace(queryParameters: {'path': path});
-    final res = await http.get(uri);
+    final res = await _get(uri);
     _assertOk(res);
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final body = (await _decode(res)) as Map<String, dynamic>;
     final folders = (body['folders'] as List)
         .map((e) => FolderEntry.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -125,49 +185,59 @@ class ApiService {
 
   // Home page strips (HOME_STRIPS_SPEC.md) — defaults + admin-added.
   Future<List<Map<String, dynamic>>> getHomeStrips() async {
-    final res = await http.get(Uri.parse('$apiBase/home/strips'));
+    final res = await _get(Uri.parse('$apiBase/home/strips'));
     _assertOk(res);
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final body = (await _decode(res)) as Map<String, dynamic>;
     return (body['strips'] as List).cast<Map<String, dynamic>>();
   }
 
   /// A series; with [field] and [value], only its issues that match them.
   Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
       {String? field, String? value}) async {
-    final res = await http.get(Uri.parse('$apiBase/series/$anchorId').replace(
+    final res = await _get(Uri.parse('$apiBase/series/$anchorId').replace(
         queryParameters:
             field == null ? null : {'field': field, 'value': ?value}));
     _assertOk(res);
-    return jsonDecode(res.body) as Map<String, dynamic>;
+    return (await _decode(res)) as Map<String, dynamic>;
   }
 
   Future<Issue> getIssue(int id) async {
-    final res = await http
-        .get(Uri.parse('$apiBase/issue/$id'))
+    final res = await _get(Uri.parse('$apiBase/issue/$id'))
         .timeout(requestTimeout);
     _assertOk(res);
-    return Issue.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    return Issue.fromJson((await _decode(res)) as Map<String, dynamic>);
   }
 
+  /// The most pages an issue from the server may have (v2.17 Item 5): far past
+  /// any real comic. A count over it isn't believed.
+  static const maxServerPages = 100000;
+
+  /// The issue's pages, with its `page_count` checked: a count that isn't
+  /// from 0 to [maxServerPages] is a [FormatException].
   Future<Map<String, dynamic>> getPages(int issueId) async {
-    final res = await http.get(Uri.parse('$apiBase/issue/$issueId/pages'));
+    final res = await _get(Uri.parse('$apiBase/issue/$issueId/pages'));
     _assertOk(res);
-    return jsonDecode(res.body) as Map<String, dynamic>;
+    final pages = (await _decode(res)) as Map<String, dynamic>;
+    final count = pages['page_count'];
+    if (count is! int || count < 0 || count > maxServerPages) {
+      throw const FormatException("The server's page count can't be right");
+    }
+    return pages;
   }
 
   Future<List<Map<String, dynamic>>> getContinueReading() async {
-    final res = await http.get(Uri.parse('$apiBase/reading/continue'));
+    final res = await _get(Uri.parse('$apiBase/reading/continue'));
     _assertOk(res);
-    return (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+    return ((await _decode(res)) as List).cast<Map<String, dynamic>>();
   }
 
   Future<List<Map<String, dynamic>>> search(String query) async {
     final uri = Uri.parse('$apiBase/search').replace(
       queryParameters: {'q': query},
     );
-    final res = await http.get(uri);
+    final res = await _get(uri);
     _assertOk(res);
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final body = (await _decode(res)) as Map<String, dynamic>;
     return (body['results'] as List).cast<Map<String, dynamic>>();
   }
 
@@ -177,8 +247,7 @@ class ApiService {
     final body = <String, dynamic>{};
     if (status != null) body['status'] = status;
     if (currentPage != null) body['current_page'] = currentPage;
-    final res = await http
-        .post(
+    final res = await _post(
           Uri.parse('$apiBase/progress/$issueId'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(body),
@@ -195,8 +264,7 @@ class ApiService {
 
   Future<bool> _mark(int issueId, String action) async {
     try {
-      final res = await http
-          .post(Uri.parse('$apiBase/progress/$issueId/$action'))
+      final res = await _post(Uri.parse('$apiBase/progress/$issueId/$action'))
           .timeout(requestTimeout);
       _assertOk(res);
       return true;
@@ -210,7 +278,7 @@ class ApiService {
   // endpoints with a one-element id list.
   Future<void> toggleFavorite(int issueId, bool favorite) async {
     final path = favorite ? 'favorite' : 'unfavorite';
-    await http.post(
+    await _post(
       Uri.parse('$apiBase/progress/bulk/$path'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'issue_ids': [issueId]}),
@@ -218,7 +286,7 @@ class ApiService {
   }
 
   Future<void> setRating(int issueId, int rating) async {
-    await http.post(
+    await _post(
       Uri.parse('$apiBase/progress/bulk/rate'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'issue_ids': [issueId], 'rating': rating}),
@@ -231,26 +299,46 @@ class ApiService {
   // ".cbz" or ".cbr") so the caller never mislabels a CBR download as a CBZ.
   // The file is handed over as it arrives: a large issue doesn't fit in memory
   // (BUG-066). The caller must read [bytes] to the end or cancel it.
+  // It is never more than [maxDownloadBytes], nor more than the server said it
+  // would send (v2.17 Item 5); the stream fails as soon as it is.
   Future<(Stream<List<int>> bytes, String extension)> downloadIssue(int issueId) async {
     final client = http.Client();
     try {
-      final res = await client.send(
-          http.Request('GET', Uri.parse('$apiBase/issue/$issueId/download')));
+      final res = await client.send(http.Request(
+          'GET', Uri.parse('$apiBase/issue/$issueId/download'))
+        ..followRedirects = false);
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw ApiException(res.statusCode, await res.stream.bytesToString());
+        final said = await _readCapped(res.stream, null, maxAnswerBytes,
+            'The server sent too much');
+        throw ApiException(res.statusCode, utf8.decode(said, allowMalformed: true));
+      }
+      final length = res.contentLength;
+      if (length != null && length > maxDownloadBytes) {
+        throw const FormatException('The comic is too large to download');
       }
       final contentType = res.headers['content-type'] ?? '';
       final ext = contentType.contains('cbr') ? '.cbr' : '.cbz';
-      return (_closingAfter(res.stream, client), ext);
+      return (
+        _closingAfter(res.stream, client,
+            limit: math.min(length ?? maxDownloadBytes, maxDownloadBytes)),
+        ext
+      );
     } catch (_) {
       client.close();
       rethrow;
     }
   }
 
-  Stream<List<int>> _closingAfter(Stream<List<int>> bytes, http.Client client) async* {
+  Stream<List<int>> _closingAfter(Stream<List<int>> bytes, http.Client client,
+      {required int limit}) async* {
     try {
+      var total = 0;
       await for (final chunk in bytes) {
+        total += chunk.length;
+        if (total > limit) {
+          throw const FormatException(
+              'The server sent more than the comic it said it would');
+        }
         yield chunk;
       }
     } finally {
@@ -261,15 +349,14 @@ class ApiService {
   // Batch-reconciles offline-captured progress against the server
   // (v2.5 Item 3) — see backend/routers/sync.py for the conflict rule.
   Future<Map<String, dynamic>> syncProgress(Map<String, dynamic> payload) async {
-    final res = await http
-        .post(
+    final res = await _post(
           Uri.parse('$apiBase/sync/progress'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(payload),
         )
         .timeout(requestTimeout);
     _assertOk(res);
-    return jsonDecode(res.body) as Map<String, dynamic>;
+    return (await _decode(res)) as Map<String, dynamic>;
   }
 
   /// Which of the server's issues these files and ids are (v2.8 Item 4) — see
@@ -278,8 +365,7 @@ class ApiService {
     List<String> fingerprints = const [],
     List<int> issueIds = const [],
   }) async {
-    final res = await http
-        .post(
+    final res = await _post(
           Uri.parse('$apiBase/match'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(
@@ -287,25 +373,25 @@ class ApiService {
         )
         .timeout(requestTimeout);
     _assertOk(res);
-    return MatchReply.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    return MatchReply.fromJson((await _decode(res)) as Map<String, dynamic>);
   }
 
   Future<List<Map<String, dynamic>>> getPublishers() async {
-    final res = await http.get(Uri.parse('$apiBase/browse/publishers'));
+    final res = await _get(Uri.parse('$apiBase/browse/publishers'));
     _assertOk(res);
-    return (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+    return ((await _decode(res)) as List).cast<Map<String, dynamic>>();
   }
 
   Future<List<Map<String, dynamic>>> getGenres() async {
-    final res = await http.get(Uri.parse('$apiBase/browse/genres'));
+    final res = await _get(Uri.parse('$apiBase/browse/genres'));
     _assertOk(res);
-    return (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+    return ((await _decode(res)) as List).cast<Map<String, dynamic>>();
   }
 
   Future<Map<String, dynamic>> getAdminStats() async {
-    final res = await http.get(Uri.parse('$apiBase/admin/stats'));
+    final res = await _get(Uri.parse('$apiBase/admin/stats'));
     _assertOk(res);
-    return jsonDecode(res.body) as Map<String, dynamic>;
+    return (await _decode(res)) as Map<String, dynamic>;
   }
 
   void _assertOk(http.Response res) {
@@ -317,8 +403,13 @@ class ApiService {
 
 class ApiException implements Exception {
   final int statusCode;
+  /// The start of what the server said, which goes into the log: an answer
+  /// can be long, and isn't the app's own words (v2.17 Item 11).
   final String body;
-  ApiException(this.statusCode, this.body);
+  ApiException(this.statusCode, String body)
+      : body = body.length > maxBody ? '${body.substring(0, maxBody)}…' : body;
+
+  static const maxBody = 200;
 
   @override
   String toString() => 'ApiException($statusCode): $body';

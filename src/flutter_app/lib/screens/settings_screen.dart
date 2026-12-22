@@ -8,6 +8,7 @@ import '../services/update_notice.dart';
 import '../services/diagnostic_report.dart';
 import '../services/error_log.dart';
 import '../services/settings_service.dart';
+import '../theme/tokens.dart';
 
 class SettingsScreen extends StatefulWidget {
   final SettingsService settings;
@@ -182,6 +183,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             keyboardType: TextInputType.url,
             autocorrect: false,
+          ),
+          // Plain http outside the home network (v2.17 Item 5).
+          ValueListenableBuilder(
+            valueListenable: _urlController,
+            builder: (context, typed, _) =>
+                SettingsService.isUnprotectedServer(typed.text)
+                    ? const UnencryptedNotice()
+                    : const SizedBox.shrink(),
           ),
           const SizedBox(height: 12),
           Row(
@@ -441,6 +450,63 @@ class _ReadingModeTileState extends State<_ReadingModeTile> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Said under the server address when it would be reached over plain http from
+/// outside the home network: the desktop's notice and words (v2.17 Item 5).
+class UnencryptedNotice extends StatelessWidget {
+  const UnencryptedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Semantics(
+        container: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: colours.warnTint,
+            border: Border.all(color: colours.warnBorder),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(Icons.warning_amber_rounded,
+                    size: 20, color: colours.warn),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("This connection isn't encrypted",
+                        style: text.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(
+                      'This address is on the internet and starts with '
+                      'http://. On a shared or public network, others could '
+                      'see which comics you read and change your reading '
+                      'places. If your server has https://, use that instead. '
+                      'Otherwise, keep to your home network.',
+                      style: text.bodySmall?.copyWith(
+                          height: 1.5, color: colours.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

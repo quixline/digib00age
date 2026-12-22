@@ -11,6 +11,7 @@ import '../widgets/blurred_backdrop.dart';
 import '../widgets/field_link.dart';
 import '../widgets/pill_button.dart';
 import '../services/error_log.dart';
+import '../services/server_images.dart';
 
 /// The `/series` route's arguments where the series is narrowed to one field's
 /// value; otherwise the anchor's id alone will do.
@@ -277,6 +278,7 @@ class _IssueRowState extends State<_IssueRow> {
                 children: [
                   CachedNetworkImage(
                     imageUrl: '${widget.api.baseUrl}$coverPath',
+                    cacheManager: serverCoverCache,
                     fit: BoxFit.cover,
                     alignment: Alignment.topCenter,
                     errorWidget: (_, _, _) => Container(

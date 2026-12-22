@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/api_service.dart';
+import '../services/server_images.dart';
 
 class ComicSearchDelegate extends SearchDelegate<void> {
   final ApiService api;
@@ -71,6 +72,7 @@ class ComicSearchDelegate extends SearchDelegate<void> {
                   borderRadius: BorderRadius.circular(2),
                   child: CachedNetworkImage(
                     imageUrl: '${api.baseUrl}$coverPath',
+                    cacheManager: serverCoverCache,
                     fit: BoxFit.cover,
                     errorWidget: (_, _, _) => const Icon(Icons.book, size: 20),
                   ),

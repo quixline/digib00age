@@ -17,6 +17,7 @@ import '../widgets/pill_button.dart';
 import '../widgets/local_file_panel.dart' show bytesWords;
 import '../widgets/move_to_folder.dart';
 import '../services/error_log.dart';
+import '../services/server_images.dart';
 
 class IssueDetailScreen extends StatefulWidget {
   final int issueId;
@@ -252,6 +253,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                       children: [
                                         CachedNetworkImage(
                                           imageUrl: coverUrl,
+                                          cacheManager: serverCoverCache,
                                           fit: BoxFit.cover,
                                           errorWidget: (_, _, _) => Container(color: colors.surfaceRaised),
                                         ),

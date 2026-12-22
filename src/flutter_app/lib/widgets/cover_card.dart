@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/series.dart';
 import '../theme/tokens.dart';
 import 'card_face.dart';
+import '../services/server_images.dart';
 
 String? pagesWords(int? pages) => pages == null ? null : '$pages pages';
 
@@ -201,6 +202,7 @@ class _Cover extends StatelessWidget {
         else
           CachedNetworkImage(
             imageUrl: data.coverUrl!,
+            cacheManager: serverCoverCache,
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
             errorWidget: (_, _, _) => blank,

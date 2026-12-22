@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../theme/tokens.dart';
+import '../services/server_images.dart';
 
 class BlurredBackdrop extends StatelessWidget {
   final String imageUrl;
@@ -30,6 +31,7 @@ class BlurredBackdrop extends StatelessWidget {
               imageFilter: ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4),
               child: CachedNetworkImage(
                 imageUrl: imageUrl,
+                cacheManager: serverCoverCache,
                 fit: BoxFit.cover,
                 errorWidget: (_, _, _) => const SizedBox(),
               ),
@@ -68,6 +70,7 @@ class BlurredBackdrop extends StatelessWidget {
                 // From the top of the cover, where its title art is.
                 child: CachedNetworkImage(
                   imageUrl: imageUrl,
+                  cacheManager: serverCoverCache,
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
                   errorWidget: (_, _, _) => const SizedBox(),

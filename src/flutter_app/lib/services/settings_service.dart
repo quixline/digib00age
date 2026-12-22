@@ -90,6 +90,45 @@ class SettingsService {
   /// Whether a typed address names a server at all.
   static bool namesAServer(String url) => !tidyServerUrl(url).endsWith('://');
 
+  /// Whether a typed address would be reached over plain http from outside the
+  /// home network, so the connection isn't encrypted on the way (v2.17 Item 5).
+  /// Only a warning: the address still works. The desktop's rule
+  /// (electron_shared/server.ts).
+  static bool isUnprotectedServer(String url) {
+    if (!namesAServer(url)) return false;
+    final uri = Uri.tryParse(tidyServerUrl(url));
+    if (uri == null || uri.scheme != 'http' || uri.host.isEmpty) return false;
+    return !isHomeHost(uri.host);
+  }
+
+  /// Whether [hostname] is this device or somewhere on the home network, where
+  /// plain http is the normal way in.
+  static bool isHomeHost(String hostname) {
+    var host = hostname.toLowerCase();
+    if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+    }
+    if (host.contains(':')) {
+      return host == '::1' ||
+          RegExp(r'^f[cd][0-9a-f]{2}:').hasMatch(host) ||
+          RegExp(r'^fe[89ab][0-9a-f]:').hasMatch(host);
+    }
+    final v4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$')
+        .firstMatch(host);
+    if (v4 != null) {
+      final a = int.parse(v4[1]!), b = int.parse(v4[2]!);
+      return a == 127 ||
+          a == 10 ||
+          (a == 172 && b >= 16 && b <= 31) ||
+          (a == 192 && b == 168) ||
+          (a == 169 && b == 254);
+    }
+    // A name with no dot is one only a home network answers to; so are .local,
+    // .lan and .home.
+    return !host.contains('.') || RegExp(r'\.(local|lan|home)$').hasMatch(host);
+  }
+
   // "scroll" or "page"
   String get readingMode => _prefs.getString(_keyReadingMode) ?? 'scroll';
   set readingMode(String v) => _prefs.setString(_keyReadingMode, v);
