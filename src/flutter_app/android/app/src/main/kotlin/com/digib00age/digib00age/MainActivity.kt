@@ -36,12 +36,17 @@ class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private val pickFolderRequestCode = 4243
     private var pendingFolderResult: MethodChannel.Result? = null
-    // The files this app has written into folders since it started: the only
-    // ones it will rename or delete there.
-    private val made = Collections.synchronizedSet(mutableSetOf<String>())
-    // Read and write: Move to a folder writes into an added folder.
-    private val folderAccess =
-        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    private var pendingFolderWrite = false
+    // The files this app has written into folders since it started, by the
+    // link their folder's listing gives: the only ones it will rename or delete
+    // there. Each with the link it is written through, in the folder picked for
+    // the move.
+    private val made = Collections.synchronizedMap(mutableMapOf<String, Uri>())
+    // An added folder is only read. Write access is taken for a folder picked
+    // for Move to folder, and given up once the move is done (v2.17 Item 4).
+    private val readAccess = Intent.FLAG_GRANT_READ_URI_PERMISSION
+    private val writeAccess = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    private val folderAccess = readAccess or writeAccess
 
     // BUG-017: FlutterActivity's default behavior auto-forwards any
     // ACTION_VIEW intent's data as a raw route push (Navigator.pushNamed on
@@ -59,6 +64,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         rarUnpacker = RarUnpacker(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        // Before v2.17 every added folder could be written to, and a move cut
+        // short leaves its folder so: only reading is kept.
+        Thread { dropFolderWrites() }.start()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             // Every call but the two pickers is about one link or path.
             fun uri() = Uri.parse(requireNotNull(call.arguments as? String) { "No URI provided" })
@@ -104,6 +112,7 @@ class MainActivity : FlutterActivity() {
                 // v2.8 Item 3: folders added on the tablet.
                 "pickFolder" -> {
                     pendingFolderResult = result
+                    pendingFolderWrite = call.arguments as? Boolean ?: false
                     startActivityForResult(
                         Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), pickFolderRequestCode)
                 }
@@ -116,11 +125,14 @@ class MainActivity : FlutterActivity() {
                     }
                     null
                 }
+                "dropFolderWrite" -> inBackground(result, "RELEASE_FAILED") {
+                    dropWrite(uri())
+                    null
+                }
                 // v2.8 Item 6: Move to a folder.
                 "copyIntoFolder" -> inBackground(result, "COPY_FAILED") {
                     copyIntoFolder(
-                        File(named("source")),
-                        folderIn(Uri.parse(named("tree")), Uri.parse(named("folder"))))
+                        File(named("source")), Uri.parse(named("tree")), Uri.parse(named("folder")))
                 }
                 "namesInFolder" -> inBackground(result, "LIST_FAILED") {
                     namesIn(Uri.parse(named("tree")), Uri.parse(named("folder")))
@@ -178,7 +190,8 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
-            contentResolver.takePersistableUriPermission(tree, folderAccess)
+            contentResolver.takePersistableUriPermission(
+                tree, if (pendingFolderWrite) folderAccess else readAccess)
         } catch (e: SecurityException) {
             result.success(null)
             return
@@ -249,24 +262,55 @@ class MainActivity : FlutterActivity() {
         return found
     }
 
-    // The picked folder, reached through the added folder that is or holds it,
-    // so that what is written there has the link a listing gives.
+    // The picked folder, reached through the added folder that is or holds it.
     private fun folderIn(tree: Uri, folder: Uri): Uri =
         DocumentsContract.buildDocumentUriUsingTree(
             tree, DocumentsContract.getTreeDocumentId(folder))
 
+    // A document written through a picked folder, by the link the listing of
+    // the added folder that holds it gives.
+    private fun listedAs(document: Uri, tree: Uri): String =
+        DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getDocumentId(document)).toString()
+
+    // The added folder a listed link was made through.
+    private fun treeOf(link: Uri): Uri =
+        DocumentsContract.buildTreeDocumentUri(
+            link.authority, DocumentsContract.getTreeDocumentId(link))
+
+    // Gives up writing to [tree], keeping reading. Never throws for a folder
+    // that couldn't be written to anyway.
+    private fun dropWrite(tree: Uri) {
+        try {
+            contentResolver.releasePersistableUriPermission(tree, writeAccess)
+        } catch (e: SecurityException) {
+            // It was never held.
+        }
+    }
+
+    private fun dropFolderWrites() {
+        for (permission in contentResolver.persistedUriPermissions) {
+            if (permission.isWritePermission && DocumentsContract.isTreeUri(permission.uri)) {
+                dropWrite(permission.uri)
+            }
+        }
+    }
+
     // A copy under a hidden name, which listings leave out until it is renamed.
+    // It is written through [folder], picked for the move and so writable;
+    // [tree] is the added folder that is or holds it, which is only read.
     // Nothing is left behind if it can't be written whole.
-    private fun copyIntoFolder(source: File, folder: Uri): String {
-        val copy = requireNotNull(
+    private fun copyIntoFolder(source: File, tree: Uri, folder: Uri): String {
+        val written = requireNotNull(
             DocumentsContract.createDocument(
-                contentResolver, folder, "application/octet-stream",
+                contentResolver, folderIn(folder, folder), "application/octet-stream",
                 ".digib00age-${System.currentTimeMillis()}.part")
         ) { "Unable to create a file in the folder" }
-        made.add(copy.toString())
+        val copy = listedAs(written, tree)
+        made[copy] = written
         try {
             source.inputStream().use { input ->
-                requireNotNull(contentResolver.openFileDescriptor(copy, "w")) {
+                requireNotNull(contentResolver.openFileDescriptor(written, "w")) {
                     "Unable to write the copy"
                 }.use { descriptor ->
                     FileOutputStream(descriptor.fileDescriptor).use { output ->
@@ -279,13 +323,13 @@ class MainActivity : FlutterActivity() {
             }
         } catch (e: Exception) {
             try {
-                deleteMade(copy.toString())
+                deleteMade(copy)
             } catch (deleting: Exception) {
                 // Hidden, so it does no harm.
             }
             throw e
         }
-        return copy.toString()
+        return copy
     }
 
     private fun namesIn(tree: Uri, folder: Uri): List<String> {
@@ -306,19 +350,18 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun renameMade(link: String, name: String): String {
-        check(made.contains(link)) { "Not a file this app made" }
+        val written = checkNotNull(made[link]) { "Not a file this app made" }
         // No new link means the old one still holds.
-        val renamed = DocumentsContract
-            .renameDocument(contentResolver, Uri.parse(link), name)
-            ?.toString() ?: link
+        val now = DocumentsContract.renameDocument(contentResolver, written, name) ?: written
+        val renamed = listedAs(now, treeOf(Uri.parse(link)))
         made.remove(link)
-        made.add(renamed)
+        made[renamed] = now
         return renamed
     }
 
     private fun deleteMade(link: String) {
-        check(made.contains(link)) { "Not a file this app made" }
-        check(DocumentsContract.deleteDocument(contentResolver, Uri.parse(link))) {
+        val written = checkNotNull(made[link]) { "Not a file this app made" }
+        check(DocumentsContract.deleteDocument(contentResolver, written)) {
             "Unable to delete the copy"
         }
         made.remove(link)

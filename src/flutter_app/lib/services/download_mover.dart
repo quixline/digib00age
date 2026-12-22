@@ -60,8 +60,9 @@ class DownloadMover {
       {required void Function() onCopying}) async {
     if (_moving) return _cancelled;
     _moving = true;
+    MoveTarget? target;
     try {
-      final target = await folders.pickDestination();
+      target = await folders.pickDestination();
       if (target == null) return _cancelled;
       onCopying();
       await _move(issueId, target);
@@ -70,6 +71,8 @@ class DownloadMover {
       ErrorLog.warn('download', "Couldn't move a download into a folder", e);
       return _failed;
     } finally {
+      // The folder goes back to being read only (v2.17 Item 4).
+      if (target != null) await folders.finishMove(target);
       _moving = false;
     }
   }

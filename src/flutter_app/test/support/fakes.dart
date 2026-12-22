@@ -471,6 +471,8 @@ class FakeDeviceChannel {
       case 'releaseFolder':
         if (failsToRelease) throw PlatformException(code: 'RELEASE_FAILED');
         return null;
+      case 'dropFolderWrite':
+        return null;
       case 'copyIntoFolder':
         if (failsToCopy) throw PlatformException(code: 'COPY_FAILED');
         final wanted = call.arguments as Map;

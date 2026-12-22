@@ -1,5 +1,6 @@
 // Adding, removing and listing the folders on the tablet (v2.8 Item 3). Nothing
-// here writes into a folder or deletes from it.
+// here writes into a folder or deletes from it. An added folder is only read
+// (v2.17 Item 4).
 import 'device_folders.dart';
 import 'device_location.dart';
 import 'file_catalogue.dart';
@@ -68,17 +69,26 @@ class FolderService {
   }
 
   /// Asks for the folder to move a comic into, adding it if no added folder
-  /// covers it. Null if none was chosen.
+  /// covers it. Null if none was chosen. It can be written to until
+  /// [finishMove].
   Future<MoveTarget?> pickDestination() async {
-    final picked = await device.pick();
+    final picked = await device.pick(forWriting: true);
     if (picked == null) return null;
-    final covering = await _include(picked);
+    final covering = await _include(picked, keepAccess: true);
     return (
       tree: covering ?? picked.tree,
       folder: picked.tree,
       label: folderLabel(picked.tree, picked.name),
     );
   }
+
+  /// Gives up the right to write that a move was given (v2.17 Item 4): all
+  /// access to the chosen folder, if it is reached through another added
+  /// folder, or only the writing, if it is an added folder itself. Never
+  /// throws.
+  Future<void> finishMove(MoveTarget target) => target.tree == target.folder
+      ? device.dropWrite(target.folder)
+      : device.release(target.folder);
 
   /// Lists a folder again, after any scan under way, which may have looked
   /// before the folder changed. Never throws.
@@ -88,14 +98,18 @@ class FolderService {
   }
 
   // Adds and lists [picked], unless an added folder covers it: that folder's
-  // link is then returned.
-  Future<String?> _include(PickedFolder picked) async {
+  // link is then returned. [keepAccess] keeps the picked folder's own access,
+  // for a move to write through.
+  Future<String?> _include(PickedFolder picked,
+      {bool keepAccess = false}) async {
     final added = await files.folders();
     final covering = added.where((f) => f.tree == picked.tree).firstOrNull ??
         added.where((f) => folderContains(f.tree, picked.tree)).firstOrNull;
     if (covering != null) {
       // The same link's access is the one in use.
-      if (covering.tree != picked.tree) await device.release(picked.tree);
+      if (covering.tree != picked.tree && !keepAccess) {
+        await device.release(picked.tree);
+      }
       return covering.tree;
     }
     await files.addFolder(AddedFolder(

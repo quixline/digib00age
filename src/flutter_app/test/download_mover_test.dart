@@ -125,6 +125,31 @@ void main() {
     expect(files.known[_moved]!.pageCount, 3);
   });
 
+  group('the folder is read only again afterwards (v2.17 Item 4)', () {
+    test('once moved into', () async {
+      await move();
+
+      expect(android.argumentsOf('pickFolder'), [true]);
+      expect(android.argumentsOf('dropFolderWrite'), [_tree]);
+    });
+
+    test('when the move fails', () async {
+      android.failsToCopy = true;
+
+      expect((await move()).outcome, MoveOutcome.failed);
+
+      expect(android.argumentsOf('dropFolderWrite'), [_tree]);
+    });
+
+    test('but not when no folder was chosen', () async {
+      android.picksFolder = null;
+
+      await move();
+
+      expect(android.argumentsOf('dropFolderWrite'), isEmpty);
+    });
+  });
+
   test('choosing no folder changes nothing', () async {
     android.picksFolder = null;
 

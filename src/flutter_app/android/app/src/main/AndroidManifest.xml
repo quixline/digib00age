@@ -43,6 +43,14 @@
                 <data android:scheme="digib00age" android:host="read"/>
             </intent-filter>
         </activity>
+        <!-- Reads CBRs with libarchive in a process of its own, which Android
+             gives no access to the app's files, the user's folders or the
+             network (v2.17 Item 4). See UnpackService.kt. -->
+        <service
+            android:name=".UnpackService"
+            android:process=":unpack"
+            android:isolatedProcess="true"
+            android:exported="false"/>
         <!-- Opening files from other apps arrives here and is passed on to
              MainActivity, so that it never starts a second copy of the app
              (see OpenFileActivity.kt). -->

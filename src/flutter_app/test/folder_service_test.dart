@@ -79,7 +79,42 @@ void main() {
         (tree: _comics, folder: _zines, label: 'Download/Comics/Zines'));
 
     expect(added(), [_comics]);
-    expect(android.argumentsOf('releaseFolder'), [_zines]);
+    // Its own access is what the move writes through.
+    expect(android.argumentsOf('releaseFolder'), isEmpty);
+  });
+
+  group('write access (v2.17 Item 4)', () {
+    test('an added folder is picked to be read only', () async {
+      await add(_comics);
+
+      expect(android.argumentsOf('pickFolder'), [false]);
+    });
+
+    test('a folder chosen for a move is picked to be written to', () async {
+      await destination(_comics);
+
+      expect(android.argumentsOf('pickFolder'), [true]);
+    });
+
+    test('once moved into, an added folder is read only again', () async {
+      await add(_comics);
+      final target = (await destination(_comics))!;
+
+      await folders.finishMove(target);
+
+      expect(android.argumentsOf('dropFolderWrite'), [_comics]);
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+    });
+
+    test('once moved into, a subfolder of an added one is let go', () async {
+      await add(_comics);
+      final target = (await destination(_zines))!;
+
+      await folders.finishMove(target);
+
+      expect(android.argumentsOf('releaseFolder'), [_zines]);
+      expect(android.argumentsOf('dropFolderWrite'), isEmpty);
+    });
   });
 
   test('a folder chosen around added ones replaces them', () async {

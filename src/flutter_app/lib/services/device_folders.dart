@@ -1,7 +1,9 @@
 // Folders added on the tablet (v2.8 Item 3). Android's folder picker gives a
 // lasting link to a folder, and the native side lists what is in it
 // (MainActivity.kt). Listing reads only names, sizes and dates. A move writes
-// one file into a folder (v2.8 Item 6).
+// one file into a folder (v2.8 Item 6). An added folder can only be read; a
+// folder chosen for a move can be written to until the move is done (v2.17
+// Item 4).
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -48,12 +50,13 @@ class DeviceFolders {
   /// Whether folders can be added on this platform.
   bool get supported => _android;
 
-  /// The folder the user picks, kept accessible from then on. Null if none was
-  /// picked, or Android won't give lasting access to it.
-  Future<PickedFolder?> pick() async {
+  /// The folder the user picks, kept readable from then on, and writable too
+  /// if [forWriting] until [dropWrite]. Null if none was picked, or Android
+  /// won't give lasting access to it.
+  Future<PickedFolder?> pick({bool forWriting = false}) async {
     if (!_android) return null;
-    final picked =
-        await _channel.invokeMapMethod<String, Object?>('pickFolder');
+    final picked = await _channel.invokeMapMethod<String, Object?>(
+        'pickFolder', forWriting);
     return picked == null
         ? null
         : PickedFolder(
@@ -79,9 +82,10 @@ class DeviceFolders {
   }
 
   /// Copies the file at the path [source] into [folder], under a name listings
-  /// leave out, and returns the copy's link. [tree] is the added folder that is
-  /// or holds [folder]: the copy is written through its access. Throws, leaving
-  /// nothing behind, if it can't be written whole.
+  /// leave out, and returns the copy's link. [folder] was picked for writing;
+  /// [tree] is the added folder that is or holds it, and the link is the one
+  /// its listing gives. Throws, leaving nothing behind, if it can't be written
+  /// whole.
   Future<String> copyInto(String source,
       {required String tree, required String folder}) async {
     if (!_android) throw StateError('Folders need Android');
@@ -113,6 +117,17 @@ class DeviceFolders {
       await _channel.invokeMethod<void>('deleteMade', location);
     } catch (_) {
       // Left behind, it is hidden or a spare copy.
+    }
+  }
+
+  /// Gives up the right to write to [tree], keeping the right to read it.
+  /// Never throws.
+  Future<void> dropWrite(String tree) async {
+    if (!_android) return;
+    try {
+      await _channel.invokeMethod<void>('dropFolderWrite', tree);
+    } catch (_) {
+      // Given up at the next start.
     }
   }
 
