@@ -55,6 +55,10 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // The native libraries' symbols go in the app bundle, so that Google
+            // Play's crash reports can be read (v2.17 Item 12). R8's mapping file
+            // is put in the bundle without asking.
+            ndk { debugSymbolLevel = "FULL" }
         }
     }
 }
