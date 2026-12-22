@@ -1,5 +1,6 @@
 // Reading what a file's card shows, once, and keeping it (v2.8 Item 2).
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -9,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'archive_listing.dart';
 import 'file_catalogue.dart';
 import 'local_cbz_service.dart';
+import 'pixel_budget.dart';
 import 'read_attempts.dart';
 import 'error_log.dart';
 
@@ -17,9 +19,16 @@ typedef Thumbnailer = Future<Uint8List> Function(Uint8List page);
 
 const _coverWidth = 360;
 
-Future<Uint8List> _shrink(Uint8List page) async {
-  final codec = await ui.instantiateImageCodec(page,
-      targetWidth: _coverWidth, allowUpscaling: false);
+/// A card's cover: [page] shrunk to 360 pixels across, as a PNG.
+Future<Uint8List> coverThumbnail(Uint8List page) async {
+  // Its size is read from its header, and a picture with too many pixels is
+  // refused before it is decoded (v2.17 Item 2).
+  final codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(page),
+      getTargetSize: (width, height) {
+    checkPixels(width, height);
+    return ui.TargetImageSize(width: math.min(_coverWidth, width));
+  });
   try {
     final image = (await codec.getNextFrame()).image;
     try {
@@ -39,7 +48,7 @@ class FileDetailsReader {
     this.localCbz,
     this.files, {
     this._coverDir,
-    this._thumbnail = _shrink,
+    this._thumbnail = coverThumbnail,
     this._background,
     ReadAttempts? attempts,
   }) : _attempts = attempts ?? ReadAttempts();

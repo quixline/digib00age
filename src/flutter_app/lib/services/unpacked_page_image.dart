@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'local_cbz_service.dart';
+import 'pixel_budget.dart';
 
 class UnpackedPageImage extends ImageProvider<UnpackedPageImage> {
   const UnpackedPageImage(this.service, this.filePath, this.index);
@@ -32,7 +33,9 @@ class UnpackedPageImage extends ImageProvider<UnpackedPageImage> {
   Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
     final bytes = await service.readPageAsync(filePath, index);
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-    return decode(buffer);
+    // A picture with too many pixels is refused before it is decoded (v2.17
+    // Item 2).
+    return withPixelBudget(decode)(buffer);
   }
 
   @override
