@@ -126,11 +126,12 @@ ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
     final (:listing, :pages) = _rarSelection(source);
     final names = pages.keys.toList()..sort();
     final first = names.isEmpty || listing.solid ? null : pages[names.first]!;
+    // A first page too big to unpack gives no cover (v2.17 Item 3).
     return ComicFacts(
       sizeBytes: sizeBytes,
       pageCount: pages.length,
       fingerprint: _fingerprintOf(pages),
-      coverItem: first == null
+      coverItem: first == null || first.size > maxPageBytes
           ? null
           : UnpackItem(
               ordinal: listing.ordinals[first]!,
@@ -445,6 +446,15 @@ class LocalCbzService {
           ),
       ];
       _rarSolid = listing.solid;
+      // A solid one's pages are all unpacked at once, so all of them that can
+      // be must fit the budget (v2.17 Item 3).
+      if (_rarSolid &&
+          _rarItems!.where(fitsAPage).fold(0, (t, i) => t + i.size) >
+              solidBudgetBytes) {
+        final refused = ArchiveUnreadable(UnreadableReason.tooLarge);
+        clear();
+        throw refused;
+      }
     } else {
       _entries = _pageEntries(source);
       _names = _entries.keys.toList()..sort();

@@ -9,6 +9,15 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart' show getCrc32;
 
 import 'rar_unpacker.dart';
+import 'zip_reader.dart' show maxPageBytes;
+
+/// The most room a solid CBR's pages may take while it is read: they are all
+/// unpacked at once (v2.17 Item 3). The desktop's budget.
+const solidBudgetBytes = 4 * 1024 * 1024 * 1024;
+
+/// Whether [item] is small enough to unpack: its size comes from the RAR's
+/// own headers, so a bad one is refused before anything is written.
+bool fitsAPage(UnpackItem item) => item.size <= maxPageBytes;
 
 /// A page that isn't to be had, and why.
 class PageUnavailable implements Exception {
@@ -80,6 +89,9 @@ class RarPages {
   Future<Uint8List> page(int index) {
     RangeError.checkValidIndex(index, pages);
     if (_closed) return Future.error(PageUnavailable(UnpackError.cancelled));
+    if (!fitsAPage(pages[index])) {
+      return Future.error(PageUnavailable(UnpackError.tooLarge));
+    }
     final failed = _failed[index];
     if (failed != null) return Future.error(PageUnavailable(failed));
     if (_ready.contains(index)) return _read(index);
@@ -110,13 +122,18 @@ class RarPages {
     if (solid) {
       if (_solidStarted) return;
       _solidStarted = true;
-      _start([for (var i = 0; i < pages.length; i++) i]);
+      // A page too big to unpack is never collected.
+      _start([
+        for (var i = 0; i < pages.length; i++)
+          if (fitsAPage(pages[i])) i,
+      ]);
       return;
     }
     if (_owed.contains(index)) return;
     final wanted = [
       for (var i = index; i < math.min(index + readAhead + 1, pages.length); i++)
-        if (!_ready.contains(i) &&
+        if (fitsAPage(pages[i]) &&
+            !_ready.contains(i) &&
             !_failed.containsKey(i) &&
             !_owed.contains(i) &&
             !_queued.contains(i))

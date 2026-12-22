@@ -36,6 +36,12 @@ class RarUnpacker(
 
     private class Item(val ordinal: Int, val index: Int, val crc32: Long, val size: Long)
 
+    private companion object {
+        // The largest page unpacked, as in zip_reader.dart (v2.17 Item 3). The
+        // app never asks for a bigger one; this holds whatever it is asked.
+        const val MAX_PAGE_BYTES = 128L * 1024 * 1024
+    }
+
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -158,7 +164,7 @@ class RarUnpacker(
     }
 
     // One page into <index>, by way of <index>.part; null if it came out right,
-    // otherwise why not.
+    // otherwise why not. Never writes more than the page's size.
     private fun page(
         archive: Long,
         buffer: ByteBuffer,
@@ -166,6 +172,10 @@ class RarUnpacker(
         item: Item,
         cancel: AtomicBoolean,
     ): String? {
+        if (item.size > MAX_PAGE_BYTES) {
+            Archive.readDataSkip(archive)
+            return "tooLarge"
+        }
         val part = File(folder, "${item.index}.part")
         val crc = CRC32()
         var total = 0L
@@ -181,9 +191,11 @@ class RarUnpacker(
                     buffer.flip()
                     if (!buffer.hasRemaining()) break
                     total += buffer.remaining()
+                    // More than the page should be: nothing past its size is
+                    // written.
+                    if (total > item.size) break
                     crc.update(buffer.duplicate())
                     while (buffer.hasRemaining()) out.channel.write(buffer)
-                    if (total > item.size) break
                 }
             }
         } catch (e: ArchiveException) {

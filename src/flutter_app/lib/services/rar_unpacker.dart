@@ -17,6 +17,9 @@ enum UnpackError {
   /// The archive or the page couldn't be read.
   unreadable,
 
+  /// The page is bigger than the reader unpacks (v2.17 Item 3).
+  tooLarge,
+
   /// The job was stopped, or the comic closed.
   cancelled,
   other;
