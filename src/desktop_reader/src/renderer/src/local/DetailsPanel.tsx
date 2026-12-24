@@ -13,6 +13,8 @@ interface Props {
   file: LocalFile;
   server: boolean;
   onRead(file: LocalFile): void;
+  /** Opens the comic's issue page (v2.18 Item 6). */
+  onIssuePage(file: LocalFile): void;
   onMark(file: LocalFile, read: boolean): Promise<void>;
   onShowInFolder(file: LocalFile): void;
   onRemove(file: LocalFile): void;
@@ -22,7 +24,7 @@ interface Props {
 }
 
 /** What the server last said about this comic (board 31). Read-only: favourite, rating and queue are changed on the server, the web or the tablet. */
-function FromYourServer({ from }: { from: NonNullable<LocalFile['fromServer']> }) {
+export function FromYourServer({ from }: { from: NonNullable<LocalFile['fromServer']> }) {
   const asOf = asOfWords(from.checkedAt);
   return (
     <section class="server-box" aria-label="From your server">
@@ -49,7 +51,7 @@ function FromYourServer({ from }: { from: NonNullable<LocalFile['fromServer']> }
   );
 }
 
-export function DetailsPanel({ file, server, onRead, onMark, onShowInFolder, onRemove, onCheck, onManageFolders, onClose }: Props) {
+export function DetailsPanel({ file, server, onRead, onIssuePage, onMark, onShowInFolder, onRemove, onCheck, onManageFolders, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const note = statusNote(file, server);
   const state = placeState(file);
@@ -93,6 +95,10 @@ export function DetailsPanel({ file, server, onRead, onMark, onShowInFolder, onR
       </div>
       {server && file.fromServer && <FromYourServer from={file.fromServer} />}
       <button type="button" class="pill primary wide" disabled={!file.supported || file.missing} onClick={() => onRead(file)}>Read</button>
+      <button type="button" class="pill outline wide" onClick={() => onIssuePage(file)}>
+        Issue page
+        <Icon size={15}><path d="M9 6l6 6-6 6" /></Icon>
+      </button>
       <button type="button" class="pill outline wide" disabled={busy || file.fingerprint === null || !file.supported} onClick={() => void mark()}>
         {state === 'read' ? 'Mark as unread' : 'Mark as read'}
       </button>

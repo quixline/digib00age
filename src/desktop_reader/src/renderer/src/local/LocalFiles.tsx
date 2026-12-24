@@ -53,9 +53,13 @@ interface Props {
   onPlace(place: Place): void;
   /** The folder stood in is gone: the root is shown, and that is not a step. */
   onPlaceGone(): void;
+  /** Opens a comic's issue page over this one (v2.18 Item 6); the panel is still open on Back. */
+  onIssuePage(file: LocalFile): void;
+  /** A page is open over this one: Esc is that page's. */
+  covered: boolean;
 }
 
-export function LocalFiles({ local, server, offline, titlesPerPage, query, onClearSearch, onManageFolders, place, onPlace, onPlaceGone }: Props) {
+export function LocalFiles({ local, server, offline, titlesPerPage, query, onClearSearch, onManageFolders, place, onPlace, onPlaceGone, onIssuePage, covered }: Props) {
   const snap = local.snapshot;
   const [view, setViewState] = useState<View>(recallView);
   const [pill, setPill] = useState<PillId>('all');
@@ -117,13 +121,13 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (event.key !== 'Escape' || event.defaultPrevented || target?.tagName === 'INPUT' || document.querySelector('.overlay')) return;
+      if (covered || event.key !== 'Escape' || event.defaultPrevented || target?.tagName === 'INPUT' || document.querySelector('.overlay')) return;
       if (selected) setSelected(null);
       else if (up) onPlace(up);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, up, onPlace]);
+  }, [selected, up, onPlace, covered]);
 
   // --- what the panel and the buttons do ---
   const read = (file: LocalFile) => void window.reader.readLocalFile(file.location);
@@ -280,6 +284,7 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
             file={selectedFile}
             server={hasServer}
             onRead={read}
+            onIssuePage={onIssuePage}
             onMark={mark}
             onShowInFolder={(f) => void window.reader.showInFolder(f.location)}
             onRemove={(f) => {

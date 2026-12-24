@@ -98,14 +98,6 @@ function isEmpty(info: ComicInfo): boolean {
   );
 }
 
-/** "Judge Dredd: The Cursed Earth #1", or what there is of it; null with no series or title. */
-export function comicInfoTitle(info: ComicInfo): string | null {
-  const parts = [info.series, info.title !== info.series ? info.title : null].filter((p): p is string => !!p);
-  if (parts.length === 0) return null;
-  const name = parts.join(': ');
-  return info.number ? `${name} #${info.number}` : name;
-}
-
 /** Whether an archive entry is a comic's ComicInfo.xml, wherever in it. */
 export function isComicInfoName(name: string): boolean {
   return (name.split(/[\\/]/).pop() ?? '').toLowerCase() === 'comicinfo.xml';

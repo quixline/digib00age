@@ -87,3 +87,11 @@ button.badge.accent:hover { background: var(--accent-hover); }
 .prev-next { display: flex; align-items: center; gap: 14px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
 .prev-next span { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12.5px; }
 .prev-next button { min-width: 120px; height: 34px; border-radius: 17px; }
+
+/* A comic on this PC (v2.18 Item 6): its format is a plain label, nothing to press. */
+.badge.outline { border: 1px solid var(--accent); background: var(--surface-raised); color: var(--accent-text); }
+.server-only-note { padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-sunken); color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.on-this-pc { display: flex; flex-direction: column; gap: 3px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-card); color: var(--text-2); font-size: 12px; }
+.on-this-pc b { color: var(--text); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.on-this-pc div:last-child { overflow-wrap: anywhere; }
+.from-server-wrap { margin-top: 12px; }

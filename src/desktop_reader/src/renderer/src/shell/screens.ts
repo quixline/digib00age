@@ -25,8 +25,22 @@ export type Screen =
 export const HOME: Screen = { kind: 'home' };
 export const LOCAL: Screen = { kind: 'local' };
 
-/** A page opened from a list, shown over it until Back: a series with its issues, or one issue. */
-export type Detail = { kind: 'series'; anchor: number; scope?: FieldScope } | { kind: 'issue'; id: number };
+/** A page opened from a list, shown over it until Back: a series with its issues, one issue, or a comic on this PC (v2.18 Item 6). */
+export type Detail = { kind: 'series'; anchor: number; scope?: FieldScope } | { kind: 'issue'; id: number } | { kind: 'local'; location: string };
+
+/** What a page's key and history step call it. */
+export function detailKey(d: Detail): string {
+  if (d.kind === 'series') return `s${d.anchor}:${d.scope?.field ?? ''}=${d.scope?.value ?? ''}`;
+  return d.kind === 'issue' ? `i${d.id}` : `l${d.location}`;
+}
+
+/**
+ * What the Issue page button on a comic on this PC opens: the server's page for a comic the server has, while it can be
+ * reached, and otherwise the comic's own page.
+ */
+export function localIssueDetail(file: { location: string; issueId: number | null }, reachable: boolean): Detail {
+  return file.issueId !== null && reachable ? { kind: 'issue', id: file.issueId } : { kind: 'local', location: file.location };
+}
 
 /** The screen a link on a series or issue page opens. [detail] is the pages open over [from] when it was pressed. */
 export function fieldScreen(scope: FieldScope, from: Screen, detail: Detail[]): Screen {

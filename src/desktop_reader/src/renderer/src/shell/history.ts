@@ -1,7 +1,7 @@
 // Where the library screens have been, for the mouse's Back and Forward buttons (v2.14 Item 2). A step is a screen,
 // a folder, a series or issue page, the Welcome screen or the User guide; typing a search and turning a page of titles are not.
 // Plain data and functions, so they can be tested without a window.
-import { screenKey } from './screens.ts';
+import { detailKey, screenKey } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 
 export interface Spot {
@@ -31,7 +31,7 @@ const folderKey = (screen: Screen): string => {
 
 /** The same for two spots that show the same thing. */
 export function spotKey({ screen, detail, welcome, guide }: Spot): string {
-  const pages = detail.map((d) => (d.kind === 'series' ? `s${d.anchor}:${d.scope?.field ?? ''}=${d.scope?.value ?? ''}` : `i${d.id}`));
+  const pages = detail.map(detailKey);
   return JSON.stringify([screenKey(screen), folderKey(screen), pages, welcome === true, guide === true]);
 }
 

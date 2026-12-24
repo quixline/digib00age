@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { comicInfoTitle, isComicInfoName, MAX_COMIC_INFO_BYTES, parseComicInfo, pickComicInfo, readSavedComicInfo, savedComicInfo } from '../src/main/library/comic-info.ts';
+import { isComicInfoName, MAX_COMIC_INFO_BYTES, parseComicInfo, pickComicInfo, readSavedComicInfo, savedComicInfo } from '../src/main/library/comic-info.ts';
 import { DeviceStore } from '../src/main/library/device-store.ts';
 import { FileDetailsReader, inspectComic } from '../src/main/library/file-details.ts';
 import { buildZip } from './support/zip-builder.ts';
+import { comicInfoTitle } from '../src/renderer/src/local/localissue.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const xml = (inner: string) => bytes(`<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${inner}</ComicInfo>`);

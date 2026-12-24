@@ -165,7 +165,6 @@ export interface UnreadableNotice {
   hint: string | null;
 }
 
-/** One comic on this PC, as the Local files page shows it. */
 /** What a comic's own ComicInfo.xml says (v2.18 Item 6), read on this PC. Null where it says nothing. */
 export interface ComicInfo {
   series: string | null;
@@ -186,6 +185,7 @@ export interface ComicInfo {
   pageCount: number | null;
 }
 
+/** One comic on this PC, as the Local files page shows it. */
 export interface LocalFile {
   /** The file's path. Only a name for the app to look the file up by: the window never opens it. */
   location: string;

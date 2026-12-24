@@ -8,11 +8,13 @@ import { IssuePage } from '../browse/IssuePage.tsx';
 import { FolderView } from '../browse/FolderView.tsx';
 import { SeriesPage } from '../browse/SeriesPage.tsx';
 import { LocalFiles } from '../local/LocalFiles.tsx';
+import { LocalIssuePage } from '../local/LocalIssuePage.tsx';
 import { ROOT } from '../local/localfiles.ts';
 import type { Place } from '../local/localfiles.ts';
 import { ManageFolders } from '../local/ManageFolders.tsx';
 import { useLocal } from '../local/useLocal.ts';
 import type { Local } from '../local/useLocal.ts';
+import type { LocalFile } from '../../../shared/types.ts';
 import { Guide } from './Guide.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SideMenu } from './SideMenu.tsx';
@@ -20,7 +22,7 @@ import { TopBar } from './TopBar.tsx';
 import { Welcome } from './Welcome.tsx';
 import { back as goBack, forward as goForward, replace, returnTo, spotKey, visit } from './history.ts';
 import type { History, Spot } from './history.ts';
-import { backFrom, fieldScreen, folderParent, HOME, LOCAL, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
+import { backFrom, detailKey, fieldScreen, folderParent, HOME, LOCAL, localIssueDetail, openingCardOn, resolveScreen, screenKey, searchPlaceholder } from './screens.ts';
 import type { Detail, Screen } from './screens.ts';
 import { useMouseNav } from './useMouseNav.ts';
 import { useSettings } from './useSettings.ts';
@@ -80,7 +82,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
   // Local files page is, which includes a server that doesn't answer.
   const noServer = settings !== null && server === null;
   const offline = server !== null && navigation !== null && !navigation.online;
-  const local = useLocal(noServer || screen.kind === 'local' || offline);
+  const local = useLocal(noServer || screen.kind === 'local' || offline || detail.some((d) => d.kind === 'local'));
   const hasLocal = local.snapshot !== null && (local.snapshot.files.length > 0 || local.snapshot.folders.length > 0);
   // No server: Local files, once there is anything on this PC. A server that doesn't answer lands there too, if there is
   // anything to show; otherwise the page says it can't reach the server.
@@ -305,8 +307,9 @@ export function Shell({ history, onHistory, refresh }: Props) {
         <main class="screen" ref={scroller} hidden={guideAsked}>
           {top && (
             <DetailPage
-              key={top.kind === 'series' ? `s${top.anchor}${top.scope ? `:${top.scope.field}=${top.scope.value ?? ''}` : ''}` : `i${top.id}`}
+              key={detailKey(top)}
               detail={top}
+              local={local}
               server={server}
               refresh={refresh}
               onBack={back}
@@ -337,6 +340,8 @@ export function Shell({ history, onHistory, refresh }: Props) {
             goneOffline={goneOffline}
             onGoOnline={goOnline}
             onManageFolders={() => setFoldersOpen(true)}
+            onIssuePage={(file) => open(localIssueDetail(file, server !== null && navigation?.online === true))}
+            covered={covered}
             refresh={listRefresh}
             onOpen={(card) => open(openingCardOn(screen, card))}
           />
@@ -357,6 +362,8 @@ interface BodyProps {
   goneOffline: boolean;
   onGoOnline(): void;
   onManageFolders(): void;
+  onIssuePage(file: LocalFile): void;
+  covered: boolean;
   server: string | null;
   navigation: Navigation | null;
   titlesPerPage: number;
@@ -374,7 +381,7 @@ interface BodyProps {
   onSettings(): void;
 }
 
-function ScreenBody({ screen, local, offline, goneOffline, onGoOnline, onManageFolders, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLocalFolder, onLocalFolderGone, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, local, offline, goneOffline, onGoOnline, onManageFolders, onIssuePage, covered, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLocalFolder, onLocalFolderGone, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
   if (screen.kind === 'local') {
     return (
       <LocalFiles
@@ -388,6 +395,8 @@ function ScreenBody({ screen, local, offline, goneOffline, onGoOnline, onManageF
         place={screen.folder ?? ROOT}
         onPlace={onLocalFolder}
         onPlaceGone={onLocalFolderGone}
+        onIssuePage={onIssuePage}
+        covered={covered}
       />
     );
   }
@@ -465,6 +474,7 @@ function ScreenBody({ screen, local, offline, goneOffline, onGoOnline, onManageF
 
 interface DetailProps {
   detail: Detail;
+  local: Local;
   server: string | null;
   refresh: number;
   onBack(): void;
@@ -474,7 +484,22 @@ interface DetailProps {
   onFilter(scope: FieldScope): void;
 }
 
-function DetailPage({ detail, server, refresh, onBack, onOpen, onReplace, onChanged, onFilter }: DetailProps) {
+function DetailPage({ detail, local, server, refresh, onBack, onOpen, onReplace, onChanged, onFilter }: DetailProps) {
+  if (detail.kind === 'local') {
+    const file = local.snapshot?.files.find((f) => f.location === detail.location) ?? null;
+    return (
+      <LocalIssuePage
+        file={file}
+        server={server !== null}
+        onBack={onBack}
+        onRead={(f) => void window.reader.readLocalFile(f.location)}
+        onMark={async (f, read) => {
+          const card = await window.reader.markLocalRead(f.location, read);
+          if (card) local.replace(card);
+        }}
+      />
+    );
+  }
   if (!server) return null;
   if (detail.kind === 'series') {
     return <SeriesPage server={server} anchor={detail.anchor} scope={detail.scope} refresh={refresh} onBack={onBack} onOpenIssue={(id) => onOpen({ kind: 'issue', id })} onChanged={onChanged} onFilter={onFilter} />;
