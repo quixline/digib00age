@@ -216,6 +216,13 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, Finder what) async {
+    // A notice at the foot of the page can sit over the first row of cards
+    // under the sort bar (v2.18 Item 7): it goes, as it does after a moment.
+    final messenger = find.byType(ScaffoldMessenger);
+    if (messenger.evaluate().isNotEmpty) {
+      tester.state<ScaffoldMessengerState>(messenger.first).hideCurrentSnackBar();
+      await settle(tester);
+    }
     await tester.tap(what);
     await settle(tester);
   }

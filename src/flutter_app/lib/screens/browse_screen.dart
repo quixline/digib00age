@@ -3,6 +3,7 @@ import '../models/series.dart';
 import '../route_observer.dart';
 import '../services/api_service.dart';
 import '../services/settings_service.dart';
+import '../services/sorting.dart';
 import '../theme/tokens.dart';
 
 import '../widgets/az_rail.dart';
@@ -12,6 +13,7 @@ import '../widgets/nav_rail.dart' show NavKind;
 import '../widgets/page_backdrop.dart';
 import '../widgets/pagination_bar.dart';
 import '../widgets/pill_button.dart';
+import '../widgets/sort_bar.dart';
 import 'series_detail_screen.dart' show SeriesRoute;
 import '../widgets/view_toggle_button.dart';
 
@@ -61,7 +63,12 @@ class BrowseScreen extends StatefulWidget {
 }
 
 class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
+  // Everything the screen lists, and what the sort bar keeps of it in its
+  // order (v2.18 Item 7).
+  List<Series> _all = [];
   List<Series> _items = [];
+  late SortSetting _sort = SortSetting.fromJsonText(
+      widget.settings.sortFor(_sortScreen), serverSorts, SortSetting.serverStart);
   bool _loading = true;
   String? _error;
   int _currentPage = 1;
@@ -162,8 +169,8 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
       }
       if (!mounted) return;
       setState(() {
-        _items = list;
-        _letters = [for (final s in list) azLetter(s.name)];
+        _all = list;
+        _sortItems();
         _loading = false;
         _error = null;
         if (!silent) {
@@ -174,6 +181,31 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
     } catch (e) {
       if (!silent && mounted) setState(() { _error = e.toString(); _loading = false; });
     }
+  }
+
+  // Which screen's sort this is: each list and library keeps its own.
+  String get _sortScreen {
+    final f = widget.filter;
+    if (f.field != null) return 'field';
+    return f.kind == NavKind.library ? 'library_${f.tabId}' : f.kind.name;
+  }
+
+  // The letters only mean something A to Z.
+  void _sortItems() {
+    _items = organiseSeries(_all, _sort);
+    _letters = _sort.sort == SortKey.alpha
+        ? [for (final s in _items) azLetter(s.name)]
+        : const [];
+  }
+
+  void _setSort(SortSetting next) {
+    widget.settings.keepSort(_sortScreen, next.toJsonText());
+    setState(() {
+      _sort = next;
+      _sortItems();
+      _currentPage = 1;
+      _picked = null;
+    });
   }
 
   // Mirrors frontend/js/app.js's isFlatSurface(): All, a custom library,
@@ -307,6 +339,16 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
             ],
           ),
         ),
+        if (!_loading && _error == null && _all.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, _hasRail ? 8 : 20, 14),
+            child: SortBar(
+              value: _sort,
+              sorts: serverSorts,
+              options: seriesSortOptions(_all),
+              onChanged: _setSort,
+            ),
+          ),
         Expanded(child: _buildBody()),
       ],
     );

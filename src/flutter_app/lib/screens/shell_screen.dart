@@ -338,6 +338,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             mover: _mover,
             goneOffline: () => widget.settings.offline,
             onGoOnline: _goOnline,
+            sortMemory: widget.settings,
+            serverSet: () => widget.settings.serverUrl.isNotEmpty,
             onOpenLocalIssue: (file) async {
               await _contentNavKey.currentState
                   ?.pushNamed('/local-issue', arguments: file);

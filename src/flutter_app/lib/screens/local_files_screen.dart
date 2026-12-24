@@ -14,6 +14,7 @@ import '../services/folder_service.dart';
 import '../services/issue_check.dart';
 import '../services/local_files.dart';
 import '../services/match_service.dart';
+import '../services/sorting.dart';
 import '../services/sync_service.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_header.dart' show SearchHook;
@@ -26,6 +27,7 @@ import '../widgets/manage_folders_dialog.dart';
 import '../widgets/move_to_folder.dart';
 import '../widgets/on_app_resume.dart';
 import '../widgets/page_backdrop.dart';
+import '../widgets/sort_bar.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/view_toggle_button.dart';
 import '../services/error_log.dart';
@@ -54,6 +56,8 @@ class LocalFilesScreen extends StatefulWidget {
     this.goneOffline,
     this.onGoOnline,
     this.onOpenLocalIssue,
+    this.sortMemory,
+    this.serverSet,
   });
 
   final LocalFilesService service;
@@ -96,6 +100,13 @@ class LocalFilesScreen extends StatefulWidget {
   final bool Function()? goneOffline;
   final VoidCallback? onGoOnline;
 
+  /// Where the sort bar is kept between runs (v2.18 Item 7); none keeps it
+  /// while the page is open.
+  final SortMemory? sortMemory;
+
+  /// Whether a server is set, so Favourites has anything to keep.
+  final bool Function()? serverSet;
+
   @override
   State<LocalFilesScreen> createState() => _LocalFilesScreenState();
 }
@@ -104,6 +115,23 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   List<LocalFile>? _files;
   List<FolderState> _folderStates = const [];
   LocalFilter _filter = LocalFilter.all;
+  late SortSetting _sort = SortSetting.fromJsonText(
+      widget.sortMemory?.sortFor(_sortScreen),
+      localSorts,
+      SortSetting.localStart);
+  static const _sortScreen = 'local';
+
+  bool get _favouritesShown => widget.serverSet?.call() ?? false;
+
+  // The filter pill, then the sort bar's filters and order.
+  List<LocalFile> _arrange(List<LocalFile> files) => organiseLocalFiles(
+      filterFiles(files, _filter),
+      _favouritesShown ? _sort : _sort.copyWith(favourites: false));
+
+  void _setSort(SortSetting next) {
+    widget.sortMemory?.keepSort(_sortScreen, next.toJsonText());
+    setState(() => _sort = next);
+  }
   _View _view = _View.grid;
   // Where folder view is: an added folder's link or appFolder, and the folders
   // below it. No folder is the top.
@@ -423,7 +451,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final files = _files;
-    final shown = files == null ? null : filterFiles(files, _filter);
+    final shown = files == null ? null : _arrange(files);
     // Files may have been added or removed while the app was away. Android's
     // Back goes up a folder; at the top it does what it always did.
     return OnAppResume(
@@ -452,7 +480,11 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
                               asOf: widget.detailsAsOf(),
                               onRetry: widget.onRetry),
                 ),
-                _header(context, shown?.length),
+                _header(context, shown?.length,
+                    showSort: files != null && files.isNotEmpty,
+                    options: files == null
+                        ? const SortOptions()
+                        : localSortOptions(files)),
                 Expanded(
                   child: shown == null
                       ? const Center(child: CircularProgressIndicator())
@@ -467,7 +499,8 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
     );
   }
 
-  Widget _header(BuildContext context, int? count) {
+  Widget _header(BuildContext context, int? count,
+      {bool showSort = false, SortOptions options = const SortOptions()}) {
     final text = AppText.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
@@ -527,6 +560,17 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
               ),
             ],
           ),
+          if (showSort) ...[
+            const SizedBox(height: 12),
+            SortBar(
+              value: _sort,
+              sorts: localSorts,
+              options: options,
+              showFavourites: _favouritesShown,
+              newSortTurns: true,
+              onChanged: _setSort,
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -575,7 +619,7 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
     final level =
         folderLevel(all, _folderStates, folder: _folder, path: _path);
     final folders = level.folders;
-    final files = filterFiles(level.files, _filter);
+    final files = _arrange(level.files);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

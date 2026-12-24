@@ -32,6 +32,14 @@ class Series {
   final bool linkAsIssue;
   final String? number;
 
+  // For the sort bar (v2.18 Item 7), as the Desktop Reader reads them: the
+  // formats among its issues, its latest issue's year and month, and when it
+  // came into the library.
+  final List<String> formats;
+  final int? latestYear;
+  final int? latestMonth;
+  final DateTime? addedAt;
+
   const Series({
     required this.seriesAnchorId,
     required this.name,
@@ -57,6 +65,10 @@ class Series {
     this.linkAsIssue = false,
     this.number,
     this.seriesPercent,
+    this.formats = const [],
+    this.latestYear,
+    this.latestMonth,
+    this.addedAt,
   });
 
   factory Series.fromJson(Map<String, dynamic> json) {
@@ -91,6 +103,16 @@ class Series {
       linkAsIssue: json['link_as_issue'] as bool? ?? false,
       number: json['number'] as String?,
       seriesPercent: json['progress_percent'] as int?,
+      formats: [
+        for (final f in json['formats'] as List? ?? const [])
+          if (f is String && f.isNotEmpty) f
+      ],
+      latestYear: _whole(json['latest_year']) ?? _whole(json['year']),
+      latestMonth: _whole(json['latest_month']) ?? _whole(json['month']),
+      addedAt: switch (json['date_added']) {
+        final String v => DateTime.tryParse(v),
+        _ => null,
+      },
     );
   }
 
@@ -113,3 +135,5 @@ class Series {
         (issueCount == 0 ? 0 : ((readCount / issueCount) * 100).round());
   }
 }
+
+int? _whole(Object? v) => v is int ? v : null;

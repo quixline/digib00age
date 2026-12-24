@@ -1,4 +1,5 @@
 import '../models/custom_tab.dart';
+import 'sorting.dart' show SortMemory;
 import 'dart:convert';
 
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
@@ -14,7 +15,7 @@ class RecentFile {
   final String? name;
 }
 
-class SettingsService {
+class SettingsService implements SortMemory {
   static const _keyServerUrl = 'server_url';
   static const _keyReadingMode = 'reading_mode';
   static const _keyConnectionMode = 'connection_mode';
@@ -82,6 +83,13 @@ class SettingsService {
   /// pressed. While it's on the app talks to no server.
   bool get offline => _prefs.getBool(_keyOffline) ?? false;
   set offline(bool v) => _prefs.setBool(_keyOffline, v);
+
+  // Each screen's sort bar (v2.18 Item 7), kept until changed.
+  @override
+  String? sortFor(String screen) => _prefs.getString('sort_$screen');
+  @override
+  void keepSort(String screen, String saved) =>
+      _prefs.setString('sort_$screen', saved);
 
   /// A typed server address as it is used: with "http://" unless it names a
   /// scheme, which is put in small letters, and no trailing slash.

@@ -1,4 +1,5 @@
 // The Local files page (v2.8 Item 2).
+import 'package:digib00age/models/comic_info.dart';
 import 'package:digib00age/models/local_file.dart';
 import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/models/server_details.dart';
@@ -681,6 +682,48 @@ void main() {
 
       expect(page.opened, [7]);
       expect(page.localIssues, isEmpty);
+    });
+  });
+
+  group('the sort bar (v2.18 Item 7)', () {
+    const ashes = 'content://com.android.externalstorage.documents/document/'
+        'primary%3ADownload%2FComics%2FAshes.cbz';
+    // Reading order in the grid: row by row, then along the row.
+    bool before(WidgetTester tester, String a, String b) {
+      final x = tester.getTopLeft(find.text(a));
+      final y = tester.getTopLeft(find.text(b));
+      return x.dy < y.dy || (x.dy == y.dy && x.dx < y.dx);
+    }
+
+    testWidgets('sorts the cards and filters by what their ComicInfo says',
+        (tester) async {
+      await show(tester, openedFiles: [
+        (_link, 'Moons.cbz'),
+        (ashes, 'Ashes.cbz'),
+      ], details: [
+        moons.withComicInfo(const ComicInfo(year: 1978, genres: ['Action'])),
+        const FileDetails(location: ashes, fingerprint: 'def', pageCount: 4),
+      ]);
+      expect(find.text('Sort: Recently read'), findsOneWidget);
+      expect(find.text('★ Favourites'), findsNothing,
+          reason: 'no server is set, so there are no favourites');
+
+      await tap(tester, find.byKey(const Key('sort-menu')));
+      await tap(tester,
+          find.widgetWithText(CheckedPopupMenuItem<String>, 'A–Z'));
+      expect(before(tester, 'Ashes', 'Moons'), isTrue);
+      await tap(tester, find.byKey(const Key('sort-direction')));
+      expect(before(tester, 'Moons', 'Ashes'), isTrue);
+
+      await tap(tester, find.byKey(const Key('year-menu')));
+      await tap(tester,
+          find.widgetWithText(CheckedPopupMenuItem<String>, '1978'));
+      expect(find.text('1 File'), findsOneWidget);
+      expect(find.text('Ashes'), findsNothing);
+      expect(find.text('Year: 1978'), findsOneWidget);
+
+      await tap(tester, find.byKey(const Key('sort-clear-all')));
+      expect(find.text('2 Files'), findsOneWidget);
     });
   });
 
