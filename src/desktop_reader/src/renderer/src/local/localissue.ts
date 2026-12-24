@@ -46,7 +46,7 @@ export function onThisPcLine(file: LocalFile, server: boolean): string {
 export function serverOnlyNote(file: LocalFile, server: boolean): string {
   const kept = 'Favourites, ratings and the reading queue are kept on your server.';
   if (!server) return `${kept} No server is connected.`;
-  if (file.status === 'serverAndDevice') return `${kept} It can't be reached right now, so this page shows what this PC knows.`;
+  if (file.status === 'serverAndDevice') return `${kept} While it isn't connected, this page shows what this PC knows.`;
   if (file.status === 'deviceOnly') return `${kept} This comic isn't in your server library.`;
   return `${kept} This comic hasn't been compared with your server library yet.`;
 }

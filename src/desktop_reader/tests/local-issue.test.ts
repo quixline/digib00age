@@ -40,7 +40,7 @@ test('the ON THIS PC box says the folder, the size and how it stands with the se
 test('the grey note says favourites, ratings and the queue are the server’s, and why they aren’t here', () => {
   assert.match(serverOnlyNote(file(), true), /kept on your server\. This comic isn't in your server library\.$/);
   assert.match(serverOnlyNote(file(), false), /No server is connected\.$/);
-  assert.match(serverOnlyNote(file({ status: 'serverAndDevice' }), true), /can't be reached right now/);
+  assert.match(serverOnlyNote(file({ status: 'serverAndDevice' }), true), /While it isn't connected/);
   assert.match(serverOnlyNote(file({ status: 'notChecked' }), true), /hasn't been compared/);
 });
 
