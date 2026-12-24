@@ -7,6 +7,7 @@ import '../models/local_file.dart';
 import '../services/api_service.dart';
 import '../services/download_mover.dart';
 import '../services/download_service.dart';
+import '../services/issue_pages.dart';
 import '../services/sync_service.dart';
 import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
@@ -14,7 +15,9 @@ import '../widgets/card_face.dart';
 import '../widgets/blurred_backdrop.dart';
 import '../widgets/field_link.dart';
 import '../widgets/pill_button.dart';
-import '../widgets/local_file_panel.dart' show bytesWords;
+import '../widgets/local_file_card.dart' show LocalCover;
+import '../widgets/local_file_panel.dart' show asOfWords, bytesWords;
+import 'reader_screen.dart' show LocalReaderArgs;
 import '../widgets/move_to_folder.dart';
 import '../services/error_log.dart';
 import '../services/server_images.dart';
@@ -31,6 +34,10 @@ class IssueDetailScreen extends StatefulWidget {
   /// Moves a download into a folder.
   final DownloadMover? mover;
 
+  /// The server's pages kept for comics on this device, shown when it can't
+  /// be reached (v2.18 Item 6).
+  final IssuePageStore? pages;
+
   const IssueDetailScreen({
     super.key,
     required this.issueId,
@@ -39,6 +46,7 @@ class IssueDetailScreen extends StatefulWidget {
     required this.sync,
     this.onDevice,
     this.mover,
+    this.pages,
   });
 
   @override
@@ -57,6 +65,10 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
   int? _ratingOverride;
   bool _downloading = false;
   LocalFile? _copy;
+  // Shown from what was kept, because the server couldn't be asked (v2.18
+  // Item 6); [_keptAt] is when the server sent it, if that is known.
+  bool _offline = false;
+  DateTime? _keptAt;
 
   @override
   void initState() {
@@ -76,11 +88,85 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     });
     try {
       final issue = await widget.api.getIssue(issueId);
-      if (mounted) setState(() { _issue = issue; _loading = false; });
+      if (mounted) {
+        setState(() {
+          _issue = issue;
+          _offline = false;
+          _keptAt = null;
+          _loading = false;
+        });
+      }
       await _loadCopy(issueId);
+      _keep(issue);
     } catch (e) {
+      if (await _showKept(issueId)) return;
       ErrorLog.warn('server', "Couldn't load issue details", e);
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
+  // The page last sent for a comic on this device, or what the server said of
+  // a matched file. False if there is neither.
+  Future<bool> _showKept(int issueId) async {
+    Issue? issue;
+    DateTime? at;
+    try {
+      final kept = await widget.pages?.keptIssuePage(issueId);
+      if (kept != null) {
+        issue = Issue.fromJson(kept.json);
+        at = kept.savedAt;
+      }
+    } catch (e) {
+      ErrorLog.warn('library', "Couldn't read a kept issue page", e);
+    }
+    LocalFile? copy;
+    try {
+      copy = await widget.onDevice?.call(issueId);
+    } catch (_) {}
+    if (issue == null) {
+      final server = copy?.server;
+      if (server == null || server.issueId != issueId) return false;
+      issue = Issue.fromServerDetails(server);
+    }
+    if (!mounted) return true;
+    setState(() {
+      _issue = issue;
+      _copy = copy;
+      _offline = true;
+      _keptAt = at;
+      _loading = false;
+    });
+    return true;
+  }
+
+  // Kept for a comic on this device, to be shown when the server can't be
+  // reached. Never fails the page.
+  void _keep(Issue issue) {
+    final json = issue.json;
+    final pages = widget.pages;
+    if (json == null || pages == null || !mounted || _issue?.id != issue.id) {
+      return;
+    }
+    if (_copy == null && widget.downloads.findByIssueId(issue.id) == null) {
+      return;
+    }
+    pages.keepIssuePage(issue.id, json).catchError((Object e) {
+      ErrorLog.warn('library', "Couldn't keep an issue page", e);
+    });
+  }
+
+  // Offline, a matched file is read from this device; anything else from
+  // where the reader finds it.
+  void _openReader(Issue issue) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final copy = _copy;
+    if (_offline &&
+        copy != null &&
+        widget.downloads.findByIssueId(issue.id) == null) {
+      navigator.pushNamed('/reader/local',
+          arguments: LocalReaderArgs(copy.location, name: copy.fileName));
+    } else {
+      navigator.pushNamed('/reader', arguments: issue.id);
     }
   }
 
@@ -141,6 +227,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
         title: issue.title,
       );
       await _loadCopy(issue.id);
+      _keep(issue);
     } catch (e) {
       ErrorLog.warn('download', "Couldn't download an issue", e);
       if (mounted) {
@@ -208,7 +295,13 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final colors = AppColors.of(context);
     final text = AppText.of(context);
     final issue = _issue!;
-    final readStatus = _readStatusOverride ?? issue.readStatus;
+    final offline = _offline;
+    // Offline, this device's own place is the newest known.
+    final copy = _copy;
+    final readStatus = _readStatusOverride ??
+        (offline && copy != null ? copy.readState : issue.readStatus);
+    final currentPage =
+        offline && copy != null ? copy.currentPage : issue.currentPage;
     final favourite = _favouriteOverride ?? issue.favorites;
     final queued = _queuedOverride ?? issue.queued;
     final rating = _ratingOverride ?? issue.personalRating ?? 0;
@@ -244,6 +337,15 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                       alignment: Alignment.centerLeft,
                       child: PillButton(label: '← Back', onTap: () => Navigator.of(context).pop()),
                     ),
+                    if (offline) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        _keptAt == null
+                            ? "Offline. What your server last said about this comic."
+                            : "Offline. Your server's details as of ${asOfWords(_keptAt!)}.",
+                        style: text.meta(size: 13, color: colors.warn),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,8 +355,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                           child: Column(
                             children: [
                               GestureDetector(
-                                onTap: () => Navigator.of(context, rootNavigator: true)
-                                    .pushNamed('/reader', arguments: issue.id),
+                                onTap: () => _openReader(issue),
                                 child: AspectRatio(
                                   aspectRatio: AppSpacing.coverRatio,
                                   child: Container(
@@ -271,7 +372,9 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                           imageUrl: coverUrl,
                                           cacheManager: serverCoverCache,
                                           fit: BoxFit.cover,
-                                          errorWidget: (_, _, _) => Container(color: colors.surfaceRaised),
+                                          errorWidget: (_, _, _) => copy?.coverPath != null
+                                              ? LocalCover(copy!.coverPath)
+                                              : Container(color: colors.surfaceRaised),
                                         ),
                                         ...coverMarks(
                                             favourite: favourite,
@@ -279,7 +382,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                             percent: barPercent(
                                                 readStatus,
                                                 (issue.pageCount ?? 0) > 0
-                                                    ? (issue.currentPage * 100 / issue.pageCount!).round()
+                                                    ? (currentPage * 100 / issue.pageCount!).round()
                                                     : 0)),
                                       ],
                                     ),
@@ -289,8 +392,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               const SizedBox(height: 10),
                               _PrimaryButton(
                                 label: readStatus == 'read' ? 'Read Again' : (readStatus == 'reading' ? 'Continue Reading' : 'Start Reading'),
-                                onTap: () => Navigator.of(context, rootNavigator: true)
-                                    .pushNamed('/reader', arguments: issue.id),
+                                onTap: () => _openReader(issue),
                               ),
                               const SizedBox(height: 8),
                               _SecondaryButton(
@@ -301,14 +403,16 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               _SecondaryButton(
                                 label: favourite ? '★ In Favourites' : '★ Add to Favourites',
                                 gold: favourite,
-                                onTap: _toggleFavourite,
+                                // Favourites, the queue and ratings are the
+                                // server's, so wait for it.
+                                onTap: offline ? null : _toggleFavourite,
                               ),
                               const SizedBox(height: 8),
                               _SecondaryButton(
                                 label: queued ? 'Queued' : 'Add to Reading Queue',
                                 icon: Icons.menu_book_outlined,
                                 accent: queued,
-                                onTap: _toggleQueued,
+                                onTap: offline ? null : _toggleQueued,
                               ),
                               const SizedBox(height: 8),
                               _SecondaryButton(
@@ -317,7 +421,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                     : downloaded
                                         ? '✓ Downloaded'
                                         : (matched ? '✓ On this device' : 'Download'),
-                                onTap: _downloading || matched
+                                onTap: _downloading || matched || (offline && !downloaded)
                                     ? null
                                     : (downloaded ? _confirmRemoveDownload : _download),
                               ),
@@ -328,7 +432,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                   final starIndex = i + 1;
                                   final filled = starIndex <= rating;
                                   return GestureDetector(
-                                    onTap: () => _setRating(starIndex),
+                                    onTap: offline ? null : () => _setRating(starIndex),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(horizontal: 4),
                                       child: Text(
@@ -364,7 +468,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                   ],
                                   _AccentFilledPill(
                                       label: formatLabel,
-                                      onTap: _formatAction(issue)),
+                                      onTap: offline ? null : _formatAction(issue)),
                                 ],
                               ),
                               const SizedBox(height: 12),
@@ -384,8 +488,10 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                   children: [
                                     for (final g in issue.genres)
                                       GenreTag(g,
-                                          onTap: () =>
-                                              openField(context, 'genre', g)),
+                                          onTap: offline
+                                              ? null
+                                              : () => openField(
+                                                  context, 'genre', g)),
                                   ],
                                 ),
                               ],
@@ -409,8 +515,10 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                               Divider(height: 36, color: colors.border),
                               Text('Credits', style: text.eyebrow()),
                               const SizedBox(height: 8),
-                              CreditLine('Writer', 'writer', issue.writers),
-                              CreditLine('Artist', 'artist', issue.pencillers),
+                              CreditLine('Writer', 'writer', issue.writers,
+                                  links: !offline),
+                              CreditLine('Artist', 'artist', issue.pencillers,
+                                  links: !offline),
                               const SizedBox(height: 18),
                               Text(
                                 'Rated: ${issue.ageRating ?? 'Unrated'}${issue.pageCount != null ? ' · ${issue.pageCount} pages' : ''}',
@@ -425,10 +533,230 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                 ),
               ),
             ),
-            _PrevNextBar(issue: issue, onNavigate: (id) => _load(id)),
+            if (!offline)
+              _PrevNextBar(issue: issue, onNavigate: (id) => _load(id)),
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The issue page of a comic only on this device (v2.18 Item 6), from what its
+/// own ComicInfo.xml says. Nothing here needs a server: favourites, ratings and
+/// the reading queue are the server's, so they aren't offered.
+class LocalIssueScreen extends StatefulWidget {
+  const LocalIssueScreen({
+    super.key,
+    required this.file,
+    required this.onMark,
+    required this.onRead,
+  });
+
+  final LocalFile file;
+  /// Marks the comic read or unread, and gives it back as it now is.
+  final Future<LocalFile?> Function(LocalFile file, bool read) onMark;
+  final ValueChanged<LocalFile> onRead;
+
+  @override
+  State<LocalIssueScreen> createState() => _LocalIssueScreenState();
+}
+
+class _LocalIssueScreenState extends State<LocalIssueScreen> {
+  late LocalFile _file = widget.file;
+
+  Future<void> _toggleRead() async {
+    final file = _file;
+    try {
+      final updated = await widget.onMark(file, file.readState != 'read');
+      if (mounted && updated != null) setState(() => _file = updated);
+    } catch (e) {
+      ErrorLog.warn('library', "A change to a comic on this device couldn't be saved", e);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("That couldn't be saved.")));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = AppText.of(context);
+    final file = _file;
+    final info = file.comicInfo;
+    final orientation = MediaQuery.orientationOf(context);
+    final coverColumnWidth = orientation == Orientation.portrait ? 190.0 : 210.0;
+    final readState = file.readState;
+    final pages = file.pageCount ?? info?.pageCount;
+    final facts = [
+      ?info?.publisher,
+      if (info?.year case final year?) '$year',
+      ?info?.language,
+    ];
+    final credits = [
+      if (info?.writer case final writer?) ('Writer', writer),
+      if (info?.artist case final artist?) ('Artist', artist),
+    ];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PillButton(label: '← Back', onTap: () => Navigator.of(context).pop()),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: coverColumnWidth,
+                child: Column(
+                  children: [
+                    GestureDetector(
+                      onTap: file.supported ? () => widget.onRead(file) : null,
+                      child: AspectRatio(
+                        aspectRatio: AppSpacing.coverRatio,
+                        child: Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+                            border: Border.all(color: colors.border),
+                            boxShadow: [BoxShadow(color: colors.shadowTint, blurRadius: 60, offset: const Offset(0, 20))],
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              LocalCover(file.coverPath),
+                              ...coverMarks(
+                                  favourite: false,
+                                  flagged: false,
+                                  percent: barPercent(readState, file.progressPercent)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (file.supported) ...[
+                      _PrimaryButton(
+                        label: readState == 'read'
+                            ? 'Read Again'
+                            : (readState == 'reading' ? 'Continue Reading' : 'Start Reading'),
+                        onTap: () => widget.onRead(file),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (file.canBeMarked) ...[
+                      _SecondaryButton(
+                        label: readState == 'read' ? '✓ Read' : 'Mark as Read',
+                        onTap: _toggleRead,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceCard,
+                        border: Border.all(color: colors.border),
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+                      ),
+                      child: Text(
+                        file.status == LocalStatus.deviceOnly
+                            ? "Favourites, ratings and the reading queue are kept on your server. This comic isn't in your server library."
+                            : 'Favourites, ratings and the reading queue are kept on your server.',
+                        style: text.secondary(size: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 24),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(info?.displayTitle ?? file.title, style: text.titleLarge()),
+                    if (info?.number != null || info?.format != null) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          if (info?.number case final number?) ...[
+                            _RaisedPill(label: '#$number'),
+                            const SizedBox(width: 8),
+                          ],
+                          if (info?.format case final format?) _FormatLabel(format),
+                        ],
+                      ),
+                    ],
+                    if (facts.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(facts.join(' · '), style: text.secondary()),
+                    ],
+                    if (info != null && info.genres.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      // Labels only: there is no server to list the others.
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [for (final g in info.genres) GenreTag(g, onTap: null)],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    _OnThisDevice(file),
+                    if (info?.summary case final summary?) ...[
+                      Divider(height: 36, color: colors.border),
+                      Text('Summary', style: text.eyebrow()),
+                      const SizedBox(height: 8),
+                      Text(summary, style: text.body()),
+                    ],
+                    if (credits.isNotEmpty) ...[
+                      Divider(height: 36, color: colors.border),
+                      Text('Credits', style: text.eyebrow()),
+                      const SizedBox(height: 8),
+                      for (final (role, names) in credits)
+                        CreditLine(role, '', [for (final n in names.split(',')) if (n.trim().isNotEmpty) Credit(null, n.trim())], links: false),
+                    ],
+                    const SizedBox(height: 18),
+                    Text(
+                      [
+                        if (info?.ageRating case final rating?) 'Rated: $rating',
+                        if (pages != null) '$pages ${pages == 1 ? 'page' : 'pages'}',
+                      ].join(' · '),
+                      style: text.meta(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// A format a device-only comic names, as a label: there is no list to open.
+class _FormatLabel extends StatelessWidget {
+  final String label;
+  const _FormatLabel(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        border: Border.all(color: colors.accent),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+      ),
+      child: Text(label,
+          style: AppText.of(context)
+              .label(size: 12, weight: FontWeight.w700, color: colors.accentText)),
     );
   }
 }
@@ -465,8 +793,11 @@ class _OnThisDevice extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(file.fileName, style: text.label(size: 14)),
                 Text(
-                  [file.fullLocation, if (bytes != null) bytesWords(bytes)]
-                      .join(' · '),
+                  [
+                    file.fullLocation,
+                    if (bytes != null) bytesWords(bytes),
+                    if (file.status == LocalStatus.deviceOnly) 'Device only',
+                  ].join(' · '),
                   style: text.meta(size: 12),
                 ),
                 if (onMove != null) ...[

@@ -80,6 +80,7 @@ class _Page {
   var retries = 0;
   late final FakeApi api;
   final read = <LocalFile>[];
+  final localIssues = <LocalFile>[];
   var picks = 0;
   final online = ValueNotifier(true);
   final refresh = ValueNotifier(0);
@@ -213,6 +214,7 @@ void main() {
           searchHook: hook,
           onRetry: () => page.retries++,
           mover: page.mover,
+          onOpenLocalIssue: (file) async => page.localIssues.add(file),
         )),
         ]),
       ),
@@ -657,6 +659,29 @@ void main() {
     await tap(tester, find.text('Start reading'));
     expect(page.read.single.location, _link);
     expect(panel, findsNothing);
+  });
+
+  group('the Issue page button (v2.18 Item 6)', () {
+    testWidgets("opens a device file's own page", (tester) async {
+      final page = await show(tester,
+          openedFiles: [(_link, 'Moons.cbz')], details: [moons]);
+
+      await tap(tester, find.text('Moons'));
+      await tap(tester, find.text('Issue page'));
+
+      expect(page.localIssues.single.location, _link);
+      expect(page.opened, isEmpty);
+    });
+
+    testWidgets("opens a download's server page, even offline", (tester) async {
+      final page = await show(tester, downloaded: [7], online: false);
+
+      await tap(tester, find.text('The Foundry #1'));
+      await tap(tester, find.text('Issue page'));
+
+      expect(page.opened, [7]);
+      expect(page.localIssues, isEmpty);
+    });
   });
 
   testWidgets('deleting a download asks first, then removes the card',

@@ -11,6 +11,8 @@ import 'status_badge.dart';
 
 enum LocalFileAction {
   read,
+  /// Opens the comic's issue page (v2.18 Item 6).
+  issuePage,
   markRead,
   markUnread,
   moveToFolder,
@@ -167,6 +169,10 @@ class LocalFilePanel extends StatelessWidget {
                   )
                 else
                   _UnreadableNotice(file),
+                // Under the read button, for every comic that can be read.
+                if (file.supported)
+                  _Button('Issue page', () => choose(LocalFileAction.issuePage),
+                      trailing: Icons.chevron_right),
                 if (file.canBeMarked)
                   _Button(
                     isRead ? 'Mark as unread' : 'Mark as read',
@@ -325,11 +331,12 @@ final _shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(AppSpacing.radiusMd));
 
 class _Button extends StatelessWidget {
-  const _Button(this.label, this.onPressed, {this.colour});
+  const _Button(this.label, this.onPressed, {this.colour, this.trailing});
 
   final String label;
   final VoidCallback onPressed;
   final Color? colour;
+  final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -344,7 +351,16 @@ class _Button extends StatelessWidget {
           minimumSize: const Size.fromHeight(44),
           shape: _shape,
         ),
-        child: Text(label),
+        child: trailing == null
+            ? Text(label)
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label),
+                  const SizedBox(width: 6),
+                  Icon(trailing, size: 18),
+                ],
+              ),
       ),
     );
   }

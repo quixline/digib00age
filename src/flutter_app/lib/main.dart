@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'services/app_version.dart';
 import 'services/diagnostic_report.dart';
 import 'services/error_log.dart';
+import 'services/issue_pages.dart';
 import 'services/file_catalogue.dart';
 import 'services/match_store.dart';
 import 'services/matched_copies.dart';
@@ -103,6 +104,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   late final MatchStore _matches;
   late final WelcomeGuide? _guide;
   late final Future<void> _recentMoved;
+  late final IssuePageStore? _issuePages;
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final AppLinks _appLinks;
 
@@ -119,6 +121,13 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
     _deviceLibrary = widget.library ?? database;
     _files = widget.files ?? database;
     _matches = widget.matches ?? database;
+    // Tests that pass their own library keep no pages unless it can.
+    _issuePages = switch (widget.library) {
+      null => database,
+      final IssuePageStore pages => pages,
+      _ => null,
+    };
+    _downloads.pages = _issuePages;
     _syncService = SyncService(_api, _syncStore, widget.settings, _downloads,
         copies: MatchedCopies(
           api: _api,
@@ -272,6 +281,7 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
             library: _deviceLibrary,
             files: _files,
             matches: _matches,
+            issuePages: _issuePages,
             api: _api,
             settings: widget.settings,
             localCbz: _localCbz,

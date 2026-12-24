@@ -37,7 +37,9 @@ class GenreTag extends StatelessWidget {
   const GenreTag(this.label, {super.key, required this.onTap});
 
   final String label;
-  final VoidCallback onTap;
+  /// Null for a plain label, where there is no server to list it (v2.18
+  /// Item 6).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -70,11 +72,14 @@ class GenreTag extends StatelessWidget {
 /// "Writer  A, B": each name the server has a person for is a link. Nothing
 /// where there are no names.
 class CreditLine extends StatelessWidget {
-  const CreditLine(this.role, this.field, this.people, {super.key});
+  const CreditLine(this.role, this.field, this.people,
+      {super.key, this.links = true});
 
   final String role;
   final String field;
   final List<Credit> people;
+  /// False where there is no server to list a person's comics.
+  final bool links;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +99,7 @@ class CreditLine extends StatelessWidget {
               children: [
                 for (final (at, person) in people.indexed) ...[
                   if (at > 0) Text(', ', style: plain),
-                  if (person.id case final id?)
+                  if (person.id case final id? when links)
                     InkWell(
                       onTap: () =>
                           openField(context, field, '$id', shown: person.name),

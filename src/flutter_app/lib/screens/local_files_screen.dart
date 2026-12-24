@@ -53,6 +53,7 @@ class LocalFilesScreen extends StatefulWidget {
     this.mover,
     this.goneOffline,
     this.onGoOnline,
+    this.onOpenLocalIssue,
   });
 
   final LocalFilesService service;
@@ -72,6 +73,10 @@ class LocalFilesScreen extends StatefulWidget {
 
   /// Opens the server's issue page.
   final ValueChanged<int> onOpenIssue;
+
+  /// Opens the issue page of a comic the server doesn't have, until it is
+  /// closed (v2.18 Item 6).
+  final Future<void> Function(LocalFile file)? onOpenLocalIssue;
   final ValueChanged<LocalFile> onRead;
 
   /// Null where the platform can't pick a file.
@@ -326,6 +331,18 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
         case LocalFileAction.read:
           widget.onRead(file);
           return;
+        case LocalFileAction.issuePage:
+          // A download or a matched file has the server's page, which shows
+          // what was kept when the server can't be reached.
+          final issueId = file.issueId ??
+              (file.status == LocalStatus.serverAndDevice
+                  ? file.server?.issueId
+                  : null);
+          if (issueId != null) {
+            widget.onOpenIssue(issueId);
+            return;
+          }
+          await widget.onOpenLocalIssue?.call(file);
         case LocalFileAction.markRead:
         case LocalFileAction.markUnread:
           await widget.service

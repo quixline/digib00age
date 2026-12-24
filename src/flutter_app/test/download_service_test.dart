@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:digib00age/models/downloaded_issue.dart';
 import 'package:digib00age/models/matched_issue.dart';
 import 'package:digib00age/services/archive_listing.dart';
+import 'package:digib00age/models/issue.dart';
 import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/issue_pages.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/matched_links.dart';
 import 'package:digib00age/services/settings_service.dart';
@@ -114,6 +116,17 @@ void main() {
     expect(found.series, 'The Foundry');
     expect(found.number, '1');
     expect(found.localFilePath, entry.localFilePath);
+  });
+
+  test("the server's issue page is kept with a download, to show offline "
+      '(v2.18 Item 6)', () async {
+    final pages = MemoryIssuePages();
+    downloads.pages = pages;
+    api.onGetIssue = (id) async => Issue.fromJson(
+        {'id': id, 'series': 'The Foundry', 'summary': 'Iron and smoke.'});
+    await downloads.download(7, series: 'The Foundry', number: '1');
+
+    expect(pages.kept[7]!.json['summary'], 'Iron and smoke.');
   });
 
   test('stored format is unchanged: key and field names', () async {

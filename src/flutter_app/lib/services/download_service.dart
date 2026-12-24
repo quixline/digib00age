@@ -12,6 +12,7 @@ import 'matched_links.dart';
 import 'settings_service.dart';
 import 'sync_store.dart';
 import 'error_log.dart';
+import 'issue_pages.dart';
 
 // Manages the set of comics fetched from the server for offline reading —
 // the download HTTP call, the local manifest, and deletion. Distinct from
@@ -23,6 +24,10 @@ class DownloadService {
   final LocalCbzService localCbz;
 
   DownloadService(this.api, this.settings, this.localCbz);
+
+  /// Where the server's page of each download is kept, to be shown offline
+  /// (v2.18 Item 6).
+  IssuePageStore? pages;
 
   static const _manifestKey = 'downloaded_issues';
 
@@ -144,6 +149,11 @@ class DownloadService {
     try {
       final server = await api.getIssue(entry.issueId);
       _dropOtherProgress(server);
+      if (server.json case final json?) {
+        await pages?.keepIssuePage(entry.issueId, json).catchError((Object e) {
+          ErrorLog.warn('library', "Couldn't keep a download's issue page", e);
+        });
+      }
       final described = DownloadedIssue(
         issueId: entry.issueId,
         series: entry.series,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/custom_tab.dart';
 import '../services/api_service.dart';
@@ -31,6 +33,7 @@ import 'folder_screen.dart';
 import 'series_detail_screen.dart';
 import 'issue_detail_screen.dart';
 import '../services/error_log.dart';
+import '../services/issue_pages.dart';
 
 class ShellScreen extends StatefulWidget {
   final ApiService api;
@@ -45,6 +48,8 @@ class ShellScreen extends StatefulWidget {
   final MatchStore matches;
   /// The app uses the default; tests pass their own.
   final FileDetailsReader? details;
+  /// The server's pages kept for comics on this device (v2.18 Item 6).
+  final IssuePageStore? issuePages;
   final bool startOnLocalFiles;
   /// Completes once the device's saved lists are ready to be shown.
   final Future<void>? ready;
@@ -61,6 +66,7 @@ class ShellScreen extends StatefulWidget {
     required this.files,
     required this.matches,
     this.details,
+    this.issuePages,
     this.startOnLocalFiles = false,
     this.ready,
   });
@@ -332,6 +338,10 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             mover: _mover,
             goneOffline: () => widget.settings.offline,
             onGoOnline: _goOnline,
+            onOpenLocalIssue: (file) async {
+              await _contentNavKey.currentState
+                  ?.pushNamed('/local-issue', arguments: file);
+            },
           ),
         );
       case '/browse':
@@ -375,6 +385,22 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             sync: widget.syncService,
             onDevice: _localFiles.copyOf,
             mover: _mover,
+            pages: widget.issuePages,
+          ),
+        );
+      case '/local-issue':
+        final file = routeSettings.arguments as LocalFile;
+        return MaterialPageRoute(
+          builder: (_) => LocalIssueScreen(
+            file: file,
+            onMark: (file, read) async {
+              await _localFiles.markRead(file, read: read);
+              if (file.progressIssueId != null) {
+                unawaited(widget.syncService.syncNow());
+              }
+              return _localFiles.file(file.location);
+            },
+            onRead: _read,
           ),
         );
       default:

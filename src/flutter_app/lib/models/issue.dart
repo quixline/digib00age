@@ -1,3 +1,5 @@
+import 'server_details.dart';
+
 /// A writer or artist. [id] is the server's person, which a link to their comics
 /// needs; a name only the file has is just words.
 class Credit {
@@ -62,6 +64,10 @@ class Issue {
   final bool queued;
   final int? personalRating;
 
+  /// As the server sent it, so that it can be kept and shown again offline
+  /// (v2.18 Item 6). Null for one made here.
+  final Map<String, dynamic>? json;
+
   const Issue({
     required this.id,
     required this.series,
@@ -102,7 +108,30 @@ class Issue {
     this.flagged = false,
     this.queued = false,
     this.personalRating,
+    this.json,
   });
+
+  /// What the server last said in its answer about a matched file, for a page
+  /// shown offline with nothing better kept (v2.18 Item 6).
+  factory Issue.fromServerDetails(ServerDetails d) => Issue(
+        id: d.issueId,
+        series: d.series,
+        number: d.number,
+        title: d.title,
+        year: d.year,
+        publisher: d.publisher,
+        formatGroup: 'Series',
+        genres: const [],
+        blackAndWhite: false,
+        pageCount: d.pageCount,
+        coverPath: '',
+        readStatus: d.readStatus,
+        currentPage: d.currentPage,
+        favorites: d.favorite,
+        flagged: d.flagged,
+        queued: d.queued,
+        personalRating: d.rating,
+      );
 
   factory Issue.fromJson(Map<String, dynamic> json) {
     return Issue(
@@ -145,6 +174,7 @@ class Issue {
       flagged: json['flagged_for_review'] as bool? ?? false,
       queued: json['queued_for_reading'] as bool? ?? false,
       personalRating: json['personal_rating'] as int?,
+      json: json,
     );
   }
 
