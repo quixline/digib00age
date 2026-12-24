@@ -77,6 +77,24 @@ test('https, this computer and the home network are not flagged', () => {
   }
 });
 
+// BUG-2026-12-23-A: a number still being typed is never flagged, so the notice doesn't flash on and off. The same cases
+// are in the tablet's tests (flutter_app/test/server_answers_test.dart).
+test('an address of numbers still being typed is not flagged', () => {
+  for (const typed of [
+    '192', '192.168', '192.168.1', '192.168.1.', 'http://192.168.1.', '10.', '10.0.0.', '172.20.', '203.0.113.', '8.8.8.',
+    'http://192.168:9800', '1.2.3.4.5',
+  ]) {
+    assert.equal(isUnprotectedAddress(typed), false, typed);
+  }
+});
+
+test('a finished outside address is still flagged, numbers or a name', () => {
+  for (const typed of ['203.0.113.5', 'http://203.0.113.5:9800', 'comics.example.com', 'http://comics.example.com:9800']) {
+    assert.equal(isUnprotectedAddress(typed), true, typed);
+  }
+  assert.equal(isUnprotectedAddress('192.168.1.10'), false);
+});
+
 test('an address that is not valid is not flagged', () => {
   for (const typed of ['', '   ', 'ftp://example.com', 'example.com/path']) assert.equal(isUnprotectedAddress(typed), false, typed);
 });

@@ -100,6 +100,14 @@ class SettingsService {
     if (!namesAServer(url)) return false;
     final uri = Uri.tryParse(tidyServerUrl(url));
     if (uri == null || uri.scheme != 'http' || uri.host.isEmpty) return false;
+    // Only numbers and dots, and not yet four whole numbers ("192.168",
+    // "10."): an address still being typed, never flagged, so the notice
+    // doesn't flash on the way to a home address (BUG-2026-12-23-A). The
+    // desktop's rule too.
+    if (RegExp(r'^[\d.]+$').hasMatch(uri.host) &&
+        !RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(uri.host)) {
+      return false;
+    }
     return !isHomeHost(uri.host);
   }
 

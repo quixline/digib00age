@@ -44,9 +44,28 @@ function isHomeHost(hostname: string): boolean {
   return !host.includes('.') || /\.(local|lan|home)$/.test(host);
 }
 
+// The host part of an address as typed: no scheme, user, port or path.
+function typedHost(typed: string): string {
+  const rest = typed.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = rest.split(/[/?#]/)[0];
+  const host = authority.slice(authority.lastIndexOf('@') + 1);
+  return host.startsWith('[') ? host : host.split(':')[0];
+}
+
+// Only numbers and dots, and not four whole numbers.
+function isUnfinishedNumbers(host: string): boolean {
+  return /^[\d.]+$/.test(host) && !/^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+}
+
 // True when the address would be reached over plain http from outside the home network, so the connection isn't
 // encrypted on the way. Only a warning: the address still works.
+//
+// An address of only numbers and dots that isn't yet four whole numbers ("192.168", "10.") is one still being typed,
+// and is never flagged, so the notice doesn't flash on and off on the way to a home address (BUG-2026-12-23-A). It is
+// judged as typed: the URL parser would read "192.168" as 192.0.0.168. The tablet has the same rule
+// (SettingsService.isUnprotectedServer).
 export function isUnprotectedAddress(typed: string): boolean {
+  if (isUnfinishedNumbers(typedHost(typed))) return false;
   const parsed = parseServerAddress(typed);
   if (!parsed.ok) return false;
   const url = URL.parse(parsed.origin);

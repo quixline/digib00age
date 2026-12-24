@@ -261,6 +261,29 @@ void main() {
       }
     });
 
+    // BUG-2026-12-23-A: the desktop's cases.
+    test('numbers still being typed are not flagged', () {
+      for (final typed in [
+        '192', '192.168', '192.168.1', '192.168.1.', 'http://192.168.1.',
+        '10.', '10.0.0.', '172.20.', '203.0.113.', '8.8.8.',
+        'http://192.168:9800', '1.2.3.4.5',
+      ]) {
+        expect(SettingsService.isUnprotectedServer(typed), isFalse,
+            reason: typed);
+      }
+    });
+
+    test('a finished outside address is still flagged', () {
+      for (final typed in [
+        '203.0.113.5', 'http://203.0.113.5:9800', 'comics.example.com',
+        'http://comics.example.com:9800',
+      ]) {
+        expect(SettingsService.isUnprotectedServer(typed), isTrue,
+            reason: typed);
+      }
+      expect(SettingsService.isUnprotectedServer('192.168.1.10'), isFalse);
+    });
+
     test('an address that is not one is not flagged', () {
       for (final typed in ['', '   ', 'http://']) {
         expect(SettingsService.isUnprotectedServer(typed), isFalse,
