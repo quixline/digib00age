@@ -275,6 +275,20 @@ void main() {
       // Recent, high to low: the last to come in first.
       expect(top(tester, 'The Bravo'), lessThan(top(tester, 'alpha')));
 
+      // A new sort turns the arrow to its own way: Recent newest first, and
+      // A–Z back to A first.
+      expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sort-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'A–Z'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(top(tester, 'alpha'), lessThan(top(tester, 'Charlie')));
+      await tester.tap(find.byKey(const Key('sort-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Recent'));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const Key('year-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, '1978'));

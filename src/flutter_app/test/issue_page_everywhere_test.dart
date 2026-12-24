@@ -247,7 +247,7 @@ void main() {
       expect(find.text('Judge Dredd: The Cursed Earth #1'), findsOneWidget);
       expect(find.text('#1'), findsOneWidget);
       expect(find.text('Limited Series'), findsOneWidget);
-      expect(find.text('Rebellion · 2016 · en'), findsOneWidget);
+      expect(find.text('Rebellion · 2016 · English'), findsOneWidget);
       expect(find.text('Science Fiction'), findsOneWidget);
       expect(find.text('Across the radlands.'), findsOneWidget);
       expect(find.text('Mike McMahon'), findsOneWidget);

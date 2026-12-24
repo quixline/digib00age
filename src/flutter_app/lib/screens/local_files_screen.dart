@@ -567,7 +567,6 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
               sorts: localSorts,
               options: options,
               showFavourites: _favouritesShown,
-              newSortTurns: true,
               onChanged: _setSort,
             ),
           ],

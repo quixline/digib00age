@@ -15,7 +15,6 @@ class SortBar extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.showFavourites = true,
-    this.newSortTurns = false,
   });
 
   final SortSetting value;
@@ -25,11 +24,6 @@ class SortBar extends StatelessWidget {
 
   /// Favourites are the server's: without one there is nothing for it to keep.
   final bool showFavourites;
-
-  /// Choosing a sort sets its own way round: A to Z, and the newest first for
-  /// the rest. Local files does, as its start isn't A to Z; the server screens
-  /// keep the way chosen, as the Desktop Reader's bar does.
-  final bool newSortTurns;
 
   @override
   Widget build(BuildContext context) {
@@ -55,9 +49,9 @@ class SortBar extends StatelessWidget {
               choices: [for (final s in sorts) (value: s.key.name, label: s.label)],
               onChosen: (v) {
                 final key = sorts.firstWhere((s) => s.key.name == v).key;
-                onChanged(newSortTurns
-                    ? value.copyWith(sort: key, desc: key != SortKey.alpha)
-                    : value.copyWith(sort: key));
+                // Choosing a sort sets its own way round: A to Z, and the
+                // newest first for the rest.
+                onChanged(value.copyWith(sort: key, desc: key != SortKey.alpha));
               },
             ),
             Tooltip(

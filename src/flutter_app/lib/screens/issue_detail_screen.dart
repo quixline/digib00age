@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../services/download_mover.dart';
 import '../services/download_service.dart';
 import '../services/issue_pages.dart';
+import '../services/language_name.dart';
 import '../services/sync_service.dart';
 import '../services/unreadable_wording.dart';
 import '../theme/tokens.dart';
@@ -476,7 +477,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                 [
                                   if (issue.publisher != null) issue.publisher!,
                                   if (issue.year != null) '${issue.year}',
-                                  if (issue.language != null) issue.language!,
+                                  if (issue.language != null) languageName(issue.language!),
                                 ].join(' · '),
                                 style: text.secondary(),
                               ),
@@ -592,7 +593,7 @@ class _LocalIssueScreenState extends State<LocalIssueScreen> {
     final facts = [
       ?info?.publisher,
       if (info?.year case final year?) '$year',
-      ?info?.language,
+      if (info?.language case final lang?) languageName(lang),
     ];
     final credits = [
       if (info?.writer case final writer?) ('Writer', writer),
