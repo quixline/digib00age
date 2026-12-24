@@ -397,6 +397,9 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                           (widget.mover?.supported ?? false)
                                       ? _move
                                       : null,
+                                  onDelete: copy.isDownload
+                                      ? _confirmRemoveDownload
+                                      : null,
                                 ),
                               ],
                               Divider(height: 36, color: colors.border),
@@ -435,7 +438,9 @@ class _OnThisDevice extends StatelessWidget {
   final LocalFile file;
   /// Set for a download that can be moved into a folder.
   final VoidCallback? onMove;
-  const _OnThisDevice(this.file, {this.onMove});
+  /// Set for a download: deletes it, as the side bar does (v2.18 Item 4).
+  final VoidCallback? onDelete;
+  const _OnThisDevice(this.file, {this.onMove, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -475,24 +480,50 @@ class _OnThisDevice extends StatelessWidget {
               ],
             ),
           ),
-          if (onMove != null) ...[
+          if (onMove != null || onDelete != null) ...[
             const SizedBox(width: 16),
-            OutlinedButton(
-              onPressed: onMove,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: colors.textPrimary,
-                side: BorderSide(color: colors.borderStrong),
-                minimumSize: const Size(0, 40),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
-              ),
-              child: const Text('Move to a folder'),
+            // Both buttons as wide as the wider one.
+            IntrinsicWidth(
+             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onMove != null)
+                  _BoxButton('Move to a folder', onMove!,
+                      colour: colors.textPrimary),
+                if (onMove != null && onDelete != null)
+                  const SizedBox(height: 8),
+                if (onDelete != null)
+                  _BoxButton('Delete download', onDelete!,
+                      colour: Theme.of(context).colorScheme.error),
+              ],
+             ),
             ),
           ],
         ],
       ),
     );
   }
+}
+
+class _BoxButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onPressed;
+  final Color colour;
+  const _BoxButton(this.label, this.onPressed, {required this.colour});
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: colour,
+          side: BorderSide(color: AppColors.of(context).borderStrong),
+          minimumSize: const Size(0, 40),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
+        ),
+        child: Text(label),
+      );
 }
 
 class _PrevNextBar extends StatelessWidget {

@@ -234,6 +234,49 @@ void main() {
     expect(find.text(note), findsNothing);
   });
 
+  // v2.18 Item 4: the side bar's Delete download, in the box too.
+  testWidgets("a download's box has Delete download, which asks, then deletes",
+      (tester) async {
+    downloads.add(7);
+    await hostIssue(tester,
+        mover: FakeMover(),
+        onDevice: (id) async =>
+            downloads.entries.containsKey(id) ? copy(download: true) : null);
+    expect(find.text('Move to a folder'), findsOneWidget);
+    expect(
+        tester.getCenter(find.text('Delete download')).dy,
+        greaterThan(tester.getCenter(find.text('Move to a folder')).dy));
+
+    await tester.tap(find.text('Delete download'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove download?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(downloads.entries.keys, [7]);
+
+    await tester.tap(find.text('Delete download'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(downloads.entries, isEmpty);
+    expect(find.text('ON THIS DEVICE'), findsNothing);
+    expect(find.text('Download'), findsOneWidget);
+  });
+
+  testWidgets('Delete download shows even where folders are not supported',
+      (tester) async {
+    downloads.add(7);
+    await hostIssue(tester,
+        mover: FakeMover()..supported = false,
+        onDevice: (_) async => copy(download: true));
+    expect(find.text('Delete download'), findsOneWidget);
+  });
+
+  testWidgets('a matched file has no Delete download', (tester) async {
+    await hostIssue(tester, onDevice: (_) async => copy(download: false));
+    expect(find.text('Delete download'), findsNothing);
+  });
+
   testWidgets('a matched file has no move', (tester) async {
     await hostIssue(tester,
         mover: FakeMover(), onDevice: (_) async => copy(download: false));
