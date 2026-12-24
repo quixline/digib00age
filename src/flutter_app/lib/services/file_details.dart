@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../models/comic_info.dart';
 import 'archive_listing.dart';
 import 'file_catalogue.dart';
 import 'local_cbz_service.dart';
@@ -103,7 +104,9 @@ class FileDetailsReader {
           (size == null || saved.sizeBytes == size) &&
           _complete(saved)) {
         _unreadable.remove(location);
-        return saved;
+        if (saved.comicInfoRead) return saved;
+        // Kept before ComicInfo was read: only that is read now.
+        return await _addComicInfo(saved);
       }
       // A file whose reads keep being cut short is left alone (v2.17 Item 1).
       if (!await _attempts.mayRead(location, stamp, size)) {
@@ -114,6 +117,7 @@ class FileDetailsReader {
       await _attempts.starting(location, stamp, size);
       final ComicFacts facts;
       String? cover;
+      ComicInfo? comicInfo;
       try {
         facts = await inspect(location);
         // A CBR's cover has to be unpacked, which is done here, not where the
@@ -124,6 +128,7 @@ class FileDetailsReader {
           page = await localCbz.unpackCover(location, item);
         }
         cover = await _saveCover(facts.fingerprint, page);
+        comicInfo = await _comicInfoOf(location, facts);
       } finally {
         await _attempts.finished(location);
       }
@@ -136,6 +141,7 @@ class FileDetailsReader {
         pageCount: facts.pageCount,
         fingerprint: facts.fingerprint,
         coverPath: cover,
+        comicInfo: comicInfo,
       );
       try {
         await files.saveDetails(details);
@@ -150,6 +156,40 @@ class FileDetailsReader {
           e is ArchiveUnreadable ? e.reason : UnreadableReason.notSupported;
       return null;
     }
+  }
+
+  // A CBR's ComicInfo has to be unpacked, as its cover does (v2.18 Item 6).
+  Future<ComicInfo?> _comicInfoOf(String location, ComicFacts facts) async {
+    if (facts.comicInfo case final info?) return info;
+    final item = facts.comicInfoItem;
+    return item == null ? null : localCbz.unpackComicInfo(location, item);
+  }
+
+  Future<FileDetails> _addComicInfo(FileDetails saved) async {
+    final location = saved.location;
+    ComicInfo? info;
+    try {
+      if (!await _attempts.mayRead(location, saved.stamp, saved.sizeBytes)) {
+        return saved;
+      }
+      await _attempts.starting(location, saved.stamp, saved.sizeBytes);
+      try {
+        info = await _comicInfoOf(location, await inspect(location));
+      } finally {
+        await _attempts.finished(location);
+      }
+    } catch (e) {
+      // The card stands as it was; looked at again next time.
+      ErrorLog.warn('files', "Couldn't read a comic's ComicInfo", e);
+      return saved;
+    }
+    final details = saved.withComicInfo(info);
+    try {
+      await files.saveDetails(details);
+    } catch (e) {
+      ErrorLog.warn('files', "Couldn't keep a comic's details", e);
+    }
+    return details;
   }
 
   Future<FileDetails?> _saved(String location) async {

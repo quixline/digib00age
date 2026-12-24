@@ -1,6 +1,7 @@
 // One card on the Local files page (v2.8 Item 2): a file on this device, with
 // what is known about it.
 import '../services/archive_listing.dart';
+import 'comic_info.dart';
 import 'server_details.dart';
 
 /// Where a comic exists.
@@ -38,6 +39,7 @@ class LocalFile {
     this.notSynced = false,
     this.server,
     this.linkedIssueId,
+    this.comicInfo,
   });
 
   /// A path or a content link.
@@ -89,6 +91,9 @@ class LocalFile {
   /// The issue a matched file shares its place with.
   final int? linkedIssueId;
 
+  /// What the file's own ComicInfo.xml says, if it has one (v2.18 Item 6).
+  final ComicInfo? comicInfo;
+
   /// The issue whose sync record holds this file's place, if one does.
   int? get progressIssueId => issueId ?? linkedIssueId;
 
@@ -122,6 +127,7 @@ class LocalFile {
         notSynced: notSynced,
         server: server,
         linkedIssueId: linkedIssueId,
+        comicInfo: comicInfo,
       );
 
   int get progressPercent {

@@ -8,9 +8,11 @@ import 'dart:math' as math;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/comic_info.dart';
 import '../models/server_details.dart';
 import 'device_folders.dart';
 import 'file_catalogue.dart';
+import 'issue_pages.dart';
 import 'match_store.dart';
 import 'settings_service.dart';
 
@@ -72,7 +74,8 @@ abstract class DeviceLibrary {
   Future<void> save(DeviceComic comic);
 }
 
-class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
+class SqliteDeviceLibrary
+    implements DeviceLibrary, FileCatalogue, MatchStore, IssuePageStore {
   /// The app uses the defaults; tests pass a desktop factory and a path.
   SqliteDeviceLibrary({this._factory, this._path});
 
@@ -87,6 +90,7 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
   static const _folderFilesTable = 'folder_files';
   static const _matchesTable = 'file_matches';
   static const _serverIssuesTable = 'server_issues';
+  static const _issuePagesTable = 'issue_pages';
 
   // Opened on first use. A failure isn't remembered, so a later call tries
   // again.
@@ -102,7 +106,7 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE $_table (
@@ -117,13 +121,24 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
           await _createFileTables(db);
           await _createFolderTables(db);
           await _createAnswerTables(db);
+          await _createIssuePagesTable(db);
         },
-        // Version 1 held only the comics, version 2 added the file tables and
-        // version 3 the folders. What is there is left as it is.
+        // Version 1 held only the comics, version 2 added the file tables,
+        // version 3 the folders, version 4 the server's answers and version 5
+        // what a file's ComicInfo says and the issue pages kept (v2.18 Item 6).
+        // What is there is left as it is.
         onUpgrade: (db, from, _) async {
           if (from < 2) await _createFileTables(db);
           if (from < 3) await _createFolderTables(db);
           if (from < 4) await _createAnswerTables(db);
+          if (from < 5) {
+            // A table made just now, by version 2's step, has the column.
+            if (from >= 2) {
+              await db.execute(
+                  'ALTER TABLE $_detailsTable ADD COLUMN comic_info TEXT');
+            }
+            await _createIssuePagesTable(db);
+          }
         },
       ),
     );
@@ -144,7 +159,19 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
         stamp INTEGER,
         page_count INTEGER,
         fingerprint TEXT,
-        cover_path TEXT
+        cover_path TEXT,
+        comic_info TEXT
+      )''');
+  }
+
+  // The server's issue pages for comics on this device, as it last sent them,
+  // to show when it can't be reached (v2.18 Item 6).
+  static Future<void> _createIssuePagesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE $_issuePagesTable (
+        issue_id INTEGER PRIMARY KEY,
+        details TEXT NOT NULL,
+        saved_at INTEGER NOT NULL
       )''');
   }
 
@@ -248,7 +275,42 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
       (await _open()).transaction((db) async {
         await db.delete(_matchesTable);
         await db.delete(_serverIssuesTable);
+        // Another server's issues are other comics.
+        await db.delete(_issuePagesTable);
       });
+
+  @override
+  Future<void> keepIssuePage(int issueId, Map<String, dynamic> json) async =>
+      (await _open()).insert(
+        _issuePagesTable,
+        {
+          'issue_id': issueId,
+          'details': jsonEncode(json),
+          'saved_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+
+  @override
+  Future<KeptIssuePage?> keptIssuePage(int issueId) async {
+    final rows = await (await _open()).query(_issuePagesTable,
+        where: 'issue_id = ?', whereArgs: [issueId]);
+    if (rows.isEmpty) return null;
+    try {
+      return (
+        json: jsonDecode(rows.single['details'] as String)
+            as Map<String, dynamic>,
+        savedAt: DateTime.fromMillisecondsSinceEpoch(
+            rows.single['saved_at'] as int),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> forgetIssuePage(int issueId) async => (await _open())
+      .delete(_issuePagesTable, where: 'issue_id = ?', whereArgs: [issueId]);
 
   @override
   Future<List<OpenedFile>> opened() async =>
@@ -321,7 +383,18 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
         pageCount: row['page_count'] as int?,
         fingerprint: row['fingerprint'] as String?,
         coverPath: row['cover_path'] as String?,
+        comicInfo: _comicInfoFrom(row['comic_info'] as String?),
+        comicInfoRead: row['comic_info'] != null,
       );
+
+  static ComicInfo? _comicInfoFrom(String? saved) {
+    if (saved == null || saved.isEmpty) return null;
+    try {
+      return ComicInfo.fromJson(jsonDecode(saved) as Map<String, Object?>);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<Map<String, FileDetails>> allDetails() async => {
@@ -427,6 +500,12 @@ class SqliteDeviceLibrary implements DeviceLibrary, FileCatalogue, MatchStore {
         'page_count': details.pageCount,
         'fingerprint': details.fingerprint,
         'cover_path': details.coverPath,
+        // Empty: looked at, and there was none.
+        'comic_info': details.comicInfoRead
+            ? (details.comicInfo == null
+                ? ''
+                : jsonEncode(details.comicInfo!.toJson()))
+            : null,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );

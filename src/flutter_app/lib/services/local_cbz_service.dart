@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../models/comic_info.dart';
 import 'archive_listing.dart';
 import 'fd_source.dart';
 import 'rar_pages.dart';
@@ -38,6 +39,8 @@ class ComicFacts {
     required this.fingerprint,
     this.cover,
     this.coverItem,
+    this.comicInfo,
+    this.comicInfoItem,
   });
 
   final int sizeBytes;
@@ -52,11 +55,21 @@ class ComicFacts {
   /// solid RAR5, whose first page can take most of the file to reach (v2.9
   /// Item 5).
   final UnpackItem? coverItem;
+
+  /// What the comic's ComicInfo.xml says, read from a CBZ (v2.18 Item 6).
+  final ComicInfo? comicInfo;
+
+  /// A CBR's ComicInfo.xml, unpacked afterwards as its cover is. None for a
+  /// solid RAR5, or one too big to be a real ComicInfo.
+  final UnpackItem? comicInfoItem;
 }
 
 // An archive's pages, without junk, by name.
-Map<String, ZipEntry> _pageEntries(ZipSource source) => {
-      for (final e in readZipEntries(source))
+Map<String, ZipEntry> _pageEntries(ZipSource source) =>
+    _pagesAmong(readZipEntries(source));
+
+Map<String, ZipEntry> _pagesAmong(List<ZipEntry> entries) => {
+      for (final e in entries)
         if (e.isFile &&
             !isJunkEntry(e.name) &&
             _imageExts.contains(p.extension(e.name).toLowerCase()))
@@ -126,8 +139,22 @@ ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
     final (:listing, :pages) = _rarSelection(source);
     final names = pages.keys.toList()..sort();
     final first = names.isEmpty || listing.solid ? null : pages[names.first]!;
+    final info = listing.solid
+        ? null
+        : pickComicInfo(
+            listing.entries.where((e) =>
+                !e.isDirectory && !e.isLink && e.hasChecksum && e.size > 0),
+            (RarEntry e) => e.name);
     // A first page too big to unpack gives no cover (v2.17 Item 3).
     return ComicFacts(
+      comicInfoItem: info == null || info.size > maxComicInfoBytes
+          ? null
+          : UnpackItem(
+              ordinal: listing.ordinals[info]!,
+              index: 0,
+              crc32: info.crc32,
+              size: info.size,
+            ),
       sizeBytes: sizeBytes,
       pageCount: pages.length,
       fingerprint: _fingerprintOf(pages),
@@ -141,8 +168,19 @@ ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
             ),
     );
   }
-  final entries = _pageEntries(source);
+  final all = readZipEntries(source);
+  final entries = _pagesAmong(all);
   final names = entries.keys.toList()..sort();
+  ComicInfo? comicInfo;
+  final info = pickComicInfo(all.where((e) => e.isFile), (ZipEntry e) => e.name);
+  if (info != null && info.size <= maxComicInfoBytes) {
+    try {
+      // Checked against its checksum, as a page is.
+      comicInfo = parseComicInfo(readZipEntry(source, info));
+    } catch (_) {
+      // The comic reads without it.
+    }
+  }
   Uint8List? cover;
   if (names.isNotEmpty) {
     try {
@@ -156,6 +194,7 @@ ComicFacts _factsFrom(ZipSource source, int sizeBytes) {
     pageCount: names.length,
     fingerprint: _fingerprintOf(entries),
     cover: cover,
+    comicInfo: comicInfo,
   );
 }
 
@@ -404,7 +443,18 @@ class LocalCbzService {
   /// if it can't be had. The page is unpacked on its own, into a scratch folder
   /// that is deleted again, without touching a comic being read (v2.9 Item 5).
   /// Never throws.
-  Future<Uint8List?> unpackCover(String location, UnpackItem item) async {
+  Future<Uint8List?> unpackCover(String location, UnpackItem item) =>
+      unpackOne(location, item);
+
+  /// What a CBR's ComicInfo.xml says, named by [ComicFacts.comicInfoItem]
+  /// (v2.18 Item 6). Null if it can't be had. Never throws.
+  Future<ComicInfo?> unpackComicInfo(String location, UnpackItem item) async {
+    final bytes = await unpackOne(location, item);
+    return bytes == null ? null : parseComicInfo(bytes);
+  }
+
+  /// One file of a CBR, unpacked on its own as [unpackCover] says.
+  Future<Uint8List?> unpackOne(String location, UnpackItem item) async {
     RarPages? rar;
     try {
       final root = await _pagesRoot();

@@ -3,6 +3,7 @@
 // Nothing here is ever synced.
 import 'package:path/path.dart' as p;
 
+import '../models/comic_info.dart';
 import 'device_folders.dart';
 import 'settings_service.dart';
 
@@ -49,6 +50,13 @@ class FileDetails {
   final String? fingerprint;
   final String? coverPath;
 
+  /// What its ComicInfo.xml says, if it has one (v2.18 Item 6).
+  final ComicInfo? comicInfo;
+
+  /// Whether the file was looked at for a ComicInfo.xml. Details kept before
+  /// v2.18 weren't, and are looked at once more for it.
+  final bool comicInfoRead;
+
   const FileDetails({
     required this.location,
     this.sizeBytes,
@@ -56,7 +64,19 @@ class FileDetails {
     this.pageCount,
     this.fingerprint,
     this.coverPath,
+    this.comicInfo,
+    this.comicInfoRead = true,
   });
+
+  FileDetails withComicInfo(ComicInfo? info) => FileDetails(
+        location: location,
+        sizeBytes: sizeBytes,
+        stamp: stamp,
+        pageCount: pageCount,
+        fingerprint: fingerprint,
+        coverPath: coverPath,
+        comicInfo: info,
+      );
 }
 
 /// The most files opened one at a time that stay listed. Android limits how
