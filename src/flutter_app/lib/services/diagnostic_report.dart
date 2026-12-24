@@ -33,6 +33,7 @@ String buildDiagnosticReport({
   required String readingMode,
   required int titlesPerPage,
   required bool serverSet,
+  bool offline = false,
   required bool serverReachable,
   required String? serverVersion,
   required ReportCounts counts,
@@ -62,6 +63,7 @@ String buildDiagnosticReport({
     '== Server ==',
     'Server set: ${serverSet ? 'yes' : 'no'}',
     if (serverSet) ...[
+      'Gone offline: ${offline ? 'yes' : 'no'}',
       'Answered just now: ${serverReachable ? 'yes' : 'no'}',
       'Server version: ${serverVersion ?? 'unknown'}',
     ],

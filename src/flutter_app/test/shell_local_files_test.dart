@@ -55,8 +55,15 @@ class _Api extends FakeApi {
     return [];
   }
 
+  int checks = 0;
+
+  // Gone offline (v2.18 Item 5), the real service asks nobody.
   @override
-  Future<bool> checkConnection() async => reachable;
+  Future<bool> checkConnection() async {
+    if (!hasServer) return false;
+    checks++;
+    return reachable;
+  }
 
   @override
   Future<List<CustomTabInfo>> getNavConfig() async => tabs;
@@ -328,6 +335,28 @@ void main() {
 
     await tap(tester, find.text('Retry'));
     expect(find.text(_offline), findsOneWidget);
+  });
+
+  testWidgets('gone offline: only Local files, the server is not asked, and '
+      'the banner goes back online (v2.18 Item 5)', (tester) async {
+    await show(tester, prefs: {'go_offline': true}, prepare: () {
+      api.offline = true;
+    });
+
+    expect(api.checks, 0);
+    expect(find.byType(LocalFilesScreen), findsOneWidget);
+    expect(find.text('You have gone offline. Showing files on this tablet.'),
+        findsOneWidget);
+    expect(find.text(_offline), findsNothing);
+    expect(rail('All'), findsNothing);
+
+    await tap(tester, find.text('Go online'));
+
+    expect(settings.offline, isFalse);
+    expect(api.checks, 1);
+    expect(find.textContaining('Showing files on this tablet'), findsNothing);
+    expect(rail('All'), findsOneWidget);
+    api.offline = false;
   });
 
   testWidgets('offline, saved library names stay out of the rail until the '

@@ -244,6 +244,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     }
   }
 
+  // From Local files' banner (v2.18 Item 5), as Settings' Go online does.
+  void _goOnline() {
+    widget.settings.offline = false;
+    widget.api.offline = false;
+    _checkAndLoad();
+  }
+
   Future<void> _openSettings() async {
     await Navigator.of(context, rootNavigator: true).pushNamed('/settings');
     _checkAndLoad();
@@ -323,6 +330,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             searchHook: _localSearch,
             onRetry: _checkAndLoad,
             mover: _mover,
+            goneOffline: () => widget.settings.offline,
+            onGoOnline: _goOnline,
           ),
         );
       case '/browse':

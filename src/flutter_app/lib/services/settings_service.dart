@@ -22,6 +22,7 @@ class SettingsService {
   static const _keyItemsPerPage = 'items_per_page';
   static const _keySuppressWelcome = 'suppress_welcome';
   static const _keyWelcomeGuideListed = 'welcome_guide_listed';
+  static const _keyOffline = 'go_offline';
 
   static const _validItemsPerPage = {25, 50, 75, 100};
 
@@ -76,6 +77,11 @@ class SettingsService {
   }
 
   set serverUrl(String v) => _prefs.setString(_keyServerUrl, tidyServerUrl(v));
+
+  /// Go offline (v2.18 Item 5): kept, across restarts, until Go online is
+  /// pressed. While it's on the app talks to no server.
+  bool get offline => _prefs.getBool(_keyOffline) ?? false;
+  set offline(bool v) => _prefs.setBool(_keyOffline, v);
 
   /// A typed server address as it is used: with "http://" unless it names a
   /// scheme, which is put in small letters, and no trailing slash.

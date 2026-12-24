@@ -11,11 +11,27 @@ import '../models/custom_tab.dart';
 import '../models/folder_entry.dart';
 import '../models/server_details.dart';
 import 'error_log.dart';
+import 'server_images.dart' show serverImagesOffline;
 
 class ApiService {
   String baseUrl; // e.g. "http://<server>:9800"
 
-  ApiService(this.baseUrl);
+  // Only the app's own service sets the pictures' switch: one made to test an
+  // address leaves it as it is.
+  ApiService(this.baseUrl, {bool offline = false}) : _offline = offline {
+    if (offline) serverImagesOffline = true;
+  }
+
+  bool _offline;
+
+  /// Gone offline (v2.18 Item 5): the address is kept, but nothing is asked
+  /// of the server, as with none set; the server's pictures aren't fetched
+  /// either.
+  bool get offline => _offline;
+  set offline(bool v) {
+    _offline = v;
+    serverImagesOffline = v;
+  }
 
   // How long the calls that sync depends on wait for an answer. One send runs
   // at a time, so a request left hanging would hold up every later one.
@@ -25,7 +41,8 @@ class ApiService {
 
   /// Whether a server has been set. With none, nothing is asked of anyone: a
   /// check says it isn't there, and a call throws [NoServerSet] (v2.17 Item 6).
-  bool get hasServer => baseUrl.contains('://') && !baseUrl.endsWith('://');
+  bool get hasServer =>
+      !_offline && baseUrl.contains('://') && !baseUrl.endsWith('://');
 
   /// The most an answer may hold, far past any real one (v2.17 Item 5). A
   /// bigger one is refused as it arrives, not read whole.

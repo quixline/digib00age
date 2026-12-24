@@ -109,7 +109,8 @@ class _Digib00ageAppState extends State<Digib00ageApp> {
   @override
   void initState() {
     super.initState();
-    _api = ApiService(widget.settings.serverUrl);
+    _api = ApiService(widget.settings.serverUrl,
+        offline: widget.settings.offline);
     _localCbz = LocalCbzService();
     _downloads = DownloadService(_api, widget.settings, _localCbz)
       ..forgetMissing();

@@ -60,6 +60,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Check for updates: with a server, ask it and say what it knows; with none,
   /// the only thing to do is open the download page.
   Future<void> _checkForUpdates() async {
+    if (widget.settings.offline &&
+        SettingsService.namesAServer(widget.settings.serverUrl)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('You have gone offline. Go online to ask your '
+              'server.')));
+      return;
+    }
     if (!SettingsService.namesAServer(widget.settings.serverUrl)) {
       await _openUrl(releasesPage);
       return;
@@ -113,6 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       readingMode: widget.settings.readingMode,
       titlesPerPage: widget.settings.itemsPerPage,
       serverSet: SettingsService.namesAServer(server),
+      offline: widget.settings.offline,
       serverReachable: answer.reachable,
       serverVersion: answer.version,
       counts: counts,
@@ -144,6 +152,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _testing = false;
       _testResult = ok ? 'Connected successfully' : 'Could not connect — check URL and server';
     });
+  }
+
+  /// Go offline or online (v2.18 Item 5). It takes effect at once, and is
+  /// kept until pressed again; back on the library the app checks the server
+  /// again, or shows only Local files.
+  void _setOffline(bool offline) {
+    widget.settings.offline = offline;
+    widget.api.offline = offline;
+    setState(() {});
   }
 
   void _save() {
@@ -211,6 +228,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     : const Icon(Icons.wifi_find),
                 label: const Text('Test connection'),
               ),
+              // Only for a server already saved: there's nothing else to go
+              // offline from.
+              if (SettingsService.namesAServer(widget.settings.serverUrl)) ...[
+                const SizedBox(width: 12),
+                widget.settings.offline
+                    ? FilledButton(
+                        onPressed: () => _setOffline(false),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.of(context).accent,
+                          foregroundColor: AppColors.of(context).onAccent,
+                        ),
+                        child: const Text('Go online'),
+                      )
+                    : ElevatedButton(
+                        onPressed: () => _setOffline(true),
+                        child: const Text('Go offline'),
+                      ),
+              ],
               const SizedBox(width: 12),
               if (_testResult.isNotEmpty)
                 Expanded(
@@ -226,6 +261,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ],
           ),
+          if (widget.settings.offline &&
+              SettingsService.namesAServer(widget.settings.serverUrl))
+            const OfflineNotice(),
           const Divider(height: 32),
           Text('Appearance', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -455,6 +493,46 @@ class _ReadingModeTileState extends State<_ReadingModeTile> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Shown in Settings while the app has gone offline (v2.18 Item 5).
+class OfflineNotice extends StatelessWidget {
+  const OfflineNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: colours.warnTint,
+            border: Border.all(color: colours.warnBorder),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          ),
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: 'Offline. ',
+                  style: TextStyle(
+                      color: colours.warn, fontWeight: FontWeight.w700)),
+              const TextSpan(
+                  text: "The app won't contact your server until you press "
+                      'Go online, even after it restarts. Comics on this '
+                      'device still open, and places you read are sent when '
+                      'you go back online.'),
+            ]),
+            style: text.bodyMedium,
+          ),
+        ),
+      ),
     );
   }
 }

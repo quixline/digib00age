@@ -51,6 +51,8 @@ class LocalFilesScreen extends StatefulWidget {
     this.searchHook,
     required this.onRetry,
     this.mover,
+    this.goneOffline,
+    this.onGoOnline,
   });
 
   final LocalFilesService service;
@@ -83,6 +85,11 @@ class LocalFilesScreen extends StatefulWidget {
 
   /// Moves a download into a folder.
   final DownloadMover? mover;
+
+  /// Whether the app has gone offline from Settings (v2.18 Item 5), and how
+  /// to go back online from here.
+  final bool Function()? goneOffline;
+  final VoidCallback? onGoOnline;
 
   @override
   State<LocalFilesScreen> createState() => _LocalFilesScreenState();
@@ -419,9 +426,14 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
                   valueListenable: widget.online,
                   builder: (_, online, _) => online
                       ? const SizedBox.shrink()
-                      : _OfflineBanner(
-                          asOf: widget.detailsAsOf(),
-                          onRetry: widget.onRetry),
+                      : (widget.goneOffline?.call() ?? false)
+                          ? _OfflineBanner(
+                              asOf: widget.detailsAsOf(),
+                              goneOffline: true,
+                              onRetry: widget.onGoOnline ?? widget.onRetry)
+                          : _OfflineBanner(
+                              asOf: widget.detailsAsOf(),
+                              onRetry: widget.onRetry),
                 ),
                 _header(context, shown?.length),
                 Expanded(
@@ -636,10 +648,15 @@ class _LocalFilesScreenState extends State<LocalFilesScreen> with RouteAware {
 }
 
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner({this.asOf, required this.onRetry});
+  const _OfflineBanner(
+      {this.asOf, this.goneOffline = false, required this.onRetry});
 
   /// How old the server details shown are, if there are any.
   final DateTime? asOf;
+
+  /// Gone offline from Settings, rather than the server not answering: the
+  /// button goes back online.
+  final bool goneOffline;
   final VoidCallback onRetry;
 
   @override
@@ -657,7 +674,9 @@ class _OfflineBanner extends StatelessWidget {
             Expanded(
               child: Text(
                   [
-                    'Server offline. Showing files on this tablet.',
+                    goneOffline
+                        ? 'You have gone offline. Showing files on this tablet.'
+                        : 'Server offline. Showing files on this tablet.',
                     if (asOf case final at?)
                       'Server details are as of ${asOfWords(at)}.',
                   ].join(' '),
@@ -669,7 +688,7 @@ class _OfflineBanner extends StatelessWidget {
                 foregroundColor: Colors.white,
                 side: const BorderSide(color: Colors.white),
               ),
-              child: const Text('Retry'),
+              child: Text(goneOffline ? 'Go online' : 'Retry'),
             ),
           ],
         ),

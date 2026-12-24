@@ -57,6 +57,7 @@ void main() {
       'Theme: dark',
       'Reading mode: page',
       'Server set: yes',
+      'Gone offline: no',
       'Answered just now: yes',
       'Server version: 1.1.0',
       'Watched folders: 2',

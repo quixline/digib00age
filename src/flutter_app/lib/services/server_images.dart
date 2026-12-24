@@ -11,6 +11,10 @@ import 'package:http/http.dart' as http;
 
 import 'zip_reader.dart' show maxPageBytes;
 
+/// Set while the app has gone offline (v2.18 Item 5): no picture is fetched
+/// from the server, only those already kept are shown.
+bool serverImagesOffline = false;
+
 /// The largest cover kept.
 const maxCoverBytes = 16 * 1024 * 1024;
 
@@ -33,6 +37,7 @@ class CappedFileService extends FileService {
   @override
   Future<FileServiceResponse> get(String url,
       {Map<String, String>? headers}) async {
+    if (serverImagesOffline) throw const ServerOffline();
     final request = http.Request('GET', Uri.parse(url))
       ..followRedirects = false;
     if (headers != null) request.headers.addAll(headers);
@@ -56,6 +61,13 @@ class CappedFileService extends FileService {
     return _CappedResponse(HttpGetResponse(res),
         math.min(length ?? limit, limit), _client == null ? client : null);
   }
+}
+
+/// The app has gone offline, so nothing is fetched.
+class ServerOffline implements Exception {
+  const ServerOffline();
+  @override
+  String toString() => 'Gone offline';
 }
 
 class _CappedResponse implements FileServiceResponse {
