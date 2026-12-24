@@ -1,7 +1,7 @@
 // The Local files sort bar (v2.18 Item 7).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearLocalAll, clearLocalChip, LOCAL_DEFAULT, localChips, localFilterOptions, organiseLocal, recallLocalOrganise } from '../src/renderer/src/local/localsort.ts';
+import { clearLocalAll, clearLocalChip, LOCAL_DEFAULT, localChips, localFilterOptions, organiseLocal, recallLocalOrganise, withLocalSort } from '../src/renderer/src/local/localsort.ts';
 import type { LocalOrganise } from '../src/renderer/src/local/localsort.ts';
 import { buildCard, gatherEntries } from '../src/main/library/local-files.ts';
 import type { ComicInfo, LocalFile } from '../src/shared/types.ts';
@@ -61,6 +61,11 @@ test('chips in the bar’s order, one cleared at a time, and Clear all keeps the
   assert.equal(clearLocalChip(o, 'genre').genre, '');
   assert.deepEqual(clearLocalAll(o), bar({ sort: 'year' }));
   assert.deepEqual(localChips(LOCAL_DEFAULT), []);
+});
+
+test('a sort chosen from the menu comes its own way round, the filters kept', () => {
+  assert.deepEqual(withLocalSort(bar({ genre: 'Action' }), 'alpha'), bar({ sort: 'alpha', desc: false, genre: 'Action' }));
+  assert.deepEqual(withLocalSort(bar({ sort: 'alpha', desc: false }), 'added'), bar({ sort: 'added', desc: true }));
 });
 
 test('the bar is kept between runs, and what can’t be understood is put back to the start', () => {

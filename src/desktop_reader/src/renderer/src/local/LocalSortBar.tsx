@@ -3,7 +3,7 @@
 import { Dropdown } from '../browse/Dropdown.tsx';
 import type { Choice } from '../browse/Dropdown.tsx';
 import { Icon } from '../reader/icons.tsx';
-import { clearLocalAll, clearLocalChip, LOCAL_SORTS, localChips } from './localsort.ts';
+import { clearLocalAll, clearLocalChip, LOCAL_SORTS, localChips, withLocalSort } from './localsort.ts';
 import type { LocalFilterOptions, LocalOrganise, LocalSortKey } from './localsort.ts';
 
 interface Props {
@@ -25,7 +25,7 @@ export function LocalSortBar({ value, options, server, disabled, onChange }: Pro
   return (
     <div class="organise local-sort">
       <div class="bar" role="toolbar" aria-label="Sort and filter the comics on this PC">
-        <Dropdown label={`Sort: ${sortLabel}`} choices={LOCAL_SORTS} value={value.sort} disabled={disabled} onChoose={(v) => set({ sort: v as LocalSortKey })} />
+        <Dropdown label={`Sort: ${sortLabel}`} choices={LOCAL_SORTS} value={value.sort} disabled={disabled} onChoose={(v) => onChange(withLocalSort(value, v as LocalSortKey))} />
         <button
           type="button"
           class="bar-item icon"
@@ -38,7 +38,7 @@ export function LocalSortBar({ value, options, server, disabled, onChange }: Pro
         </button>
         <span class="divider" />
         {server && (
-          <button type="button" class={`bar-item${value.favourites ? ' active' : ''}`} aria-pressed={value.favourites} disabled={disabled} onClick={() => set({ favourites: !value.favourites })}>
+          <button type="button" class={`bar-item${value.favourites ? ' favourite-on' : ''}`} aria-pressed={value.favourites} disabled={disabled} onClick={() => set({ favourites: !value.favourites })}>
             ★ Favourites
           </button>
         )}

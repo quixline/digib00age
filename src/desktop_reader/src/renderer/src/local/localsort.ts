@@ -110,5 +110,8 @@ export function clearLocalChip(o: LocalOrganise, id: LocalChipId): LocalOrganise
   return { ...o, [id]: id === 'favourites' ? false : '' };
 }
 
+/** A sort chosen from the menu, its own way round: A to Z, and the newest first for the rest. */
+export const withLocalSort = (o: LocalOrganise, sort: LocalSortKey): LocalOrganise => ({ ...o, sort, desc: sort !== 'alpha' });
+
 /** Clear all: the filters go, the sort stays. */
 export const clearLocalAll = (o: LocalOrganise): LocalOrganise => ({ ...o, favourites: false, format: '', genre: '', year: '' });

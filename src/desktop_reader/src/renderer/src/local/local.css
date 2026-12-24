@@ -106,3 +106,5 @@ button.link-quiet:hover { background: transparent; color: var(--text); }
 
 /* The sort bar (v2.18 Item 7) sits between the heading and the pills. */
 .local-sort { margin: 4px 0 12px; }
+/* Favourites on is gold, as the issue page's In Favourites is. */
+.bar-item.favourite-on { box-shadow: inset 0 0 0 1px var(--favourite-gold); color: var(--favourite-text); font-weight: 700; }
