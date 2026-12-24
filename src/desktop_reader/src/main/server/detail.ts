@@ -109,6 +109,7 @@ export function parseIssueDetail(data: unknown): IssueDetail | null {
     currentPage: position(data.current_page),
     favourite: data.favorites === true,
     flagged: data.flagged_for_review === true,
+    queued: data.queued_for_reading === true,
     rating: rating(data.personal_rating),
     missing: data.missing === true,
     prevIssueId: link(data.prev_issue_id),

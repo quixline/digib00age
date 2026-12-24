@@ -73,6 +73,8 @@ export interface ReaderApi {
   /** Marks issues read or unread on the server. Rejects with a message fit to show; nothing is kept to try again. */
   markRead(ids: number[], read: boolean): Promise<void>;
   setFavourite(id: number, favourite: boolean): Promise<void>;
+  /** Adds an issue to the reading queue, or takes it out. */
+  setQueued(id: number, queued: boolean): Promise<void>;
   /** 0 clears the rating. */
   setRating(id: number, rating: number): Promise<void>;
   /** Called when the Options menu asks for the Settings screen. */
@@ -446,6 +448,8 @@ export interface IssueDetail {
   currentPage: number;
   favourite: boolean;
   flagged: boolean;
+  /** In the reading queue (v2.18 Item 3). */
+  queued: boolean;
   rating: number | null;
   missing: boolean;
   prevIssueId: number | null;

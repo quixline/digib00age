@@ -23,6 +23,9 @@ export async function markRead(server: string, ids: readonly number[], read: boo
 export const setFavourite = (server: string, id: number, favourite: boolean): Promise<void> =>
   post(server, `/api/progress/bulk/${favourite ? 'favorite' : 'unfavorite'}`, { issue_ids: [id] });
 
+export const setQueued = (server: string, id: number, queued: boolean): Promise<void> =>
+  post(server, `/api/progress/bulk/${queued ? 'queue-reading' : 'unqueue-reading'}`, { issue_ids: [id] });
+
 /** 0 clears the rating. */
 export const setRating = (server: string, id: number, rating: number): Promise<void> =>
   post(server, '/api/progress/bulk/rate', { issue_ids: [id], rating });

@@ -69,6 +69,8 @@ test('an issue page reads credits from the people lists, falling back to the pla
   assert.deepEqual(parseIssueDetail({ id: 1, series: 'X', writer: 'Solo' })?.writers, [{ id: null, name: 'Solo' }]);
   assert.equal(parseIssueDetail({ id: 1, series: 'X', count: 4 })?.count, 4);
   assert.equal(parseIssueDetail({ id: 1, series: 'X' })?.count, null);
+  assert.equal(parseIssueDetail({ id: 1, series: 'X', queued_for_reading: true })?.queued, true);
+  assert.equal(parseIssueDetail({ id: 1, series: 'X' })?.queued, false);
 });
 
 test('series and issue are fetched, and a missing one says so', async () => {
@@ -87,7 +89,7 @@ test('series and issue are fetched, and a missing one says so', async () => {
   }
 });
 
-test('read, favourite and rating go to the routes the web and mobile apps use', async () => {
+test('read, favourite, rating and the queue go to the routes the web and mobile apps use', async () => {
   const fake = await serve(() => [200, {}]);
   try {
     await actions.markRead(fake.address, [5], true);
@@ -99,6 +101,8 @@ test('read, favourite and rating go to the routes the web and mobile apps use', 
     await actions.setFavourite(fake.address, 9, false);
     await actions.setRating(fake.address, 9, 4);
     await actions.setRating(fake.address, 9, 0);
+    await actions.setQueued(fake.address, 9, true);
+    await actions.setQueued(fake.address, 9, false);
     assert.deepEqual(fake.calls, [
       'POST /api/progress/5/mark-read',
       'POST /api/progress/5/mark-unread',
@@ -108,6 +112,8 @@ test('read, favourite and rating go to the routes the web and mobile apps use', 
       'POST /api/progress/bulk/unfavorite {"issue_ids":[9]}',
       'POST /api/progress/bulk/rate {"issue_ids":[9],"rating":4}',
       'POST /api/progress/bulk/rate {"issue_ids":[9],"rating":0}',
+      'POST /api/progress/bulk/queue-reading {"issue_ids":[9]}',
+      'POST /api/progress/bulk/unqueue-reading {"issue_ids":[9]}',
     ]);
   } finally {
     fake.close();

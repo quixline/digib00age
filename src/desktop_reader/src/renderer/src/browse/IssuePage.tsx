@@ -3,6 +3,7 @@
 import { useState } from 'preact/hooks';
 import type { FieldScope, IssueDetail } from '../../../shared/types.ts';
 import { creditScope, formatTarget } from '../shell/screens.ts';
+import { Icon } from '../reader/icons.tsx';
 import { Backdrop } from './Backdrop.tsx';
 import { CoverMarks } from './CoverMarks.tsx';
 import { barPercent, stripProgress } from './organise.ts';
@@ -59,6 +60,7 @@ export function IssuePage({ server, id, refresh, onBack, onNavigate, onChanged, 
   const isRead = issue.readStatus === 'read';
   const toggleRead = () => change({ ...issue, readStatus: isRead ? 'unread' : 'read', currentPage: 0 }, () => window.reader.markRead([issue.id], !isRead));
   const toggleFavourite = () => change({ ...issue, favourite: !issue.favourite }, () => window.reader.setFavourite(issue.id, !issue.favourite));
+  const toggleQueued = () => change({ ...issue, queued: !issue.queued }, () => window.reader.setQueued(issue.id, !issue.queued));
   const rate = (star: number) => {
     const next = issue.rating === star ? 0 : star;
     return change({ ...issue, rating: next === 0 ? null : next }, () => window.reader.setRating(issue.id, next));
@@ -97,6 +99,10 @@ export function IssuePage({ server, id, refresh, onBack, onNavigate, onChanged, 
             <button type="button" class="pill-action primary" disabled={issue.missing} onClick={() => void window.reader.openIssue(issue.id)}>{readLabel(issue)}</button>
             <button type="button" class="pill-action" aria-pressed={isRead} onClick={() => void toggleRead()}>{isRead ? '✓ Read' : 'Mark as Read'}</button>
             <button type="button" class="pill-action favourite" aria-pressed={issue.favourite} onClick={() => void toggleFavourite()}>{issue.favourite ? '★ In Favourites' : '★ Add to Favourites'}</button>
+            <button type="button" class="pill-action queue" aria-pressed={issue.queued} onClick={() => void toggleQueued()}>
+              <Icon size={15}><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5" /></Icon>
+              {issue.queued ? 'Queued' : 'Add to Reading Queue'}
+            </button>
             <div class="star-row" role="group" aria-label="Your rating">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button type="button" key={star} class={`star${(issue.rating ?? 0) >= star ? ' on' : ''}`} aria-label={`${star} star${star === 1 ? '' : 's'}`} aria-pressed={issue.rating === star} onClick={() => void rate(star)}>★</button>

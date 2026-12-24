@@ -65,6 +65,9 @@ button.badge.accent:hover { background: var(--accent-hover); }
 .pill-action.primary:hover:not(:disabled) { background: var(--accent-hover); }
 /* In Favourites: gold words, no border. */
 .pill-action.favourite[aria-pressed="true"] { border-color: transparent; color: var(--favourite-text); }
+/* The reading queue (v2.18 Item 3): queued is the accent's words and edge, as on the web. */
+.pill-action.queue { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.pill-action.queue[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
 .star-row { display: flex; justify-content: center; margin-top: 2px; }
 .star { width: auto; height: 34px; padding: 0 4px; border: 0; background: transparent; color: var(--surface-sunken); font-size: 22px; line-height: 1; }
 .star:hover { background: transparent; }

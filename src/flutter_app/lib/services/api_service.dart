@@ -293,6 +293,16 @@ class ApiService {
     );
   }
 
+  /// Adds an issue to the reading queue, or takes it out (v2.18 Item 3).
+  Future<void> setQueued(int issueId, bool queued) async {
+    final path = queued ? 'queue-reading' : 'unqueue-reading';
+    await _post(
+      Uri.parse('$apiBase/progress/bulk/$path'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'issue_ids': [issueId]}),
+    );
+  }
+
   Future<void> setRating(int issueId, int rating) async {
     await _post(
       Uri.parse('$apiBase/progress/bulk/rate'),

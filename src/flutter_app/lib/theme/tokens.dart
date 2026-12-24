@@ -19,6 +19,8 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color accent;
   final Color accentHover;
   final Color accentPress;
+  /// The accent as words on the surfaces (v2.18 Item 3).
+  final Color accentText;
   final Color onAccent;
 
   final Color readGreen;
@@ -59,6 +61,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.accent,
     required this.accentHover,
     required this.accentPress,
+    required this.accentText,
     required this.onAccent,
     required this.readGreen,
     required this.favouriteGold,
@@ -94,6 +97,7 @@ class AppColors extends ThemeExtension<AppColors> {
     accent: Color(0xFF0A5FFF),
     accentHover: Color(0xFF2E72FF),
     accentPress: Color(0xFF0048D6),
+    accentText: Color(0xFF6A9CFF),
     onAccent: Color(0xFFFFFFFF),
     readGreen: Color(0xFF3FB877),
     favouriteGold: Color(0xFFF0C419),
@@ -127,6 +131,7 @@ class AppColors extends ThemeExtension<AppColors> {
     accent: Color(0xFF0A5FFF),
     accentHover: Color(0xFF0048D6),
     accentPress: Color(0xFF0039AB),
+    accentText: Color(0xFF0048D6),
     onAccent: Color(0xFFFFFFFF),
     readGreen: Color(0xFF2E9E60),
     favouriteGold: Color(0xFFF0C419),
@@ -163,6 +168,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? accent,
     Color? accentHover,
     Color? accentPress,
+    Color? accentText,
     Color? onAccent,
     Color? readGreen,
     Color? favouriteGold,
@@ -193,6 +199,7 @@ class AppColors extends ThemeExtension<AppColors> {
       accent: accent ?? this.accent,
       accentHover: accentHover ?? this.accentHover,
       accentPress: accentPress ?? this.accentPress,
+      accentText: accentText ?? this.accentText,
       onAccent: onAccent ?? this.onAccent,
       readGreen: readGreen ?? this.readGreen,
       favouriteGold: favouriteGold ?? this.favouriteGold,
@@ -228,6 +235,7 @@ class AppColors extends ThemeExtension<AppColors> {
       accent: Color.lerp(accent, other.accent, t)!,
       accentHover: Color.lerp(accentHover, other.accentHover, t)!,
       accentPress: Color.lerp(accentPress, other.accentPress, t)!,
+      accentText: Color.lerp(accentText, other.accentText, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
       readGreen: Color.lerp(readGreen, other.readGreen, t)!,
       favouriteGold: Color.lerp(favouriteGold, other.favouriteGold, t)!,

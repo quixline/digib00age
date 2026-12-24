@@ -53,6 +53,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
   // via the API") so a tap doesn't wait on a full reload.
   String? _readStatusOverride;
   bool? _favouriteOverride;
+  bool? _queuedOverride;
   int? _ratingOverride;
   bool _downloading = false;
   LocalFile? _copy;
@@ -69,6 +70,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
       _error = null;
       _readStatusOverride = null;
       _favouriteOverride = null;
+      _queuedOverride = null;
       _ratingOverride = null;
       _copy = null;
     });
@@ -105,6 +107,19 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final isFav = _favouriteOverride ?? issue.favorites;
     setState(() => _favouriteOverride = !isFav);
     widget.api.toggleFavorite(issue.id, !isFav);
+  }
+
+  // The reading queue, as on the web (v2.18 Item 3).
+  void _toggleQueued() {
+    final issue = _issue!;
+    final queued = _queuedOverride ?? issue.queued;
+    setState(() => _queuedOverride = !queued);
+    widget.api.setQueued(issue.id, !queued).catchError((Object e) {
+      ErrorLog.warn('server', "Couldn't change the reading queue", e);
+      if (mounted && _issue?.id == issue.id) {
+        setState(() => _queuedOverride = queued);
+      }
+    });
   }
 
   void _setRating(int star) {
@@ -195,6 +210,7 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
     final issue = _issue!;
     final readStatus = _readStatusOverride ?? issue.readStatus;
     final favourite = _favouriteOverride ?? issue.favorites;
+    final queued = _queuedOverride ?? issue.queued;
     final rating = _ratingOverride ?? issue.personalRating ?? 0;
     final downloaded = widget.downloads.findByIssueId(issue.id) != null;
     final matched = !downloaded && _copy?.isDownload == false;
@@ -286,6 +302,13 @@ class _IssueDetailScreenState extends State<IssueDetailScreen> {
                                 label: favourite ? '★ In Favourites' : '★ Add to Favourites',
                                 gold: favourite,
                                 onTap: _toggleFavourite,
+                              ),
+                              const SizedBox(height: 8),
+                              _SecondaryButton(
+                                label: queued ? 'Queued' : 'Add to Reading Queue',
+                                icon: Icons.menu_book_outlined,
+                                accent: queued,
+                                onTap: _toggleQueued,
                               ),
                               const SizedBox(height: 8),
                               _SecondaryButton(
@@ -574,8 +597,15 @@ class _SecondaryButton extends StatelessWidget {
   final VoidCallback? onTap;
   // In Favourites: gold words and no border.
   final bool gold;
+  // Queued: accent words and an accent border (v2.18 Item 3).
+  final bool accent;
+  final IconData? icon;
   const _SecondaryButton(
-      {required this.label, required this.onTap, this.gold = false});
+      {required this.label,
+      required this.onTap,
+      this.gold = false,
+      this.accent = false,
+      this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -591,13 +621,32 @@ class _SecondaryButton extends StatelessWidget {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            border: gold ? null : Border.all(color: colors.border),
+            border: gold
+                ? null
+                : Border.all(color: accent ? colors.accent : colors.border),
             borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           ),
-          child: Text(label,
-              style: AppText.of(context)
-                  .label(size: 13, color: gold ? colors.favouriteText : null),
-              textAlign: TextAlign.center),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon,
+                    size: 15,
+                    color: accent ? colors.accentText : colors.textSecondary),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(label,
+                    style: AppText.of(context).label(
+                        size: 13,
+                        color: gold
+                            ? colors.favouriteText
+                            : (accent ? colors.accentText : null)),
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
         ),
       ),
     );

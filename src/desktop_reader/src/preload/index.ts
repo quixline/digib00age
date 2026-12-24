@@ -37,6 +37,7 @@ const api: ReaderApi = {
   getIssueDetail: (id) => ipcRenderer.invoke('getIssueDetail', id),
   markRead: (ids, read) => ipcRenderer.invoke('markRead', ids, read),
   setFavourite: (id, favourite) => ipcRenderer.invoke('setFavourite', id, favourite),
+  setQueued: (id, queued) => ipcRenderer.invoke('setQueued', id, queued),
   setRating: (id, rating) => ipcRenderer.invoke('setRating', id, rating),
   testConnection: (address) => ipcRenderer.invoke('testConnection', address),
   findLocalServer: () => ipcRenderer.invoke('findLocalServer'),

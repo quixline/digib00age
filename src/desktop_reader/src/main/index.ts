@@ -641,6 +641,11 @@ function run(): void {
     if (typeof favourite !== 'boolean') throw new Error("That isn't a choice.");
     return onServer((server) => actions.setFavourite(server, id, favourite));
   });
+  ipcMain.handle('setQueued', (_event, issue: unknown, queued: unknown) => {
+    const id = idOf(issue);
+    if (typeof queued !== 'boolean') throw new Error("That isn't a choice.");
+    return onServer((server) => actions.setQueued(server, id, queued));
+  });
   ipcMain.handle('setRating', (_event, issue: unknown, rating: unknown) => {
     const id = idOf(issue);
     if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 0 || rating > 5) throw new Error("That isn't a rating.");

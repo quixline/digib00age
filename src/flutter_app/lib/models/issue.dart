@@ -58,6 +58,8 @@ class Issue {
   final int? prevIssueId;
   final bool favorites;
   final bool flagged; // for review
+  /// In the reading queue (v2.18 Item 3).
+  final bool queued;
   final int? personalRating;
 
   const Issue({
@@ -98,6 +100,7 @@ class Issue {
     this.prevIssueId,
     required this.favorites,
     this.flagged = false,
+    this.queued = false,
     this.personalRating,
   });
 
@@ -140,6 +143,7 @@ class Issue {
       prevIssueId: json['prev_issue_id'] as int?,
       favorites: json['favorites'] as bool? ?? false,
       flagged: json['flagged_for_review'] as bool? ?? false,
+      queued: json['queued_for_reading'] as bool? ?? false,
       personalRating: json['personal_rating'] as int?,
     );
   }
