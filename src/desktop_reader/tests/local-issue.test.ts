@@ -13,7 +13,7 @@ const INFO: ComicInfo = {
 const file = (over: Partial<LocalFile> = {}): LocalFile => ({
   location: 'D:\\Comics\\Dredd\\Cursed Earth 01.cbz', title: 'Cursed Earth 01', fileName: 'Cursed Earth 01.cbz', where: 'On this PC · D:\\Comics', status: 'deviceOnly', issueId: null, fromServer: null,
   folder: 'D:\\Comics', path: 'Dredd', opened: false, size: 64_000_000, pageCount: 32, cover: null, fingerprint: 'f'.repeat(64), currentPage: 0, readState: 'unread', lastReadAt: null,
-  supported: true, checking: false, missing: false, unreadable: null, comicInfo: INFO, ...over,
+  supported: true, checking: false, missing: false, unreadable: null, comicInfo: INFO, added: null, ...over,
 });
 
 test('the heading is what the ComicInfo says, or the card title without one', () => {

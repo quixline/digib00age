@@ -224,6 +224,8 @@ export interface LocalFile {
   unreadable: UnreadableNotice | null;
   /** What its own ComicInfo.xml says, if it has one (v2.18 Item 6). */
   comicInfo: ComicInfo | null;
+  /** When it came onto the list (ms since 1970): opened, or put in its folder. Null where that isn't known (v2.18 Item 7). */
+  added: number | null;
 }
 
 /** A watched folder, for Manage folders and the Local files page. */

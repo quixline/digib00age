@@ -20,6 +20,8 @@ export interface Entry {
   size: number | null;
   modified: number | null;
   opened: boolean;
+  /** When it came onto the list: when it was opened, or the file's own time in a folder (v2.18 Item 7). */
+  added?: number | null;
 }
 
 /** What is known about the comics, looked up one at a time so a single card can be made as cheaply as all of them. */
@@ -51,11 +53,11 @@ export function gatherEntries(
   for (const { tree, file } of inFolders) {
     if (!watched.has(tree)) continue;
     covered.add(comparable(file.location));
-    entries.push({ location: file.location, name: file.name, folder: tree, path: file.path, size: file.size > 0 ? file.size : null, modified: file.modified, opened: false });
+    entries.push({ location: file.location, name: file.name, folder: tree, path: file.path, size: file.size > 0 ? file.size : null, modified: file.modified, opened: false, added: file.modified });
   }
   for (const file of opened) {
     if (covered.has(comparable(file.location))) continue;
-    entries.push({ location: file.location, name: file.name, folder: null, path: '', size: null, modified: null, opened: true });
+    entries.push({ location: file.location, name: file.name, folder: null, path: '', size: null, modified: null, opened: true, added: file.addedAt });
   }
   return entries;
 }
@@ -139,6 +141,7 @@ export function buildCard(entry: Entry, lookups: Lookups, coverUrl: (fingerprint
     missing,
     unreadable: verdict ? noticeOf(verdict) : null,
     comicInfo: details?.comicInfo ?? null,
+    added: entry.added ?? null,
   };
 }
 

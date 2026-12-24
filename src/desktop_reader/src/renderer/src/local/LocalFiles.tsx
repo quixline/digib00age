@@ -8,6 +8,9 @@ import { Loading } from '../browse/States.tsx';
 import { Icon } from '../reader/icons.tsx';
 import { FileIcon, FolderIcon, GridIcon } from '../shell/icons.tsx';
 import { DetailsPanel } from './DetailsPanel.tsx';
+import { LocalSortBar } from './LocalSortBar.tsx';
+import { clearLocalAll, LOCAL_ORGANISE_KEY, localFilterOptions, organiseLocal, recallLocalOrganise } from './localsort.ts';
+import type { LocalOrganise } from './localsort.ts';
 import { FolderLine, FolderTile, LocalCard, LocalRow } from './LocalCards.tsx';
 import { addFilesMessage, plainError } from './folders.ts';
 import {
@@ -63,6 +66,12 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
   const snap = local.snapshot;
   const [view, setViewState] = useState<View>(recallView);
   const [pill, setPill] = useState<PillId>('all');
+  // The sort bar (v2.18 Item 7), kept on this PC until changed.
+  const [bar, setBarState] = useState<LocalOrganise>(() => recallLocalOrganise(localStorage.getItem(LOCAL_ORGANISE_KEY)));
+  const setBar = (next: LocalOrganise) => {
+    setBarState(next);
+    localStorage.setItem(LOCAL_ORGANISE_KEY, JSON.stringify(next));
+  };
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -81,7 +90,10 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
   const hasServer = server !== null;
   const pills = useMemo(() => pillsFor(files, hasServer), [files, hasServer]);
   const activePill: PillId = pills.some((p) => p.id === pill) ? pill : 'all';
-  const filtered = useMemo(() => filterFiles(files, activePill, query), [files, activePill, query]);
+  // Favourites are the server's: with none set, the button isn't there and keeps nothing out.
+  const shownBar = hasServer ? bar : { ...bar, favourites: false };
+  const options = useMemo(() => localFilterOptions(files), [files]);
+  const filtered = useMemo(() => organiseLocal(filterFiles(files, activePill, query), shownBar), [files, activePill, query, shownBar.sort, shownBar.desc, shownBar.favourites, shownBar.format, shownBar.genre, shownBar.year]);
 
   // Folder view shows one level at a time; a search looks through every folder, so it shows a plain list.
   const inFolderView = view === 'folder' && query === '';
@@ -99,7 +111,7 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
   const pages = pageCount(items.length, titlesPerPage);
   const current = Math.min(page, pages);
   const shown = useMemo(() => items.slice((current - 1) * titlesPerPage, current * titlesPerPage), [items, current, titlesPerPage]);
-  useEffect(() => setPage(1), [query, activePill, view, place.tree, place.sub]);
+  useEffect(() => setPage(1), [query, activePill, view, place.tree, place.sub, bar]);
 
   const selectedFile = selected ? filtered.find((f) => f.location === selected) ?? null : null;
 
@@ -230,6 +242,8 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
             </div>
           </header>
 
+          {!empty && <LocalSortBar value={shownBar} options={options} server={hasServer} disabled={false} onChange={setBar} />}
+
           {pills.length > 0 && (
             <div class="pill-row" role="radiogroup" aria-label="Show">
               {pills.map((p) => (
@@ -255,7 +269,11 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
             <div class="browse-state">
               <h2>{query === '' ? 'Nothing here' : 'No matches'}</h2>
               <p>{query === '' ? 'No comics fit that filter.' : `Nothing on this PC matches “${query}”.`}</p>
-              <button type="button" class="primary" onClick={() => (query === '' ? setPill('all') : onClearSearch())}>
+              <button type="button" class="primary" onClick={() => {
+                if (query !== '') return onClearSearch();
+                setPill('all');
+                setBar(clearLocalAll(bar));
+              }}>
                 {query === '' ? 'Show all' : 'Clear search'}
               </button>
             </div>
