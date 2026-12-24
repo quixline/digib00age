@@ -172,12 +172,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     final online = await widget.api.checkConnection();
     if (!mounted || check != _check) return;
     if (!online) {
+      final wasOnline = _online.value;
       setState(() {
         _loading = false;
         _customTabs = widget.settings.savedTabs;
       });
       _online.value = false;
-      _showLocalFiles();
+      _showLocalFiles(closePages: wasOnline);
       return;
     }
     var tabs = widget.settings.savedTabs;
@@ -211,11 +212,13 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   }
 
   // Without the server, Local files is the only page there is.
-  void _showLocalFiles() {
+  void _showLocalFiles({required bool closePages}) {
     if (_active.kind != NavKind.local) {
       _onSelect(_localTarget);
-    } else {
-      // Closes any server page opened from it.
+    } else if (closePages) {
+      // Closes any server page opened from it as the server went. A page
+      // opened from it since is one that shows what this device has
+      // (v2.18 Item 6), and stays.
       _contentNavKey.currentState
           ?.popUntil((route) => route.settings.name == '/local');
     }

@@ -430,6 +430,16 @@ void main() {
     expect(find.text(_offline), findsOneWidget);
   });
 
+  testWidgets('offline, the issue page opened from the panel stays open '
+      '(v2.18 Item 6)', (tester) async {
+    await show(tester, reachable: false, downloaded: [7]);
+
+    await tap(tester, find.text('The Foundry #1'));
+    await tap(tester, find.text('Issue page'));
+
+    expect(find.byType(IssueDetailScreen), findsOneWidget);
+  });
+
   testWidgets('going offline while a comic is open leaves it open',
       (tester) async {
     await show(tester);
