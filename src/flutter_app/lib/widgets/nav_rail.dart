@@ -241,22 +241,33 @@ class _LibraryRow extends StatelessWidget {
                 ? const EdgeInsets.symmetric(vertical: 8)
                 : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: collapsed
+                // The tab's letter in a thin circle, no disc; the open tab's
+                // circle is the accent (v2.18 Item 2, approved mock-up).
                 ? Center(
                     child: Container(
                       width: 30,
                       height: 30,
                       alignment: Alignment.center,
-                      decoration: active
-                          ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: colors.accent, width: 2))
-                          : null,
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
-                        child: Text(
-                          tab.firstLetterGlyph,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: active ? colors.accentTint : null,
+                        border: Border.all(
+                          color: active ? colors.accent : colors.borderStrong,
+                          width: active ? 2 : 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        tab.firstLetterGlyph,
+                        // A line exactly the letter's size, spaced evenly, so
+                        // the capital sits in the middle, not high.
+                        textHeightBehavior: const TextHeightBehavior(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        style: TextStyle(
+                          color: active ? colors.accent : colors.textSecondary,
+                          fontWeight: active ? FontWeight.w800 : FontWeight.w700,
+                          fontSize: 13,
+                          height: 1,
                         ),
                       ),
                     ),

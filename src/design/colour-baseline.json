@@ -134,9 +134,6 @@
     "color(0xff8a5300)": 1,
     "colors.amber": 1
   },
-  "src/flutter_app/lib/widgets/nav_rail.dart": {
-    "colors.white": 1
-  },
   "src/flutter_app/lib/widgets/page_backdrop.dart": {
     "color.fromargb(\n        255,\n        255 - (c.r * 255)": 1
   },
