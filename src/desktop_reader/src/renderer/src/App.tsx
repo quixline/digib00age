@@ -58,7 +58,8 @@ function Main() {
 
   // Another server has other libraries and issues, so there is nothing to go back or on to.
   const settings = useSettings();
-  const server = settings?.server;
+  // Going offline (v2.18 Item 5) closes the server's pages too.
+  const server = settings === null ? undefined : settings.offline ? `offline:${settings.server}` : settings.server;
   const lastServer = useRef(server);
   useEffect(() => {
     // The guide stays up: it is what says to type the address in.

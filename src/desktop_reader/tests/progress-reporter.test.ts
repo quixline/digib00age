@@ -37,15 +37,15 @@ async function fakeServer(answer: { status: number } = { status: 200 }, issue: o
 }
 
 async function withReporter(
-  run: (ctx: { fake: Awaited<ReturnType<typeof fakeServer>>; file: string; make: (server?: string | null) => ProgressReporter }) => Promise<void>,
+  run: (ctx: { fake: Awaited<ReturnType<typeof fakeServer>>; file: string; make: (server?: string | null, offline?: () => boolean) => ProgressReporter }) => Promise<void>,
   answer?: { status: number },
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'dgb-progress-'));
   const fake = await fakeServer(answer);
   const file = join(dir, 'queue.json');
   const reporters: ProgressReporter[] = [];
-  const make = (server: string | null = fake.origin) => {
-    const reporter = new ProgressReporter({ getServer: () => server, file, settleMs: 40, retryMs: 60, timeoutMs: 1000 });
+  const make = (server: string | null = fake.origin, offline?: () => boolean) => {
+    const reporter = new ProgressReporter({ getServer: () => server, isOffline: offline, file, settleMs: 40, retryMs: 60, timeoutMs: 1000 });
     reporters.push(reporter);
     return reporter;
   };
@@ -258,4 +258,22 @@ test('an issue the server does not have is said so plainly', async () => {
   } finally {
     await fake.close();
   }
+});
+
+test('gone offline (v2.18 Item 5), a place waits on disk and is sent once back online', async () => {
+  await withReporter(async ({ fake, file, make }) => {
+    let offline = true;
+    const reporter = make(undefined, () => offline);
+    reporter.start();
+    reporter.report(7, 9, 10);
+    await wait(150);
+    await reporter.flush(200);
+    assert.equal(fake.posts.length, 0);
+    assert.deepEqual(reporter.waiting.map((w) => [w.issue, w.page]), [[7, 9]]);
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).waiting.length, 1);
+
+    offline = false;
+    await reporter.flush(1000);
+    assert.deepEqual(fake.posts.map((p) => [p.path, p.body.current_page]), [['/api/progress/7', 9]]);
+  });
 });

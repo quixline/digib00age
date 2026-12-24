@@ -83,6 +83,14 @@ function run(): void {
     contents.on('did-fail-load', (_event, code, description) => log.error('window', `A window's page didn't load (${description}, ${code})`));
   });
   const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
+  // The server to talk to: none while the app has gone offline (v2.18 Item 5). The saved address stays, so places and matches
+  // kept for it aren't dropped, and what waits is sent on Go online.
+  const connected = (): string | null => {
+    const saved = settings.get();
+    return saved.offline ? null : saved.server;
+  };
+  const goneOffline = (): boolean => settings.get().offline && settings.get().server !== null;
+  const noServerMessage = (): string => (goneOffline() ? 'You have gone offline. Go online in the settings first.' : 'Choose a server in the settings first.');
   // The error log (v2.14 Item 9): always on, 1 MB and one older copy, in Electron's own per-user logs folder. The server's address
   // is kept out of it, and out of the diagnostic report.
   const logFile = join(app.getPath('logs'), 'desktop-reader.log');
@@ -94,7 +102,7 @@ function run(): void {
   app.on('render-process-gone', (_event, _contents, details) => log.error('window', `A window's process ended unexpectedly (${details.reason}, code ${details.exitCode})`));
   app.on('child-process-gone', (_event, details) => log.error('app', `A helper process ended unexpectedly: ${details.type} (${details.reason}, code ${details.exitCode})`));
   // The server is read from the saved settings at every request, so a change of address applies at once.
-  const serverPages = new ServerPages({ getServer: () => settings.get().server });
+  const serverPages = new ServerPages({ getServer: connected });
   // The program that unpacks a .cbr is looked for once and shared by reading and by covers.
   const bsdtar = rememberingFinder();
   const localComics = new LocalComics({ bsdtar });
@@ -102,13 +110,14 @@ function run(): void {
   void LocalComics.deleteLeftovers();
   // The side menu's Libraries tabs, kept between runs so their names still show when the server can't be reached.
   const navigation = new NavigationService({
-    getServer: () => settings.get().server,
+    getServer: connected,
     cache: createTabCache(join(app.getPath('userData'), 'libraries-cache.json')),
   });
   // The places read in comics on this PC that the server has, waiting to be sent. Defined with the library, below.
   let matching: MatchService | null = null;
   const syncQueue = new SyncQueue({
     getServer: () => settings.get().server,
+    isOffline: goneOffline,
     file: join(app.getPath('userData'), 'sync-queue.json'),
     confirm: async (place) => (matching ? matching.confirm(place) : 'unknown'),
     onServerKept: (place, kept) => matching?.adoptServerPlace(place, kept),
@@ -136,6 +145,7 @@ function run(): void {
   };
   const progress = new ProgressReporter({
     getServer: () => settings.get().server,
+    isOffline: goneOffline,
     file: join(app.getPath('userData'), 'progress-queue.json'),
   });
   // The comic being read, if any: a local one by its token (and its saved place, if the library can keep one), a server one by its issue.
@@ -176,6 +186,7 @@ function run(): void {
     matching = new MatchService({
       store: opened,
       getServer: () => settings.get().server,
+      isOffline: goneOffline,
       listed: () => library?.matchable() ?? [],
       onChanged: () => library?.matchesChanged(),
       hasWaiting: (fingerprint) => syncQueue.hasWaiting(fingerprint),
@@ -230,7 +241,7 @@ function run(): void {
 
   // Whether a comic on this PC could have a next issue: a server is set and hasn't said the file isn't one of its comics.
   function mayHaveNext(place: DeviceComic | null): boolean {
-    if (!store || !place || !settings.get().server) return false;
+    if (!store || !place || !connected()) return false;
     return store.matchAnswer(place.fingerprint) !== null;
   }
 
@@ -251,7 +262,7 @@ function run(): void {
       try {
         if (!store) throw new Error('No library.');
         const identity = { fingerprint: opened.fingerprint, name: opened.fileName, location: await canonicalPath(path), pageCount: opened.pageCount };
-        const server = matching && settings.get().server ? matching : null;
+        const server = matching && connected() ? matching : null;
         const kept = await openPlaceFromServer(store, identity, new Date(), server && { send: (ms) => syncQueue.flush(ms), ask: (comic) => server.refresh(comic) });
         place = kept.comic;
         startPage = kept.startPage;
@@ -261,9 +272,10 @@ function run(): void {
         notice = "Couldn't load your saved place for this file.";
       }
       // A comic the Launcher downloaded from a server the reader isn't connected to: offer to (BUG-086).
-      const connected = settings.get().server;
-      const answer = store && place && connected && store.matchServer() === connected ? store.matchAnswer(place.fingerprint) : undefined;
-      const offer = serverToOffer(await launcherServer(path, launcherRoot), connected, answer);
+      // The saved server, offline or not: going offline isn't a reason to offer another.
+      const saved = settings.get().server;
+      const answer = store && place && saved && store.matchServer() === saved ? store.matchAnswer(place.fingerprint) : undefined;
+      const offer = serverToOffer(await launcherServer(path, launcherRoot), saved, answer);
       if (moves !== mine) return localComics.close(opened.token);
       await closeComic();
       current = { kind: 'local', token: opened.token, place, path, offer };
@@ -278,7 +290,7 @@ function run(): void {
         askNext: mayHaveNext(place),
         notice,
         offerServer: offer,
-        connectedServer: connected,
+        connectedServer: saved,
       };
       window.webContents.send('comicOpened', comic);
       applyMenu();
@@ -298,8 +310,8 @@ function run(): void {
   // Opens issue [id] of the saved server's library, at the page the server has the reader up to.
   async function openIssue(id: number): Promise<void> {
     try {
-      const server = settings.get().server;
-      if (!server) throw new ShownError('Choose a server in the settings first.');
+      const server = connected();
+      if (!server) throw new ShownError(noServerMessage());
       const [info, pageCount] = await Promise.all([fetchIssue(server, id), serverPages.pageCount(id)]);
       await closeComic();
       current = { kind: 'server', issue: id, pageCount };
@@ -390,7 +402,8 @@ function run(): void {
     const files = snapshot?.files ?? [];
     const folders = snapshot?.folders ?? [];
     const server = settings.get().server;
-    const answer = server ? await pingDetails(server) : { reachable: false, version: null };
+    // Offline, the server isn't asked even for this.
+    const answer = server && !goneOffline() ? await pingDetails(server) : { reachable: false, version: null };
     const text = buildReport({
       name: TITLE,
       version: app.getVersion(),
@@ -466,6 +479,10 @@ function run(): void {
   }
 
   async function checkForUpdates(byHand: boolean): Promise<void> {
+    if (goneOffline()) {
+      if (byHand) await dialog.showMessageBox(window, { type: 'info', title: TITLE, message: 'You have gone offline.', detail: 'Go online in the settings to ask your server.', buttons: ['OK'] });
+      return;
+    }
     const server = settings.get().server;
     if (!server) {
       if (byHand) {
@@ -546,13 +563,19 @@ function run(): void {
 
   ipcMain.handle('getSettings', () => ({ settings: settings.get(), damaged: settings.damaged() }));
   function changeSettings(patch: unknown) {
-    const serverBefore = settings.get().server;
+    const serverBefore = connected();
     const result = applySettingsPatch(settings, patch);
     if (result.ok) {
       nativeTheme.themeSource = nativeThemeSource(result.settings.theme);
       applyMenu(); // Welcome in the Help menu depends on whether a server is set
       // A different server has other answers; with none set the old ones are dropped.
-      if (result.settings.server !== serverBefore) void matching?.checkAll();
+      const serverNow = connected();
+      if (serverNow !== serverBefore) void matching?.checkAll();
+      // Back online, what waited is sent.
+      if (serverNow !== null && serverBefore === null) {
+        void syncQueue.flush(10_000);
+        void progress.flush(10_000);
+      }
       for (const open of BrowserWindow.getAllWindows()) open.webContents.send('settings', result.settings);
     }
     return result;
@@ -567,10 +590,10 @@ function run(): void {
   ipcMain.handle('getNavigation', () => navigation.get());
   ipcMain.handle('getLibrary', async (_event, scope: unknown) => {
     const wanted = parseScope(scope);
-    const server = settings.get().server;
+    const server = connected();
     // Errors cross to the window as plain messages, so what is shown is exactly what was meant to be.
     if (!wanted) throw new Error("That isn't part of the library.");
-    if (!server) throw new Error('Choose a server in the settings first.');
+    if (!server) throw new Error(noServerMessage());
     try {
       return await fetchLibrary(server, wanted);
     } catch (error) {
@@ -579,8 +602,8 @@ function run(): void {
     }
   });
   ipcMain.handle('getHomeStrips', async () => {
-    const server = settings.get().server;
-    if (!server) throw new Error('Choose a server in the settings first.');
+    const server = connected();
+    if (!server) throw new Error(noServerMessage());
     try {
       return await fetchHomeStrips(server);
     } catch (error) {
@@ -594,8 +617,8 @@ function run(): void {
     return value;
   };
   async function onServer<T>(work: (server: string) => Promise<T>): Promise<T> {
-    const server = settings.get().server;
-    if (!server) throw new Error('Choose a server in the settings first.');
+    const server = connected();
+    if (!server) throw new Error(noServerMessage());
     try {
       return await work(server);
     } catch (error) {
@@ -678,14 +701,14 @@ function run(): void {
     if (page >= 0 && page < current.pageCount) progress.report(current.issue, page, current.pageCount);
   });
   ipcMain.handle('getIssueLabel', async (_event, id: unknown) => {
-    const server = settings.get().server;
+    const server = connected();
     if (!server || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return null;
     return fetchIssue(server, id).then((info) => info.label, () => null);
   });
   // The issue after the comic being read from this PC: the server's if it answers in time, else the next copy here.
   ipcMain.handle('findNextIssue', async () => {
     const was = current;
-    const server = settings.get().server;
+    const server = connected();
     if (!store || !server || was?.kind !== 'local' || !was.place) return null;
     const { fingerprint, location } = was.place;
     const linked = store.matchServer() === server ? store.matchAnswer(fingerprint) : undefined;

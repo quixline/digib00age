@@ -1,5 +1,5 @@
-// Settings, as drawn in the approved mock-up. The server address applies when Save is pressed; the theme, the
-// reading mode and the titles per page apply as soon as they are chosen.
+// Settings, as drawn in the approved mock-up. The server address applies when Save is pressed; Go offline or online (v2.18
+// Item 5), the theme, the reading mode and the titles per page apply as soon as they are chosen.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { TITLES_PER_PAGE } from '../../../shared/types.ts';
 import type { ConnectionResult, ReadingMode, Settings, Theme } from '../../../shared/types.ts';
@@ -115,6 +115,13 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
             <button type="button" class="pill" disabled={testing || address.trim() === ''} onClick={() => void runTest()}>
               {testing ? 'Testing…' : 'Test connection'}
             </button>
+            {/* Only for a saved server: there's nothing else to go offline from. */}
+            {settings.server !== null &&
+              (settings.offline ? (
+                <button type="button" class="pill primary" onClick={() => void change({ offline: false })}>Go online</button>
+              ) : (
+                <button type="button" class="pill" onClick={() => void change({ offline: true })}>Go offline</button>
+              ))}
           </div>
           <div class="test-result" role="status" aria-live="polite">
             {test?.ok && (
@@ -122,6 +129,18 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
             )}
             {test && !test.ok && <span class="bad">{test.message}</span>}
           </div>
+          {settings.server !== null && settings.offline && (
+            <div class="warn-note" role="status">
+              <Icon size={20}><path d="M2 8.5a15 15 0 0 1 20 0" /><path d="M5.5 12a10 10 0 0 1 13 0" /><path d="M9 15.5a5 5 0 0 1 6 0" /><path d="M12 19v.01" /><path d="M3 3l18 18" /></Icon>
+              <div>
+                <strong>Offline</strong>
+                <span>
+                  The app won't contact your server until you press Go online, even after it restarts. Comics on this PC still open,
+                  and places you read are sent when you go back online.
+                </span>
+              </div>
+            </div>
+          )}
           {isUnprotectedAddress(address) && (
             <div class="warn-note" role="note">
               <Icon size={20}><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4.5" /><path d="M12 17.5v.01" /></Icon>

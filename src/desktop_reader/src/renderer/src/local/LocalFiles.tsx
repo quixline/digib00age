@@ -38,8 +38,11 @@ interface Props {
   local: Local;
   /** The server's address, or null when none is set. */
   server: string | null;
-  /** The server was set but didn't answer: a bar over the page says so. */
-  offline: { onRetry(): void; onSettings(): void } | null;
+  /**
+   * The server was set but didn't answer, or the app has gone offline from Settings ([gone], v2.18 Item 5): a bar over the
+   * page says so. Gone offline, its button goes back online.
+   */
+  offline: { onRetry(): void; onSettings(): void; gone?: boolean; onGoOnline?(): void } | null;
   titlesPerPage: number;
   /** What the top bar's search says (already paused for), or an empty string. */
   query: string;
@@ -171,11 +174,20 @@ export function LocalFiles({ local, server, offline, titlesPerPage, query, onCle
       {offline && server && (
         <div class="offline-bar" role="alert">
           <span class="offline-icon"><Icon size={18}><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.01" /></Icon></span>
-          <span class="offline-text">Can’t reach <b>{server}</b>. Showing the comics on this PC.</span>
-          <button type="button" class="pill outline small" onClick={offline.onRetry}>
-            <Icon size={14}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Icon>
-            Retry
-          </button>
+          {offline.gone ? (
+            <>
+              <span class="offline-text">You have gone offline. Showing the comics on this PC.</span>
+              <button type="button" class="pill outline small" onClick={offline.onGoOnline}>Go online</button>
+            </>
+          ) : (
+            <>
+              <span class="offline-text">Can’t reach <b>{server}</b>. Showing the comics on this PC.</span>
+              <button type="button" class="pill outline small" onClick={offline.onRetry}>
+                <Icon size={14}><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></Icon>
+                Retry
+              </button>
+            </>
+          )}
           <button type="button" class="pill quiet link small" onClick={offline.onSettings}>Settings…</button>
         </div>
       )}

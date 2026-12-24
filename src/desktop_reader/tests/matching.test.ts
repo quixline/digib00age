@@ -98,7 +98,7 @@ test('saved answers keep an id, a "not in the library", and drop details nothing
 
 // --- the service ---
 
-function setup(options: { server?: string | null; listed?: ListedComic[]; replies?: (fingerprints: readonly string[]) => MatchReply | null | Error; retryMs?: number } = {}) {
+function setup(options: { server?: string | null; listed?: ListedComic[]; replies?: (fingerprints: readonly string[]) => MatchReply | null | Error; retryMs?: number; offline?: () => boolean } = {}) {
   const store = new DeviceStore(':memory:');
   const state = { now: 1_000_000, server: options.server === undefined ? 'http://s:9800' : options.server, listed: options.listed ?? listed(print(1), print(2), print(3)) };
   const asked: (readonly string[])[] = [];
@@ -110,6 +110,7 @@ function setup(options: { server?: string | null; listed?: ListedComic[]; replie
   const service = new MatchService({
     store,
     getServer: () => state.server,
+    isOffline: options.offline,
     listed: () => state.listed,
     onChanged: () => changes++,
     hasWaiting: (fp) => waiting.has(fp),
@@ -192,6 +193,22 @@ test('a different server forgets what the last one said; no server forgets it an
   assert.equal(store.matchAnswers().size, 0);
   assert.equal(store.matchServer(), null);
   assert.ok(changes() >= 3);
+});
+
+test('gone offline (v2.18 Item 5), nothing is asked and the answers kept stay', async () => {
+  let offline = false;
+  const { store, service, asked } = setup({ offline: () => offline });
+  await service.checkAll();
+  assert.equal(asked.length, 1);
+  const answers = store.matchAnswers().size;
+  assert.ok(answers > 0);
+
+  offline = true;
+  assert.equal(await service.checkAll(), false);
+  assert.equal(await service.confirm({ server: 'http://s:9800', issue: 5, fingerprint: print(2), page: 1, status: 'reading', updatedAt: '2026-12-24T00:00:00Z' }), 'unknown');
+  assert.equal(asked.length, 1, 'nothing asked while offline');
+  assert.equal(store.matchAnswers().size, answers);
+  assert.equal(store.matchServer(), 'http://s:9800');
 });
 
 test('a server that is down, or has no matching, changes no answers and is tried again next time', async () => {

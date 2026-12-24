@@ -24,6 +24,8 @@ export interface MatchingOptions {
   store: DeviceStore;
   /** The saved server as its origin, or null if none is set. */
   getServer(): string | null;
+  /** Gone offline from Settings (v2.18 Item 5): the server isn't asked, and the answers kept stay. */
+  isOffline?(): boolean;
   /** The comics listed that can be asked about (readable, there, with pages). Two copies of one comic are fine. */
   listed(): ListedComic[];
   /** Whether a place for this file is waiting to be sent to the server. */
@@ -54,6 +56,7 @@ export const parseSavedComic = (json: string): ServerComic | null => {
 export class MatchService {
   readonly #store: DeviceStore;
   readonly #getServer: () => string | null;
+  readonly #isOffline: () => boolean;
   readonly #listed: () => ListedComic[];
   readonly #hasWaiting: MatchingOptions['hasWaiting'];
   readonly #queuePlace: MatchingOptions['queuePlace'];
@@ -79,6 +82,7 @@ export class MatchService {
   constructor(options: MatchingOptions) {
     this.#store = options.store;
     this.#getServer = options.getServer;
+    this.#isOffline = options.isOffline ?? (() => false);
     this.#listed = options.listed;
     this.#hasWaiting = options.hasWaiting;
     this.#queuePlace = options.queuePlace;
@@ -97,7 +101,7 @@ export class MatchService {
     try {
       const server = this.#getServer();
       let changed = this.#forgetIfServerChanged(server);
-      if (server !== null) {
+      if (server !== null && !this.#isOffline()) {
         const askedAt = this.#now();
         const reply = await this.#ask(server, [comic.fingerprint]);
         if (this.#getServer() !== server) return;
@@ -183,6 +187,7 @@ export class MatchService {
       const server = this.#getServer();
       changed = this.#forgetIfServerChanged(server);
       if (server === null) return { changed: this.#setUnreachable(false) || changed, carryOn: false };
+      if (this.#isOffline()) return { changed, carryOn: false };
       const saved = this.#store.matchAnswers();
       // Two copies of a comic share a fingerprint, so each is asked once.
       const byPrint = new Map<string, ListedComic>();
@@ -323,6 +328,7 @@ export class MatchService {
   async confirm(place: QueuedPlace): Promise<Confirmation> {
     const sure = this.#confirmed.get(place.fingerprint);
     if (sure && sure.issue === place.issue && this.#now() - sure.at < CONFIRMED_FOR_MS) return 'yes';
+    if (this.#isOffline()) return 'unknown';
     let reply: MatchReply | null;
     const askedAt = this.#now();
     try {

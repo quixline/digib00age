@@ -18,8 +18,8 @@ function settingsFile(t: TestContext): string {
   return join(dir, 'settings.json');
 }
 
-test('the defaults match the mobile app: no server, Auto theme, Scroll, 25 titles', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, { server: null, theme: 'auto', readingMode: 'scroll', titlesPerPage: 25 });
+test('the defaults match the mobile app: no server, online, Auto theme, Scroll, 25 titles', () => {
+  assert.deepEqual(DEFAULT_SETTINGS, { server: null, offline: false, theme: 'auto', readingMode: 'scroll', titlesPerPage: 25 });
 });
 
 test('starts with the defaults when there is no file, and does not call that damaged', (t) => {
@@ -60,10 +60,21 @@ test('changes are kept for the next start, merged with what was there', (t) => {
   createSettingsStore(file).save({ readingMode: 'page', server: 'http://library:9800' });
   assert.deepEqual(createSettingsStore(file).get(), {
     server: 'http://library:9800',
+    offline: false,
     theme: 'light',
     readingMode: 'page',
     titlesPerPage: 25,
   });
+});
+
+test('going offline is kept for the next start, and only true or false is taken (v2.18 Item 5)', (t) => {
+  const file = settingsFile(t);
+  const store = createSettingsStore(file);
+  assert.equal(store.get().offline, false);
+  assert.deepEqual(applySettingsPatch(store, { offline: 'yes' }), { ok: false, message: "That isn't offline or online." });
+  assert.equal(applySettingsPatch(store, { offline: true }).ok, true);
+  assert.equal(createSettingsStore(file).get().offline, true);
+  assert.equal(sanitise({ offline: 'true' }).offline, false);
 });
 
 test('nothing invalid is ever written, whatever is passed in', (t) => {
