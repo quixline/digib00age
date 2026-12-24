@@ -199,11 +199,12 @@ class _Pill extends StatelessWidget {
       child: InkWell(
         borderRadius: corners,
         onTap: onTap,
+        // Only as wide as its words: in a Wrap a centred box would take the
+        // whole row.
         child: Container(
           constraints: BoxConstraints(minHeight: 40, minWidth: square ? 40 : 0),
           padding: EdgeInsets.symmetric(horizontal: square ? 0 : 14),
-          alignment: Alignment.center,
-          child: child,
+          child: Align(widthFactor: 1, heightFactor: 1, child: child),
         ),
       ),
     );

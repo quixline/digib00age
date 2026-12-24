@@ -30,7 +30,7 @@ test('as the page has always listed them by default: the last read first, then t
   assert.deepEqual(names(organiseLocal(FILES, LOCAL_DEFAULT)), ['Charlie', 'Bravo', 'alpha', 'The Delta']);
 });
 
-test('A–Z goes by what the file says it is, not the case or a leading "The", and turns round', () => {
+test('A–Z goes by the title the card shows, not the case or a leading "The", and turns round', () => {
   assert.deepEqual(names(organiseLocal(FILES, bar({ sort: 'alpha', desc: false }))), ['alpha', 'Bravo', 'Charlie', 'The Delta']);
   assert.deepEqual(names(organiseLocal(FILES, bar({ sort: 'alpha', desc: true }))), ['The Delta', 'Charlie', 'Bravo', 'alpha']);
 });

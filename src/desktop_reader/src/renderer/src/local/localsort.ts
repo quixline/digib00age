@@ -3,7 +3,6 @@
 // only matched comics. Plain functions, so they can be tested without a window.
 import type { LocalFile } from '../../../shared/types.ts';
 import { titleSortKey } from '../browse/organise.ts';
-import { localIssueTitle } from './localissue.ts';
 
 export type LocalSortKey = 'alpha' | 'read' | 'added' | 'year';
 
@@ -51,13 +50,14 @@ export function recallLocalOrganise(saved: string | null): LocalOrganise {
 
 /** What a file is sorted by. Null for "not known": those go last whichever way it runs. */
 function keyOf(file: LocalFile, sort: LocalSortKey): string | number | null {
-  if (sort === 'alpha') return titleSortKey(localIssueTitle(file));
+  // A to Z goes by the title the card shows, so the order reads right.
+  if (sort === 'alpha') return titleSortKey(file.title);
   if (sort === 'read') return file.lastReadAt ? Date.parse(file.lastReadAt) || null : null;
   if (sort === 'added') return file.added;
   return file.comicInfo?.year ?? null;
 }
 
-const byTitle = (a: LocalFile, b: LocalFile) => titleSortKey(localIssueTitle(a)).localeCompare(titleSortKey(localIssueTitle(b))) || a.location.localeCompare(b.location);
+const byTitle = (a: LocalFile, b: LocalFile) => titleSortKey(a.title).localeCompare(titleSortKey(b.title)) || a.location.localeCompare(b.location);
 
 /** The files that pass the bar's filters, in its order. */
 export function organiseLocal(files: readonly LocalFile[], o: LocalOrganise): LocalFile[] {

@@ -144,15 +144,15 @@ void main() {
           ['Charlie', 'Bravo', 'alpha', 'zz']);
     });
 
-    test('A–Z goes by what the ComicInfo says the comic is', () {
+    test('A–Z goes by the title the card shows', () {
       expect(
           titles(organiseLocalFiles(
               files, const SortSetting(sort: SortKey.alpha))),
           ['alpha', 'Bravo', 'Charlie', 'zz']);
-      // "zz" says it is Delta, so it sorts as Delta.
-      final renamed = [files[3], _file('Echo')];
+      // "zz" says it is Delta, but its card says zz.
+      final renamed = [files[3], _file('Echo'), _file('The Apple')];
       expect(titles(organiseLocalFiles(renamed, const SortSetting(sort: SortKey.alpha))),
-          ['zz', 'Echo']);
+          ['The Apple', 'Echo', 'zz']);
     });
 
     test('recently added and year: what isn’t known goes last either way', () {
@@ -256,6 +256,11 @@ void main() {
         (tester) async {
       await browse(tester);
       expect(find.text('Sort: A–Z'), findsOneWidget);
+      // The bar's buttons sit side by side, each only as wide as its words.
+      expect(tester.getSize(find.byKey(const Key('format-menu'))).width,
+          lessThan(200));
+      expect(tester.getTopLeft(find.byKey(const Key('year-menu'))).dy,
+          tester.getTopLeft(find.byKey(const Key('sort-menu'))).dy);
       expect(top(tester, 'alpha'), lessThan(top(tester, 'Charlie')));
 
       await tester.tap(find.byKey(const Key('sort-direction')));

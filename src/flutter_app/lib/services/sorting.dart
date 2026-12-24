@@ -230,7 +230,8 @@ SortOptions seriesSortOptions(List<Series> cards) {
 
 // --- the files on this tablet ---
 
-String _localName(LocalFile f) => f.comicInfo?.displayTitle ?? f.title;
+// A to Z goes by the title the card shows, so the order reads right.
+String _localName(LocalFile f) => f.title;
 
 /// The files that pass [setting]'s filters, in its order. Favourites keeps
 /// matched comics the server has as favourites.
