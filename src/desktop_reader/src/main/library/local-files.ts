@@ -138,6 +138,7 @@ export function buildCard(entry: Entry, lookups: Lookups, coverUrl: (fingerprint
     checking,
     missing,
     unreadable: verdict ? noticeOf(verdict) : null,
+    comicInfo: details?.comicInfo ?? null,
   };
 }
 

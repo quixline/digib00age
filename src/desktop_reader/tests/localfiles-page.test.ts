@@ -10,7 +10,7 @@ import type { LocalChange, LocalFile, LocalFolder, LocalSnapshot } from '../src/
 const file = (name: string, over: Partial<LocalFile> = {}): LocalFile => ({
   location: `D:\\Comics\\${name}`, title: name.replace(/\.cb[rz]$/, ''), fileName: name, where: 'On this PC · D:\\Comics', status: 'notChecked', issueId: null, fromServer: null, folder: 'D:\\Comics', path: '',
   opened: false, size: 50_000_000, pageCount: 24, cover: `dgb-local://covers/${'a'.repeat(64)}`, fingerprint: 'f'.repeat(64), currentPage: 0, readState: 'unread', lastReadAt: null,
-  supported: true, checking: false, missing: false, unreadable: null, ...over,
+  supported: true, checking: false, missing: false, unreadable: null, comicInfo: null, ...over,
 });
 const folder = (tree: string, over: Partial<LocalFolder> = {}): LocalFolder => ({ tree, name: tree, fileCount: 0, reachable: true, scanning: false, found: 0, checkedAt: 1, ...over });
 

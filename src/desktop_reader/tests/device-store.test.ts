@@ -28,10 +28,28 @@ const comic = (over: Partial<DeviceComic> = {}): DeviceComic => ({
 
 const found = (name: string, path = ''): FoundFile => ({ location: `/c/${path}/${name}`, name, path, size: 10, modified: 5 });
 
-test('a new database has the mobile schema: seven tables, version 4', () => {
+test('a new database has the mobile schema: seven tables, version 5', () => {
   const store = new DeviceStore(':memory:');
   assert.equal(store.schemaVersion, SCHEMA_VERSION);
-  assert.equal(SCHEMA_VERSION, 4);
+  assert.equal(SCHEMA_VERSION, 5);
+  store.close();
+});
+
+test("a version 4 database gains the ComicInfo column, and its details say they weren't looked at for one (v2.18 Item 6)", (t) => {
+  const file = dbFile(t);
+  const old = new DatabaseSync(file);
+  old.exec('CREATE TABLE file_details (location TEXT PRIMARY KEY, size INTEGER, stamp INTEGER, page_count INTEGER, fingerprint TEXT, cover_path TEXT)');
+  old.exec("INSERT INTO file_details VALUES ('/a.cbz', 10, 5, 3, 'fp', '/covers/fp.png')");
+  old.exec('PRAGMA user_version = 4');
+  old.close();
+  const store = new DeviceStore(file);
+  assert.equal(store.schemaVersion, 5);
+  assert.equal(store.details('/a.cbz')?.comicInfoRead, false);
+  const info = { series: 'Judge Dredd', number: '1', title: null, volume: null, publisher: 'Rebellion', year: 2016, format: null, genres: ['Action'], writer: null, artist: null, summary: null, ageRating: null, language: null, pageCount: null };
+  store.saveDetails({ ...store.details('/a.cbz')!, comicInfo: info, comicInfoRead: true });
+  assert.deepEqual(store.details('/a.cbz')?.comicInfo, info);
+  store.saveDetails({ ...store.details('/a.cbz')!, comicInfo: null, comicInfoRead: true });
+  assert.equal(store.details('/a.cbz')?.comicInfoRead, true, 'looked at, and there was none');
   store.close();
 });
 
@@ -45,7 +63,7 @@ test('the tables hold what the mobile app keeps (checked on a real file)', (t) =
   const columns = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((r) => r.name);
   assert.deepEqual(columns('comics'), ['fingerprint', 'name', 'location', 'page_count', 'current_page', 'status', 'last_read_at']);
   assert.deepEqual(columns('folder_files'), ['location', 'tree', 'name', 'path', 'size', 'modified']);
-  assert.deepEqual(columns('file_details'), ['location', 'size', 'stamp', 'page_count', 'fingerprint', 'cover_path']);
+  assert.deepEqual(columns('file_details'), ['location', 'size', 'stamp', 'page_count', 'fingerprint', 'cover_path', 'comic_info']);
   db.close();
 });
 
@@ -122,7 +140,7 @@ test('details are saved by location and replaced', () => {
   const store = new DeviceStore(':memory:');
   store.saveDetails({ location: '/a.cbz', size: 10, stamp: 5, pageCount: 3, fingerprint: 'fp', coverPath: '/covers/fp.png' });
   store.saveDetails({ location: '/a.cbz', size: 11, stamp: 6, pageCount: 3, fingerprint: 'fp', coverPath: null });
-  assert.deepEqual(store.details('/a.cbz'), { location: '/a.cbz', size: 11, stamp: 6, pageCount: 3, fingerprint: 'fp', coverPath: null });
+  assert.deepEqual(store.details('/a.cbz'), { location: '/a.cbz', size: 11, stamp: 6, pageCount: 3, fingerprint: 'fp', coverPath: null, comicInfo: null, comicInfoRead: true });
   assert.equal(store.allDetails().size, 1);
 });
 

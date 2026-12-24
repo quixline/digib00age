@@ -7,9 +7,12 @@ import { FormatError } from '../archive/format-error.ts';
 import { fingerprintOf, pageOrder, readComicPages } from '../archive/fingerprint.ts';
 import { unpackFile } from '../archive/rar-unpacker.ts';
 import type { Bsdtar } from '../archive/rar-unpacker.ts';
-import { FileZipSource, readZipEntry } from '../archive/zip-reader.ts';
+import { FileZipSource, readZipEntries, readZipEntry } from '../archive/zip-reader.ts';
 import type { ZipEntry } from '../archive/zip-reader.ts';
 import { MAX_PAGE_BYTES } from '../pages/server-pages.ts';
+import type { ComicInfo } from '../../shared/types.ts';
+import type { RarListing } from '../archive/rar-reader.ts';
+import { MAX_COMIC_INFO_BYTES, parseComicInfo, pickComicInfo } from './comic-info.ts';
 import type { DeviceStore, FileDetails } from './device-store.ts';
 import type { Unreadable } from './unreadable.ts';
 import { log } from '../../../../electron_shared/error-log.ts';
@@ -21,6 +24,8 @@ export interface ComicFacts {
   fingerprint: string | null;
   /** The first page's picture, if it could be unpacked. */
   cover: Uint8Array | null;
+  /** What its ComicInfo.xml says, if it has one that can be read (v2.18 Item 6). */
+  comicInfo: ComicInfo | null;
 }
 
 /** How long the first page of a RAR may take to unpack for a cover before it is given up on. */
@@ -29,6 +34,8 @@ export const COVER_TIMEOUT_MS = 30000;
 export interface InspectOptions {
   /** Finds the program that unpacks a RAR. Without it a RAR has no cover. */
   bsdtar?: () => Promise<Bsdtar>;
+  /** The cover is already kept: only the rest is read. */
+  skipCover?: boolean;
 }
 
 /**
@@ -41,30 +48,54 @@ export async function inspectComic(location: string, options: InspectOptions = {
   const comic = await readComicPages(source);
   const { kind, pages } = comic;
   const names = pageOrder(pages);
-  if (names.length === 0) return { pageCount: 0, fingerprint: null, cover: null };
+  if (names.length === 0) return { pageCount: 0, fingerprint: null, cover: null, comicInfo: null };
   if (kind !== 'zip') {
     const first = pages.get(names[0])!;
     let cover: Uint8Array | null = null;
-    if (options.bsdtar && !comic.rar!.listing.solid && first.size <= MAX_PAGE_BYTES) {
+    if (options.bsdtar && !options.skipCover && !comic.rar!.listing.solid && first.size <= MAX_PAGE_BYTES) {
       try {
         cover = await unpackFile(await options.bsdtar(), location, first.name, first, AbortSignal.timeout(COVER_TIMEOUT_MS));
       } catch {
         // No bsdtar, a page it can't give or a file that is slow: the stand-in cover.
       }
     }
-    return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover };
+    return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover, comicInfo: await rarComicInfo(location, comic.rar!.listing, options) };
   }
   const first = pages.get(names[0])! as ZipEntry;
   let cover: Uint8Array | null = null;
   // A page the list says is huge is not worth unpacking for a thumbnail.
-  if (first.size <= MAX_PAGE_BYTES) {
+  if (first.size <= MAX_PAGE_BYTES && !options.skipCover) {
     try {
       cover = await readZipEntry(source, first);
     } catch (error) {
       if (!(error instanceof FormatError)) throw error;
     }
   }
-  return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover };
+  return { pageCount: names.length, fingerprint: fingerprintOf(pages), cover, comicInfo: await zipComicInfo(source) };
+}
+
+// A zip's ComicInfo.xml, checked against its checksum as a page is. The comic reads without it.
+async function zipComicInfo(source: FileZipSource): Promise<ComicInfo | null> {
+  try {
+    const entry = pickComicInfo((await readZipEntries(source)).filter((e) => !e.name.endsWith('/')));
+    if (!entry || entry.size > MAX_COMIC_INFO_BYTES) return null;
+    return parseComicInfo(await readZipEntry(source, entry));
+  } catch {
+    return null;
+  }
+}
+
+// A RAR's, unpacked on its own by bsdtar as the cover is, and checked against its checksum. None for a solid RAR, whose
+// files can take most of it to reach.
+async function rarComicInfo(location: string, listing: RarListing, options: InspectOptions): Promise<ComicInfo | null> {
+  if (!options.bsdtar || listing.solid) return null;
+  const entry = pickComicInfo(listing.entries.filter((e) => !e.isDirectory && !e.isLink && e.hasChecksum && e.size > 0));
+  if (!entry || entry.size > MAX_COMIC_INFO_BYTES) return null;
+  try {
+    return parseComicInfo(await unpackFile(await options.bsdtar(), location, entry.name, entry, AbortSignal.timeout(COVER_TIMEOUT_MS)));
+  } catch {
+    return null;
+  }
 }
 
 export interface DetailsOptions {
@@ -133,7 +164,17 @@ export class FileDetailsReader {
       const saved = this.#store.details(location);
       if (saved && saved.stamp === stamp && (size === null || saved.size === size) && (await this.#complete(saved))) {
         this.#forget(location);
-        return saved;
+        if (saved.comicInfoRead !== false) return saved;
+        // Kept before ComicInfo was read: only that is read now, and the card stands as it was if it can't be.
+        try {
+          const facts = await inspectComic(location, { bsdtar: this.#options.bsdtar, skipCover: true });
+          const details: FileDetails = { ...saved, comicInfo: facts.comicInfo, comicInfoRead: true };
+          this.#store.saveDetails(details);
+          return details;
+        } catch (error) {
+          log.warn('library', "Couldn't read a comic's ComicInfo", error);
+          return saved;
+        }
       }
       const facts = await inspectComic(location, { bsdtar: this.#options.bsdtar });
       this.#forget(location);
@@ -145,7 +186,7 @@ export class FileDetailsReader {
       let coverPath: string | null = null;
       if (facts.cover) coverPath = await this.#options.makeCover(facts.fingerprint, facts.cover).catch(() => null);
       if (coverPath === null) this.#noCover.add(location);
-      const details: FileDetails = { location, size, stamp, pageCount: facts.pageCount, fingerprint: facts.fingerprint, coverPath };
+      const details: FileDetails = { location, size, stamp, pageCount: facts.pageCount, fingerprint: facts.fingerprint, coverPath, comicInfo: facts.comicInfo, comicInfoRead: true };
       try {
         this.#store.saveDetails(details);
       } catch (error) {

@@ -166,6 +166,26 @@ export interface UnreadableNotice {
 }
 
 /** One comic on this PC, as the Local files page shows it. */
+/** What a comic's own ComicInfo.xml says (v2.18 Item 6), read on this PC. Null where it says nothing. */
+export interface ComicInfo {
+  series: string | null;
+  number: string | null;
+  title: string | null;
+  volume: number | null;
+  publisher: string | null;
+  year: number | null;
+  format: string | null;
+  genres: string[];
+  writer: string | null;
+  /** The penciller, as the server calls the artist. */
+  artist: string | null;
+  summary: string | null;
+  ageRating: string | null;
+  /** As written, usually an ISO code such as "en". */
+  language: string | null;
+  pageCount: number | null;
+}
+
 export interface LocalFile {
   /** The file's path. Only a name for the app to look the file up by: the window never opens it. */
   location: string;
@@ -202,6 +222,8 @@ export interface LocalFile {
   /** The file wasn't there when it was last tried. */
   missing: boolean;
   unreadable: UnreadableNotice | null;
+  /** What its own ComicInfo.xml says, if it has one (v2.18 Item 6). */
+  comicInfo: ComicInfo | null;
 }
 
 /** A watched folder, for Manage folders and the Local files page. */

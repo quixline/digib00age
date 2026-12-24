@@ -2,13 +2,16 @@
 // the fingerprint of a comic's pages, so a place follows a file that is renamed or moved; the listing of each
 // watched folder and what was read from each file are kept so that the page can show at once.
 //
-// The same seven tables as the mobile app's schema 4 (device_library.dart). The two answer tables hold what the server
+// The same seven tables as the mobile app's schema 4 (device_library.dart); schema 5 adds what a file's ComicInfo.xml says
+// to its details (v2.18 Item 6). The two answer tables hold what the server
 // said about the files (v2.12 Item 7); `match_state` (this app's own, no schema bump) says which server said it. Built on Node's own `node:sqlite`, and nothing else
 // in the app touches it, so it can be swapped for another engine in this one file.
 import { DatabaseSync } from 'node:sqlite';
 import type { SQLInputValue } from 'node:sqlite';
+import type { ComicInfo } from '../../shared/types.ts';
+import { readSavedComicInfo, savedComicInfo } from './comic-info.ts';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** The most files opened one at a time that stay listed. */
 export const OPENED_LIMIT = 100;
@@ -69,6 +72,13 @@ export interface FileDetails {
   pageCount: number | null;
   fingerprint: string | null;
   coverPath: string | null;
+  /** What its ComicInfo.xml says, if it has one (v2.18 Item 6). */
+  comicInfo?: ComicInfo | null;
+  /**
+   * Whether the file was looked at for a ComicInfo.xml. Details kept before schema 5 weren't, and are looked at once
+   * more for it. Taken as true when left out.
+   */
+  comicInfoRead?: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -100,7 +110,8 @@ const SCHEMA = `
     stamp INTEGER,
     page_count INTEGER,
     fingerprint TEXT,
-    cover_path TEXT
+    cover_path TEXT,
+    comic_info TEXT
   );
   CREATE TABLE IF NOT EXISTS folders (
     tree TEXT PRIMARY KEY,
@@ -142,6 +153,9 @@ export class DeviceStore {
       if (version > SCHEMA_VERSION) throw new Error(`The device library was made by a newer version of the app (schema ${version}).`);
       // Every table is created if it is missing; what is there is left as it is.
       this.#db.exec(SCHEMA);
+      // A table from before schema 5 gains the column; its rows say they weren't looked at for a ComicInfo.
+      const columns = this.#all('PRAGMA table_info(file_details)').map((row) => text(row.name));
+      if (!columns.includes('comic_info')) this.#db.exec('ALTER TABLE file_details ADD COLUMN comic_info TEXT');
       if (version < SCHEMA_VERSION) this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     } catch (error) {
       this.#db.close();
@@ -360,6 +374,8 @@ export class DeviceStore {
       pageCount: maybeNum(row.page_count),
       fingerprint: maybeText(row.fingerprint),
       coverPath: maybeText(row.cover_path),
+      comicInfo: readSavedComicInfo(maybeText(row.comic_info)),
+      comicInfoRead: row.comic_info !== null && row.comic_info !== undefined,
     };
   }
 
@@ -375,13 +391,14 @@ export class DeviceStore {
 
   saveDetails(details: FileDetails): void {
     this.#run(
-      'INSERT OR REPLACE INTO file_details (location, size, stamp, page_count, fingerprint, cover_path) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO file_details (location, size, stamp, page_count, fingerprint, cover_path, comic_info) VALUES (?, ?, ?, ?, ?, ?, ?)',
       details.location,
       details.size,
       details.stamp,
       details.pageCount,
       details.fingerprint,
       details.coverPath,
+      details.comicInfoRead === false ? null : savedComicInfo(details.comicInfo ?? null),
     );
   }
 
