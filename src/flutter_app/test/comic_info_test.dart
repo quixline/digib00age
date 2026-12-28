@@ -12,6 +12,7 @@ import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/read_attempts.dart';
+import 'package:flutter/widgets.dart' show Directionality, Text, TextDirection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -119,6 +120,73 @@ void main() {
       final info = parseComicInfo(_bytes('<ComicInfo><Summary>${'y' * 50000}</Summary></ComicInfo>'))!;
       expect(info.summary!.length, 20000);
     });
+  });
+
+  // Each of these made the app scan the rest of the file again from every "<"
+  // (security review, 28 December 2026).
+  group('read in one pass, a file full of', () {
+    for (final (what, piece) in [
+      ('open tags', '<a>'),
+      ('open tags of different names', '#'),
+      ('tags that never end', '<a '),
+      ('bare <', '<'),
+      ('comments', '<!--'),
+      ('CDATA', '<![CDATA['),
+      ('roots', '<ComicInfo>'),
+      ('roots that never end', '<ComicInfo '),
+      ('end tags that never end', '</Series '),
+    ]) {
+      test(what, () {
+        final count = 256 * 1024 ~/ (piece.length < 5 ? 5 : piece.length);
+        final fill = piece == '#'
+            ? [for (var i = 0; i < count; i++) '<a$i>'].join()
+            : piece * count;
+        for (final shape in [
+          '<Series>A</Series>$fill',
+          '<Series>A</Series><Summary>$fill</Summary>',
+          '<Series>A</Series><Summary>$fill',
+        ]) {
+          final watch = Stopwatch()..start();
+          parseComicInfo(_bytes('<ComicInfo>$shape</ComicInfo>'));
+          parseComicInfo(_bytes('<ComicInfo>$shape'));
+          expect(watch.elapsedMilliseconds, lessThan(1000));
+        }
+      });
+    }
+  });
+
+  test('an empty tag takes nothing from the ones after it, and a tag inside '
+      'another is not a field', () {
+    final info = parseComicInfo(_bytes(
+        '<ComicInfo><Title /><Notes>see <Series>Z</Series></Notes>'
+        '<Series>X</Series><Title>Y</Title><Web></ComicInfo>'))!;
+    expect(info.series, 'X');
+    expect(info.title, 'Y');
+  });
+
+  test('a field with stray marks in it is read as before', () {
+    final info = parseComicInfo(_bytes(
+        '<ComicInfo><Series lang="en">A <b>big</b> one</Series >'
+        '<Summary>1 < 2, <br> and <![CDATA[open</Summary></ComicInfo>'))!;
+    expect(info.series, 'A big one');
+    expect(info.summary, '1  and <![CDATA[open');
+  });
+
+  testWidgets('only the Summary may be long, a cut never splits a character, '
+      'and there are 50 genres at most', (tester) async {
+    final emoji = 'x${'\u{1F600}' * 20000}';
+    final genres = [for (var i = 0; i < 400; i++) '${i % 10}'].join(',');
+    final info = parseComicInfo(_bytes(
+        '<ComicInfo><Series>$emoji</Series><Summary>$emoji</Summary>'
+        '<Genre>$genres</Genre></ComicInfo>'))!;
+    // Half a character can't be drawn: the page would be an error instead.
+    await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text(info.series!, maxLines: 1)));
+    expect(tester.takeException(), isNull);
+    expect(info.series!.length, 999);
+    expect(info.summary!.length, 19999);
+    expect(info.genres, hasLength(50));
   });
 
   group('read from the file with its card', () {

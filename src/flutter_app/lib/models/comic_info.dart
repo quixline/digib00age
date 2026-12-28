@@ -11,8 +11,10 @@ import 'dart:typed_data';
 /// A ComicInfo.xml bigger than this isn't read. Real ones are a few kilobytes.
 const maxComicInfoBytes = 1024 * 1024;
 
-/// The longest any one field is kept.
-const _maxField = 20000;
+/// The longest the Summary is kept, and any other field.
+const _maxSummary = 20000;
+const _maxField = 1000;
+const _maxGenres = 50;
 
 class ComicInfo {
   const ComicInfo({
@@ -119,12 +121,17 @@ class ComicInfo {
 }
 
 final _declaration = RegExp(r'<!(DOCTYPE|ENTITY)', caseSensitive: false);
-final _comment = RegExp(r'<!--[\s\S]*?-->');
-final _root = RegExp(r'<ComicInfo\b[^>]*>([\s\S]*)</ComicInfo\s*>');
-// A plain element: its name, and everything up to its own end tag.
-final _element = RegExp(r'<([A-Za-z][\w.-]*)(?:\s[^>]*)?>([\s\S]*?)</\1\s*>');
-final _cdata = RegExp(r'<!\[CDATA\[([\s\S]*?)\]\]>');
-final _tag = RegExp(r'<[^>]*>');
+// The file is read in one pass. These are only ever tried at one place, never
+// looking ahead for an ending that may not be there: a pattern that did, tried
+// from every "<" of a crafted file, held the app for minutes.
+final _open = RegExp(r'<([A-Za-z][\w.-]*)(?=[\s>])');
+final _close = RegExp(r'</([A-Za-z][\w.-]*)\s*>');
+final _wordCharacter = RegExp(r'\w');
+const _fields = {
+  'Series', 'Number', 'Title', 'Volume', 'Publisher', 'Year', 'Format', //
+  'Genre', 'Writer', 'Penciller', 'Summary', 'AgeRating', 'LanguageISO',
+  'PageCount',
+};
 final _reference = RegExp(r'&(#x[0-9A-Fa-f]{1,6}|#[0-9]{1,7}|lt|gt|amp|quot|apos);');
 
 /// What [bytes], a ComicInfo.xml, says; null if it isn't one, is too big, or
@@ -132,17 +139,11 @@ final _reference = RegExp(r'&(#x[0-9A-Fa-f]{1,6}|#[0-9]{1,7}|lt|gt|amp|quot|apos
 ComicInfo? parseComicInfo(Uint8List bytes) {
   if (bytes.length > maxComicInfoBytes) return null;
   try {
-    var xml = utf8.decode(bytes, allowMalformed: true);
+    final xml = utf8.decode(bytes, allowMalformed: true);
     if (_declaration.hasMatch(xml)) return null;
-    xml = xml.replaceAll(_comment, '');
-    final root = _root.firstMatch(xml);
-    if (root == null) return null;
-    final fields = <String, String>{};
-    for (final m in _element.allMatches(root.group(1)!)) {
-      final value = _text(m.group(2)!);
-      // The first of a field counts, as the server reads it.
-      if (value.isNotEmpty) fields.putIfAbsent(m.group(1)!, () => value);
-    }
+    final body = _insideRoot(_between(xml, '<!--', '-->', (_) => ''));
+    if (body == null) return null;
+    final fields = _fieldsOf(body);
     int? number(String key) {
       final v = int.tryParse(fields[key] ?? '');
       return v != null && v > 0 && v < 100000 ? v : null;
@@ -159,7 +160,7 @@ ComicInfo? parseComicInfo(Uint8List bytes) {
       genres: [
         for (final g in (fields['Genre'] ?? '').split(','))
           if (g.trim().isNotEmpty) g.trim(),
-      ],
+      ].take(_maxGenres).toList(),
       writer: fields['Writer'],
       artist: fields['Penciller'],
       summary: fields['Summary'],
@@ -176,24 +177,101 @@ ComicInfo? parseComicInfo(Uint8List bytes) {
   }
 }
 
+// [text] with each stretch from [open] to the next [close] given to [inside],
+// and the text between them to [outside].
+String _between(String text, String open, String close,
+    String Function(String) inside, [String Function(String)? outside]) {
+  final out = StringBuffer();
+  String between(String s) => outside == null ? s : outside(s);
+  var done = 0;
+  while (true) {
+    final start = text.indexOf(open, done);
+    final end = start < 0 ? -1 : text.indexOf(close, start + open.length);
+    if (end < 0) {
+      out.write(between(text.substring(done)));
+      return out.toString();
+    }
+    out
+      ..write(between(text.substring(done, start)))
+      ..write(inside(text.substring(start + open.length, end)));
+    done = end + close.length;
+  }
+}
+
+// What is between the ComicInfo tags, or null if there are none.
+String? _insideRoot(String xml) {
+  const open = '<ComicInfo';
+  const close = '</ComicInfo';
+  var start = xml.indexOf(open);
+  while (start >= 0 && xml.startsWith(_wordCharacter, start + open.length)) {
+    start = xml.indexOf(open, start + 1);
+  }
+  final from = start < 0 ? -1 : xml.indexOf('>', start);
+  if (from < 0) return null;
+  var end = xml.lastIndexOf(close);
+  while (end > from) {
+    if (_nameAt(_close, xml, end) == 'ComicInfo') {
+      return xml.substring(from + 1, end);
+    }
+    end = xml.lastIndexOf(close, end - 1);
+  }
+  return null;
+}
+
+String? _nameAt(RegExp tag, String text, int index) =>
+    tag.matchAsPrefix(text, index)?.group(1);
+
+// The text of each known field in [body]. The first of a field that says
+// anything counts, as the server reads it.
+Map<String, String> _fieldsOf(String body) {
+  // Where each name is last closed, so that an ending is only looked for when
+  // there is one.
+  final lastClose = <String, int>{};
+  for (var i = body.indexOf('</'); i >= 0; i = body.indexOf('</', i + 2)) {
+    final name = _nameAt(_close, body, i);
+    if (name != null) lastClose[name] = i;
+  }
+  final fields = <String, String>{};
+  var tagEnd = -1;
+  var i = body.indexOf('<');
+  while (i >= 0) {
+    var next = i + 1;
+    final name = _nameAt(_open, body, i);
+    if (name != null) {
+      if (tagEnd < i) tagEnd = body.indexOf('>', i);
+      if (tagEnd < 0) break;
+      if (body[tagEnd - 1] != '/' && (lastClose[name] ?? -1) > tagEnd) {
+        var end = body.indexOf('</$name', tagEnd);
+        while (_nameAt(_close, body, end) != name) {
+          end = body.indexOf('</$name', end + 1);
+        }
+        if (_fields.contains(name) && !fields.containsKey(name)) {
+          final value = _text(body.substring(tagEnd + 1, end),
+              name == 'Summary' ? _maxSummary : _maxField);
+          if (value.isNotEmpty) fields[name] = value;
+        }
+        next = end + 2;
+      }
+    }
+    i = body.indexOf('<', next);
+  }
+  return fields;
+}
+
 // An element's text: its CDATA as written, any tags inside dropped, the five
 // named references and numbered ones read, the rest left as typed.
-String _text(String raw) {
-  final parts = <String>[];
-  var at = 0;
-  for (final m in _cdata.allMatches(raw)) {
-    parts.add(_plain(raw.substring(at, m.start)));
-    parts.add(m.group(1)!);
-    at = m.end;
-  }
-  parts.add(_plain(raw.substring(at)));
-  var text = parts.join().trim();
-  if (text.length > _maxField) text = text.substring(0, _maxField);
-  return text;
+String _text(String raw, int most) {
+  final text = _between(raw, '<![CDATA[', ']]>', (s) => s, _plain).trim();
+  if (text.length <= most) return text;
+  // Not through the middle of a character that takes two units: half of one
+  // can't be drawn.
+  final last = text.codeUnitAt(most - 1);
+  return text.substring(
+      0, last >= 0xD800 && last <= 0xDBFF ? most - 1 : most);
 }
 
 String _plain(String raw) =>
-    raw.replaceAll(_tag, '').replaceAllMapped(_reference, (m) {
+    _between(raw, '<', '>', (_) => '').replaceAllMapped(_reference, (m) {
       final ref = m.group(1)!;
       switch (ref) {
         case 'lt':

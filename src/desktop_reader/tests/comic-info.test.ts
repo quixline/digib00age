@@ -72,6 +72,54 @@ test('Unknown age rating is none, bad numbers are dropped, the first of a field 
   assert.equal(info?.summary?.length, 20000);
 });
 
+// Each of these made the reader scan the rest of the file again from every "<" (security review, 28 December 2026).
+const SLOW: [string, string][] = [
+  ['open tags', '<a>'],
+  ['open tags of different names', '#'],
+  ['tags that never end', '<a '],
+  ['bare <', '<'],
+  ['comments', '<!--'],
+  ['CDATA', '<![CDATA['],
+  ['roots', '<ComicInfo>'],
+  ['roots that never end', '<ComicInfo '],
+  ['end tags that never end', '</Series '],
+];
+for (const [what, piece] of SLOW) {
+  test(`a file full of ${what} is read in one pass`, () => {
+    const count = Math.floor((256 * 1024) / Math.max(piece.length, 5));
+    const fill = piece === '#' ? Array.from({ length: count }, (_, i) => `<a${i}>`).join('') : piece.repeat(count);
+    for (const shape of [`<Series>A</Series>${fill}`, `<Series>A</Series><Summary>${fill}</Summary>`, `<Series>A</Series><Summary>${fill}`]) {
+      const started = performance.now();
+      parseComicInfo(bytes(`<ComicInfo>${shape}</ComicInfo>`));
+      parseComicInfo(bytes(`<ComicInfo>${shape}`));
+      assert.ok(performance.now() - started < 1000, `took ${Math.round(performance.now() - started)} ms`);
+    }
+  });
+}
+
+test('an empty tag takes nothing from the ones after it, and a tag inside another is not a field', () => {
+  const info = parseComicInfo(xml('<Title /><Notes>see <Series>Z</Series></Notes><Series>X</Series><Title>Y</Title><Web>'));
+  assert.equal(info?.series, 'X');
+  assert.equal(info?.title, 'Y');
+});
+
+test('a field with stray marks in it is read as before', () => {
+  const info = parseComicInfo(xml('<Series lang="en">A <b>big</b> one</Series ><Summary>1 < 2, <br> and <![CDATA[open</Summary>'));
+  assert.equal(info?.series, 'A big one');
+  assert.equal(info?.summary, '1  and <![CDATA[open');
+});
+
+test('only the Summary may be long, a cut never splits a character, and there are 50 genres at most', () => {
+  const emoji = `x${'\u{1F600}'.repeat(20000)}`;
+  const genres = Array.from({ length: 400 }, (_, i) => String(i % 10)).join(',');
+  const info = parseComicInfo(xml(`<Series>${emoji}</Series><Summary>${emoji}</Summary><Genre>${genres}</Genre>`))!;
+  assert.equal(info.series?.length, 999);
+  assert.equal(info.summary?.length, 19999);
+  // Half a character doesn't survive being written out.
+  for (const field of [info.series!, info.summary!]) assert.equal(new TextDecoder().decode(bytes(field)), field);
+  assert.equal(info.genres.length, 50);
+});
+
 test('the title reads "Series: Title #N", or what there is of it', () => {
   const info = parseComicInfo(xml(FULL))!;
   assert.equal(comicInfoTitle(info), 'Judge Dredd: The Cursed Earth #1');
