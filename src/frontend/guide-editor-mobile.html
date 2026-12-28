@@ -90,6 +90,8 @@
       <p>The first time you open the app, a welcome screen offers two paths: <strong>Connect to a server</strong>, or <strong>Browse local files</strong>, which opens the Local files page (see below) so you can read comics on the tablet with no server involved at all.</p>
       <p>Connecting takes you to Settings, where you type in your server's address — the same URL you'd use to open digib00age in a browser at home (e.g. <code>http://192.168.1.10:9800</code>; the <code>http://</code> is optional). Tap <strong>Test connection</strong> to confirm the app can reach it, then <strong>Save</strong>.</p>
       <p>If the server can't be reached later on, the app says "Server offline. Showing files on this tablet." and moves to Local files. The other items in the left bar are greyed out until the server is back — tap <strong>Retry</strong>, or just return to the app.</p>
+      <p><strong>Go offline</strong> in Settings makes the app stop asking your server and show what's on the tablet, until you press <strong>Go online</strong>, even after it restarts.</p>
+      <p>An address outside your home network that starts <code>http://</code> shows a warning in Settings, because that connection isn't encrypted. Use <code>https://</code> if your server has it. Type the address your server actually answers at: the app doesn't follow a redirect.</p>
       <div class="guide-callout">
         <span class="guide-callout-label">Tip</span>
         <p>No account or sign-in step — just a reachable server address. Your tablet needs to actually reach that address, so you'll want to be on the same home network as the server (or back on it via VPN) the first time you connect.</p>
@@ -98,6 +100,7 @@
       <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
 
       <h2 id="reading-your-comics">Reading Your Comics</h2>
+      <p>Every comic has an issue page, whether it's on your server or only on the tablet. For a comic on the tablet it shows what the file says about itself (its ComicInfo.xml). Where your server has the comic, you can also <strong>Add to Reading Queue</strong> there.</p>
       <p>Open a series, then an issue, and tap <strong>Start reading</strong> (or <strong>Continue reading</strong> to pick up where you left off). Every comic opens at its cover, or at your saved place, and reads in one direction, first page to last.</p>
       <ul>
         <li><strong>Scroll</strong> reads the pages as one continuous strip; <strong>Page</strong> shows one page at a time — swipe, or tap the edges, to turn it. Switch between them from the reader's toolbar. The app remembers your last choice, and it's also under <strong>Settings → Reading mode</strong>.</li>
@@ -112,7 +115,7 @@
       <h2 id="downloading-for-offline-reading">Downloading Issues for Offline Reading</h2>
       <p>Tap <strong>Download</strong> on an issue's page (the series page has the same download icon beside each issue) to save a copy onto the tablet for offline or on-the-go reading. The button reads <strong>✓ Downloaded</strong> once it's finished.</p>
       <p>A downloaded issue is always read from the tablet's copy, even when your server is reachable, and stays available when it isn't — open the app and it's on your Local files page. Downloads are listed there as "In app".</p>
-      <p>To free up space again, tap <strong>Remove download</strong> and confirm — that deletes only the copy on your tablet; your library on the server is untouched.</p>
+      <p>To free up space again, tap <strong>Delete download</strong> in the <strong>On this device</strong> box on the issue page, and confirm — that deletes only the copy on your tablet; your library on the server is untouched.</p>
       <p>If the comic on your server changes after you've downloaded it, the app tells you when you open it ("The download has changed") and offers to download it again. Your reading carries on in the meantime.</p>
       <div class="guide-callout">
         <span class="guide-callout-label">Tip</span>
@@ -128,8 +131,9 @@
       <ul>
         <li>Switch between grid, list and folder view with the buttons at the top. Folder view shows the folders as they are on the tablet.</li>
         <li>Filter by <strong>All</strong>, <strong>Server + Device</strong>, <strong>Device Only</strong> or <strong>Not checked yet</strong> (what these mean is under "Matching against your server" below).</li>
-        <li>Search finds comics by title and file name. Recently read comics come first.</li>
-        <li>Tap a comic for its details, or to read it. A comic that's also on your server opens its normal issue page.</li>
+        <li><strong>Sort</strong> by A–Z, Recently read, Recently added or Year, and filter the list. The arrow reverses the order.</li>
+        <li><strong>Search</strong> finds comics by title and file name, and shows them as cards.</li>
+        <li>A comic on your server opens its issue page. Another opens a side panel, with <strong>Issue page</strong> to see its details.</li>
       </ul>
 
       <h3>Adding comics</h3>
@@ -155,7 +159,7 @@
 
       <h3>Move to a folder</h3>
       <p>A download lives inside the app, so uninstalling the app removes it. <strong>Move to a folder</strong> (in the "On this device" box on the issue page, or on the download's details panel) puts it in a folder you choose instead, where your file manager can see it and it's kept if the app is uninstalled.</p>
-      <p>The app copies the comic as "Series Number" (never over a file that's already there), checks the copy, and only then removes its own — so there's still just one copy, and your reading place carries on. If anything goes wrong, the download is left exactly as it was.</p>
+      <p>The app copies the comic as "Series Number" (never over a file that's already there), checks the copy, and only then removes its own — so there's still just one copy, and your reading place carries on. If anything goes wrong, the download is left exactly as it was. The comic stays on Local files as a single comic. The folder you chose isn't added to your folder list; only <strong>Add a folder</strong> does that.</p>
       <p>To take a comic off the list, use <strong>Delete download</strong> for a download, or <strong>Remove from list</strong> for a file you added on its own — that one keeps the file itself. A file inside an added folder leaves the list when you remove the folder.</p>
 
       <a href="#getting-the-app" class="guide-back-to-top">↑ Back to top</a>
@@ -192,6 +196,8 @@
 
       <h2 id="finding-your-way">Finding your way, and help</h2>
       <ul>
+        <li><strong>Sort.</strong> The server screens sort by A–Z, Newest or Recent.</li>
+        <li><strong>Search.</strong> Results show one card per series, closest matches first. A series opens its page with only the issues that matched; a single comic opens its issue page.</li>
         <li><strong>A to Z bar.</strong> Tap a letter down the right of a list, or press and slide, then lift to jump there.</li>
         <li><strong>Updates.</strong> <strong>Settings &rarr; About</strong> shows when a newer version exists, and has <strong>Check for updates</strong>.</li>
         <li><strong>Problems.</strong> <strong>Settings &rarr; About</strong> has <strong>Copy diagnostic report</strong> and <strong>Report a problem</strong>. Nothing is sent unless you send it.</li>

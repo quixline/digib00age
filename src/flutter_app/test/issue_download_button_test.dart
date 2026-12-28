@@ -250,7 +250,7 @@ void main() {
 
     await tester.tap(find.text('Delete download'));
     await tester.pumpAndSettle();
-    expect(find.text('Remove download?'), findsOneWidget);
+    expect(find.text('Delete download?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(downloads.entries.keys, [7]);
@@ -429,13 +429,13 @@ void main() {
 
     await tester.tap(find.text('✓ Downloaded'));
     await tester.pumpAndSettle();
-    expect(find.text('Remove download?'), findsOneWidget);
+    expect(find.text('Delete download?'), findsOneWidget);
     expect(find.text('This deletes the offline copy from this device.'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Remove download?'), findsNothing);
+    expect(find.text('Delete download?'), findsNothing);
     expect(downloads.entries.keys, [7]);
     expect(find.text('✓ Downloaded'), findsOneWidget);
   });
@@ -498,7 +498,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.download_done));
     await tester.pumpAndSettle();
-    expect(find.text('Remove download?'), findsOneWidget);
+    expect(find.text('Delete download?'), findsOneWidget);
   }
 
   testWidgets('series page: cancelling a removal closes only the dialog',
@@ -508,7 +508,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Remove download?'), findsNothing);
+    expect(find.text('Delete download?'), findsNothing);
     expect(find.byType(SeriesDetailScreen), findsOneWidget);
     expect(downloads.entries.keys, [7]);
   });
@@ -520,7 +520,7 @@ void main() {
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Remove download?'), findsNothing);
+    expect(find.text('Delete download?'), findsNothing);
     expect(find.byType(SeriesDetailScreen), findsOneWidget);
     expect(downloads.entries, isEmpty);
     expect(find.byIcon(Icons.download_for_offline_outlined), findsOneWidget);

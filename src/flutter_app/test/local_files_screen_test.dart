@@ -734,7 +734,7 @@ void main() {
 
     await tap(tester, find.text('The Foundry #1'));
     await tap(tester, find.text('Delete download'));
-    expect(find.text('Remove download?'), findsOneWidget);
+    expect(find.text('Delete download?'), findsOneWidget);
     await tap(tester, find.text('Cancel'));
     expect(page.downloads.list(), hasLength(1));
 

@@ -420,7 +420,7 @@ class _IssueRowState extends State<_IssueRow> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Remove download?'),
+        title: const Text('Delete download?'),
         content: const Text('This deletes the offline copy from this device.'),
         actions: [
           TextButton(
