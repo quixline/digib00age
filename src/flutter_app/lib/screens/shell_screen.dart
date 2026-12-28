@@ -129,6 +129,8 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   ViewMode _viewMode = ViewMode.grid;
   // Counts connection checks, so that only the latest one's answer is used.
   int _check = 0;
+  // Counts sections picked, to tell whether one was since a page was opened.
+  int _selections = 0;
 
   @override
   void initState() {
@@ -249,8 +251,22 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     if (_active.kind == NavKind.local && local != null) {
       local();
     } else {
-      showSearch(context: context, delegate: ComicSearchDelegate(api: widget.api));
+      unawaited(_searchServer());
     }
+  }
+
+  // A result opens its page (v2.18 Item 9), and going back from that page
+  // returns to the results.
+  Future<void> _searchServer([String query = '']) async {
+    final picked = await showSearch(
+        context: context,
+        delegate: ComicSearchDelegate(api: widget.api),
+        query: query);
+    final content = _contentNavKey.currentState;
+    if (picked == null || content == null || !mounted) return;
+    final selections = _selections;
+    await content.pushNamed('/issue', arguments: picked.issueId);
+    if (mounted && selections == _selections) await _searchServer(picked.query);
   }
 
   // From Local files' banner (v2.18 Item 5), as Settings' Go online does.
@@ -271,6 +287,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
   }
 
   void _onSelect(NavTarget target) {
+    _selections++;
     setState(() => _active = target);
     final route = _routeFor(target);
     _contentNavKey.currentState

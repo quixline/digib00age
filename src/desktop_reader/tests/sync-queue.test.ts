@@ -40,7 +40,7 @@ async function withQueue(
   run: (ctx: {
     fake: Awaited<ReturnType<typeof fakeServer>>;
     file: string;
-    make: (over?: { server?: string | null; confirm?: (p: QueuedPlace) => Promise<Confirmation>; offline?: () => boolean }) => SyncQueue;
+    make: (over?: { server?: string | null; confirm?: (p: QueuedPlace) => Promise<Confirmation> }) => SyncQueue;
     kept: [QueuedPlace, ServerPlace][];
     notFound: QueuedPlace[];
     place: (over?: Partial<QueuedPlace>) => QueuedPlace;
@@ -55,7 +55,6 @@ async function withQueue(
   const make: Parameters<typeof run>[0]['make'] = (over = {}) => {
     const queue = new SyncQueue({
       getServer: () => (over.server === undefined ? fake.origin : over.server),
-      isOffline: over.offline,
       file,
       confirm: over.confirm ?? (async () => 'yes'),
       onServerKept: (p, k) => kept.push([p, k]),
@@ -209,26 +208,5 @@ test('a damaged or odd queue file is read as far as it makes sense', async () =>
     queue.start();
     await sleep(40);
     assert.equal(queue.waiting.length, 0, 'the one good place was for another server, so it went');
-  });
-});
-
-test('gone offline (v2.18 Item 5), places wait unasked and unsent, kept on disk, and go once back online', async () => {
-  await withQueue(async ({ fake, make, place, file }) => {
-    let offline = true;
-    let confirms = 0;
-    const queue = make({ offline: () => offline, confirm: async () => (confirms++, 'yes') });
-    queue.start();
-    queue.queue(place({ page: 9 }), true);
-    await sleep(80);
-    await queue.flush(100);
-    assert.equal(fake.posts.length, 0);
-    assert.equal(confirms, 0, 'the server is not asked whether the file is still the issue');
-    assert.equal(queue.waiting.length, 1);
-    assert.equal(JSON.parse(await readFile(file, 'utf8')).waiting[0].page, 9);
-
-    offline = false;
-    await queue.flush(1000);
-    assert.equal(fake.posts.at(-1)?.body.items[0].current_page, 9);
-    assert.equal(queue.waiting.length, 0);
   });
 });

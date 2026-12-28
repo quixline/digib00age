@@ -401,6 +401,9 @@ class FakeDeviceChannel {
     addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
   }
 
+  /// The folders the app can read, as Android would list them.
+  final held = <String>{};
+
   static const _channel = MethodChannel('digib00age/local_file_picker');
 
   final FakeDescriptors io;
@@ -464,7 +467,11 @@ class FakeDeviceChannel {
       case 'deleteCopy':
         return null;
       case 'pickFolder':
+        final uri = picksFolder?['uri'];
+        if (uri is String) held.add(uri);
         return picksFolder;
+      case 'heldFolders':
+        return held.toList();
       case 'listFolder':
         await holdListing?.future;
         final found = folders[call.arguments];
@@ -472,6 +479,7 @@ class FakeDeviceChannel {
         return found;
       case 'releaseFolder':
         if (failsToRelease) throw PlatformException(code: 'RELEASE_FAILED');
+        held.remove(call.arguments);
         return null;
       case 'dropFolderWrite':
         return null;

@@ -26,8 +26,6 @@ export interface ProgressOptions {
   getServer(): string | null;
   /** Where the unsent places are kept between runs. */
   file: string;
-  /** Gone offline from Settings (v2.18 Item 5): nothing is sent, and what waits is kept for when the app goes back online. */
-  isOffline?(): boolean;
   /** How long a page turn waits for the next before it is sent. */
   settleMs?: number;
   /** How often unsent places are tried again. */
@@ -61,8 +59,7 @@ function fromData(data: Record<string, unknown> | null): Saved {
 }
 
 export class ProgressReporter {
-  readonly #options: Required<Omit<ProgressOptions, 'isOffline'>>;
-  readonly #isOffline: () => boolean;
+  readonly #options: Required<ProgressOptions>;
   readonly #store: JsonFile<Saved>;
   readonly #waiting = new Map<string, Waiting>();
   readonly #settling = new Set<string>();
@@ -74,7 +71,6 @@ export class ProgressReporter {
 
   constructor(options: ProgressOptions) {
     this.#options = { settleMs: 600, retryMs: 60_000, timeoutMs: 10_000, ...options };
-    this.#isOffline = options.isOffline ?? (() => false);
     this.#store = createJsonFile<Saved>(options.file, fromData);
   }
 
@@ -151,8 +147,6 @@ export class ProgressReporter {
 
   /** Sends everything waiting. False if the server couldn't be reached, which ends the pass. */
   async #sendAll(): Promise<boolean> {
-    // Offline, everything waits: it isn't dropped.
-    if (this.#isOffline()) return false;
     const server = this.#options.getServer();
     for (const [entryKey, entry] of [...this.#waiting]) {
       // A place on a server that is no longer the saved one can't be sent anywhere.

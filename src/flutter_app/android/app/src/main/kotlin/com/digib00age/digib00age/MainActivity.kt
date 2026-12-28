@@ -155,6 +155,11 @@ class MainActivity : FlutterActivity() {
                     result.success(interruptedFolders)
                     interruptedFolders = emptyList()
                 }
+                // v2.18 Item 8: which folders the app is let into.
+                "heldFolders" -> result.success(
+                    contentResolver.persistedUriPermissions
+                        .filter { DocumentsContract.isTreeUri(it.uri) }
+                        .map { it.uri.toString() })
                 // v2.8 Item 6: Move to a folder.
                 "copyIntoFolder" -> inBackground(result, "COPY_FAILED") {
                     copyIntoFolder(

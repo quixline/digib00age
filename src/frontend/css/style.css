@@ -443,20 +443,30 @@ body.sidebar-collapsed .app-sidebar-item-label {
 /* Libraries items: plain text label only when expanded (no marker of any
    kind — confirmed against the live Design canvas, not just the handoff
    files, which were a step behind this). Collapsed rail swaps to a single-
-   letter badge (accent blue, same colour for every item — not per-item
-   hues) so a Libraries entry is still identifiable at 60px width. */
+   letter badge so a Libraries entry is still identifiable at 60px width: the
+   readers' thin circle, no disc, with the accent on the open tab. */
 .app-sidebar-lib-badge {
   display: none;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--border-strong);
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
+  color: var(--text-2);
   align-items: center;
   justify-content: center;
-  font-size: var(--text-2xs);
+  font-size: 13px;
   font-weight: var(--weight-bold);
+  /* The line is the letter's own height, so the capital sits in the middle. */
+  line-height: 1;
+}
+
+.app-sidebar-item.active .app-sidebar-lib-badge {
+  border: 2px solid var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 800;
 }
 
 body.sidebar-collapsed .app-sidebar-lib-badge {
@@ -688,8 +698,7 @@ select.filter-select:focus,
   pointer-events: none;
 }
 
-/* Solid accent + on-accent text — same "active" look as the collapsed
-   sidebar's single-letter Library badges (.app-sidebar-lib-badge). Shared by
+/* Solid accent + on-accent text. Shared by
    the "Clear All Filters" button (.filter-clear-all — JS toggles its
    `hidden` attribute, not style.display, so the [hidden] override below
    needs to out-specificity the plain class rule or it'd never actually

@@ -1,10 +1,12 @@
 // Moving a download into a folder on the tablet (v2.8 Item 6). The copy is
 // checked, and recorded in the app, before the app's own copy is deleted; until
-// then any failure leaves the download as it was.
+// then any failure leaves the download as it was. A folder the user hasn't
+// added stays off the list: the comic is listed on its own (v2.18 Item 8).
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'device_folders.dart';
 import 'download_service.dart';
 import 'file_catalogue.dart';
 import 'file_details.dart';
@@ -84,6 +86,8 @@ class DownloadMover {
     // The copy's link, which changes when it is named.
     var made = await device.copyInto(download.localFilePath,
         tree: target.tree, folder: target.folder);
+    var single = false;
+    var dropped = const <OpenedFile>[];
     try {
       final copy = await details.inspect(made);
       if (copy.sizeBytes != source.sizeBytes ||
@@ -93,18 +97,38 @@ class DownloadMover {
       final name = _freeName(download.movedName,
           await device.namesIn(tree: target.tree, folder: target.folder));
       made = await device.rename(made, name);
-      await folders.relist(target.tree);
-      final listed = (await files.folderFile(made))!.file;
+      final FoundFile listed;
+      if (target.added) {
+        await folders.relist(target.tree);
+        listed = (await files.folderFile(made))!.file;
+      } else {
+        // Throws unless the folder shows the copy.
+        listed = (await device.list(target.tree))
+            .firstWhere((f) => f.location == made);
+      }
       await details.read(made,
           stamp: listed.modified, size: listed.size > 0 ? listed.size : null);
+      if (!target.added) {
+        // Before the download's record goes, or nothing would list the comic.
+        dropped = await files.addOpened(OpenedFile(
+            location: made,
+            name: listed.name,
+            addedAt: DateTime.now().toUtc()));
+        single = true;
+      }
       await copies.adopt(download,
           fingerprint: source.fingerprint,
           location: made,
           name: listed.name);
     } catch (_) {
       await device.deleteMade(made);
-      await folders.relist(target.tree);
+      if (single) await files.removeOpened(made);
+      if (target.added) await folders.relist(target.tree);
       rethrow;
+    }
+    // What fell off the end of a full list.
+    for (final entry in dropped) {
+      await details.localCbz.release(entry.location);
     }
     try {
       await File(download.localFilePath).delete();

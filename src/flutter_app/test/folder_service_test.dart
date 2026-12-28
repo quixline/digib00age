@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:digib00age/services/device_folders.dart';
+import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/folder_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,18 +56,18 @@ void main() {
     return folders.pickDestination();
   }
 
-  test('a new folder chosen for a move is added', () async {
+  test("a folder chosen for a move isn't added (v2.18 Item 8)", () async {
     expect(await destination(_comics),
-        (tree: _comics, folder: _comics, label: 'Download/Comics'));
+        (tree: _comics, folder: _comics, label: 'Download/Comics', added: false));
 
-    expect(added(), [_comics]);
+    expect(added(), isEmpty);
   });
 
   test('an added folder is used as it is', () async {
     await add(_comics);
 
     expect(await destination(_comics),
-        (tree: _comics, folder: _comics, label: 'Download/Comics'));
+        (tree: _comics, folder: _comics, label: 'Download/Comics', added: true));
 
     expect(added(), [_comics]);
     expect(android.argumentsOf('releaseFolder'), isEmpty);
@@ -75,8 +76,12 @@ void main() {
   test('a subfolder is written through its added folder', () async {
     await add(_comics);
 
-    expect(await destination(_zines),
-        (tree: _comics, folder: _zines, label: 'Download/Comics/Zines'));
+    expect(await destination(_zines), (
+      tree: _comics,
+      folder: _zines,
+      label: 'Download/Comics/Zines',
+      added: true
+    ));
 
     expect(added(), [_comics]);
     // Its own access is what the move writes through.
@@ -130,12 +135,96 @@ void main() {
     });
   });
 
-  test('a folder chosen around added ones replaces them', () async {
+  test('a folder chosen for a move leaves those inside it added', () async {
     await add(_zines);
 
     expect((await destination(_comics))!.tree, _comics);
 
-    expect(added(), [_comics]);
+    expect(added(), [_zines]);
+  });
+
+  group('a folder holding a comic listed on its own (v2.18 Item 8)', () {
+    // As a move leaves it: the comic listed, its folder not added.
+    Future<void> lists(String tree) => files.addOpened(OpenedFile(
+        location: '$tree/Moved.cbz',
+        name: 'Moved.cbz',
+        addedAt: DateTime.utc(2026)));
+
+    Future<void> give(String tree) async {
+      await destination(tree);
+    }
+
+    test('is read only once the move ends', () async {
+      final target = (await destination(_comics))!;
+      await lists(_comics);
+
+      await folders.finishMove(target);
+
+      expect(android.argumentsOf('dropFolderWrite'), [_comics]);
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+    });
+
+    test('is let go if the move left nothing there', () async {
+      final target = (await destination(_comics))!;
+
+      await folders.finishMove(target);
+
+      expect(android.argumentsOf('releaseFolder'), [_comics]);
+    });
+
+    test('keeps being read after it is added and removed again', () async {
+      await lists(_comics);
+      await add(_comics);
+
+      await folders.remove(_comics);
+
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+      expect(android.argumentsOf('dropFolderWrite'), [_comics]);
+    });
+
+    test('keeps being read when picked inside an added folder', () async {
+      await add(_comics);
+      await lists(_zines);
+
+      await add(_zines);
+
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+    });
+
+    test('keeps being read after a move cut short', () async {
+      await lists(_comics);
+      android.interrupted = [_comics];
+
+      await folders.scan();
+
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+      expect(android.argumentsOf('dropFolderWrite'), [_comics]);
+    });
+
+    test('is let go at the next scan once the comic is off the list', () async {
+      android.held.addAll([_comics, _scans]);
+      await lists(_scans);
+
+      await folders.scan();
+
+      expect(android.argumentsOf('releaseFolder'), [_comics]);
+    });
+
+    test("isn't taken for unused while a move into it is under way", () async {
+      await give(_comics);
+
+      await folders.scan();
+
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+    });
+
+    test('an added folder is never let go by a scan', () async {
+      await add(_comics);
+
+      await folders.scan();
+
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
+    });
   });
 
   test('choosing no folder gives no destination', () async {

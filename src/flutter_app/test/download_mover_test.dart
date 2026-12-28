@@ -9,6 +9,7 @@ import 'package:digib00age/models/server_details.dart';
 import 'package:digib00age/services/device_folders.dart';
 import 'package:digib00age/services/download_mover.dart';
 import 'package:digib00age/services/download_service.dart';
+import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/file_details.dart';
 import 'package:digib00age/services/folder_service.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
@@ -103,13 +104,17 @@ void main() {
   Future<MoveResult> move() => mover.move(7, onCopying: () => started++);
 
   // Nothing was moved, and nothing made is left in the folder.
-  void expectUnchanged() {
+  Future<void> expectUnchanged() async {
     expect(downloads.findByIssueId(7), isNotNull);
     expect(File(downloaded).readAsBytesSync(), bytes);
     expect(android.made, isEmpty);
     expect(android.files, isEmpty);
     expect(files.listings[_tree] ?? const [], isEmpty);
+    expect(await files.opened(), isEmpty);
   }
+
+  Future<List<String>> single() async =>
+      [for (final f in await files.opened()) f.name];
 
   test("a download moves into the folder and the app's copy goes", () async {
     final result = await move();
@@ -119,10 +124,43 @@ void main() {
     expect(android.files, {_moved: bytes});
     expect(downloads.list(), isEmpty);
     expect(File(downloaded).existsSync(), isFalse);
-    expect([for (final f in await files.folderFiles(_tree)) f.name],
-        ['The Foundry 1.cbz']);
+    expect(await single(), ['The Foundry 1.cbz']);
     expect(files.known[_moved]!.fingerprint, isNotNull);
     expect(files.known[_moved]!.pageCount, 3);
+  });
+
+  group('the folder list (v2.18 Item 8)', () {
+    test("a move doesn't add the folder to it", () async {
+      await move();
+
+      expect(files.added, isEmpty);
+      expect([for (final f in await files.opened()) f.location], [_moved]);
+    });
+
+    test('a move into an added folder lists the comic in that folder',
+        () async {
+      await folders.add();
+
+      await move();
+
+      expect([for (final f in await files.folderFiles(_tree)) f.name],
+          ['The Foundry 1.cbz']);
+      expect(await single(), isEmpty);
+    });
+
+    test('a comic dropped off a full list has its access given up', () async {
+      for (var i = 0; i < openedFileLimit; i++) {
+        await files.addOpened(OpenedFile(
+            location: 'content://picked/$i',
+            name: '$i.cbz',
+            addedAt: DateTime.utc(2020, 1, 1, 0, i)));
+      }
+
+      await move();
+
+      expect(await single(), hasLength(openedFileLimit));
+      expect(android.argumentsOf('releaseAccess'), ['content://picked/0']);
+    });
   });
 
   group('the folder is read only again afterwards (v2.17 Item 4)', () {
@@ -131,13 +169,28 @@ void main() {
 
       expect(android.argumentsOf('pickFolder'), [true]);
       expect(android.argumentsOf('dropFolderWrite'), [_tree]);
+      // Reading is kept: it is how the comic is opened.
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
     });
 
-    test('when the move fails', () async {
+    test('and let go altogether when the move fails', () async {
       android.failsToCopy = true;
 
       expect((await move()).outcome, MoveOutcome.failed);
 
+      expect(android.argumentsOf('releaseFolder'), [_tree]);
+    });
+
+    test('but not while a comic moved there earlier is listed', () async {
+      await files.addOpened(OpenedFile(
+          location: '$_tree/Earlier.cbz',
+          name: 'Earlier.cbz',
+          addedAt: DateTime.utc(2026)));
+      android.failsToCopy = true;
+
+      await move();
+
+      expect(android.argumentsOf('releaseFolder'), isEmpty);
       expect(android.argumentsOf('dropFolderWrite'), [_tree]);
     });
 
@@ -157,7 +210,7 @@ void main() {
 
     expect(started, 0);
     expect(android.argumentsOf('copyIntoFolder'), isEmpty);
-    expectUnchanged();
+    await expectUnchanged();
   });
 
   test('a copy cut short is refused and removed', () async {
@@ -165,7 +218,7 @@ void main() {
 
     expect((await move()).outcome, MoveOutcome.failed);
 
-    expectUnchanged();
+    await expectUnchanged();
   });
 
   test('a copy with other pages of the same size is refused', () async {
@@ -175,7 +228,7 @@ void main() {
 
     expect((await move()).outcome, MoveOutcome.failed);
 
-    expectUnchanged();
+    await expectUnchanged();
   });
 
   test("a copy that can't be written leaves the download", () async {
@@ -183,7 +236,7 @@ void main() {
 
     expect((await move()).outcome, MoveOutcome.failed);
 
-    expectUnchanged();
+    await expectUnchanged();
   });
 
   test("a copy that can't be named is removed", () async {
@@ -191,7 +244,7 @@ void main() {
 
     expect((await move()).outcome, MoveOutcome.failed);
 
-    expectUnchanged();
+    await expectUnchanged();
   });
 
   test("a copy the folder's listing doesn't show is removed", () async {
@@ -199,7 +252,7 @@ void main() {
 
     expect((await move()).outcome, MoveOutcome.failed);
 
-    expectUnchanged();
+    await expectUnchanged();
   });
 
   test("a place that can't be saved removes the copy", () async {
@@ -208,7 +261,7 @@ void main() {
 
     expect((await move()).outcome, MoveOutcome.failed);
 
-    expectUnchanged();
+    await expectUnchanged();
     expect(store.find(7)!.currentPage, 2);
   });
 
@@ -293,8 +346,7 @@ void main() {
       expect(result.outcome, MoveOutcome.moved);
       expect(android.files, {movedCbr: rar});
       expect(downloads.findByIssueId(8), isNull);
-      expect([for (final f in await files.folderFiles(_tree)) f.name],
-          ['The Foundry 2.cbr']);
+      expect(await single(), ['The Foundry 2.cbr']);
       expect(files.known[movedCbr]!.pageCount, 3);
       expect(files.known[movedCbr]!.fingerprint, isNotNull);
     });

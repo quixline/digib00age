@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:digib00age/screens/settings_screen.dart';
 import 'package:digib00age/services/device_library.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
+import 'package:digib00age/services/file_catalogue.dart';
 import 'package:digib00age/services/welcome_guide.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -112,6 +113,38 @@ void main() {
 
     expect(File(listed.location).existsSync(), isTrue);
     expect(await files.opened(), hasLength(1));
+  });
+
+  // v2.18 Item 11.
+  test('an updated app replaces the guide already on the tablet, and what was '
+      'read from the old one is forgotten', () async {
+    final settings = await loadSettings();
+    final cbz = LocalCbzService();
+    await guide.listOnce(files, settings, cbz);
+    final listed = (await files.opened()).single;
+    File(listed.location).writeAsBytesSync([1, 2, 3]);
+    await files.saveDetails(
+        FileDetails(location: listed.location, pageCount: 9));
+
+    await guide.listOnce(files, settings, cbz);
+
+    final bundled = (await rootBundle.load(WelcomeGuide.asset)).lengthInBytes;
+    expect(File(listed.location).lengthSync(), bundled);
+    expect(await files.details(listed.location), isNull);
+    expect((await files.opened()).single.addedAt, listed.addedAt);
+  });
+
+  test('a guide that has not changed keeps what was read from it', () async {
+    final settings = await loadSettings();
+    final cbz = LocalCbzService();
+    await guide.listOnce(files, settings, cbz);
+    final listed = (await files.opened()).single;
+    await files.saveDetails(
+        FileDetails(location: listed.location, pageCount: 5));
+
+    await guide.listOnce(files, settings, cbz);
+
+    expect((await files.details(listed.location))!.pageCount, 5);
   });
 
   test('a failure leaves it to be tried at the next start', () async {

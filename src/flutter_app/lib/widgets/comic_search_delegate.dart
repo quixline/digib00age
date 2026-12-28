@@ -3,7 +3,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../services/api_service.dart';
 import '../services/server_images.dart';
 
-class ComicSearchDelegate extends SearchDelegate<void> {
+/// The issue picked, and what had been searched for.
+typedef SearchPick = ({int issueId, String query});
+
+/// Closes with the result picked, or null.
+class ComicSearchDelegate extends SearchDelegate<SearchPick?> {
   final ApiService api;
   ComicSearchDelegate({required this.api});
 
@@ -80,10 +84,7 @@ class ComicSearchDelegate extends SearchDelegate<void> {
               ),
               title: Text(series, style: const TextStyle(fontSize: 14)),
               subtitle: number != null ? Text('#$number') : null,
-              onTap: () {
-                close(context, null);
-                Navigator.of(context, rootNavigator: true).pushNamed('/reader', arguments: id);
-              },
+              onTap: () => close(context, (issueId: id, query: query)),
             );
           },
         );

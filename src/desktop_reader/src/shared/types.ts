@@ -346,11 +346,6 @@ export const TITLES_PER_PAGE = [25, 50, 75, 100] as const;
 export interface Settings {
   /** The one server this app talks to, as its origin (for example http://library:9800), or null if none is set. */
   server: string | null;
-  /**
-   * Gone offline from Settings (v2.18 Item 5): the address is kept, but nothing is asked of the server until Go online,
-   * even after a restart. Places read meanwhile wait to be sent.
-   */
-  offline: boolean;
   theme: Theme;
   readingMode: ReadingMode;
   /** How many titles a library page shows at a time. */

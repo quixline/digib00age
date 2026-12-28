@@ -52,8 +52,10 @@ class _Api extends FakeApi {
   @override
   Future<List<Map<String, dynamic>>> search(String query) async {
     searches.add(query);
-    return [];
+    return found;
   }
+
+  var found = <Map<String, dynamic>>[];
 
   int checks = 0;
 
@@ -292,6 +294,48 @@ void main() {
       await tap(tester, find.byTooltip('Home'));
       expect(find.byType(LocalFilesScreen), findsOneWidget);
       expect(find.byType(HomeScreen), findsNothing);
+    });
+
+    // v2.18 Item 9.
+    testWidgets('a search result opens its issue page, and Back returns to '
+        'the results', (tester) async {
+      await show(tester);
+      api.found = [
+        {'id': 42, 'series': 'Moonlight', 'number': '1', 'cover_path': ''},
+      ];
+      await tap(tester, find.byTooltip('Search'));
+      await tester.enterText(find.byType(TextField), 'moon');
+      await settle(tester);
+
+      await tap(tester, find.text('Moonlight'));
+
+      expect(find.byType(IssueDetailScreen), findsOneWidget);
+      expect(api.issueCalls, contains(42));
+      expect(routes, isEmpty, reason: 'the reader is not opened');
+
+      Navigator.of(tester.element(find.byType(IssueDetailScreen))).pop();
+      await settle(tester);
+
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('moon'), findsOneWidget);
+      expect(find.text('Moonlight'), findsOneWidget);
+    });
+
+    testWidgets('a section picked from the issue page does not bring the '
+        'search back', (tester) async {
+      await show(tester);
+      api.found = [
+        {'id': 42, 'series': 'Moonlight', 'number': '1', 'cover_path': ''},
+      ];
+      await tap(tester, find.byTooltip('Search'));
+      await tester.enterText(find.byType(TextField), 'moon');
+      await settle(tester);
+      await tap(tester, find.text('Moonlight'));
+
+      await tap(tester, rail('All'));
+
+      expect(find.byType(BrowseScreen), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
     });
 
     testWidgets('search is the server\'s from a server page and the files\' '

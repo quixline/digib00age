@@ -32,19 +32,23 @@ class WelcomeGuide {
 
   /// The path of the comic, written out if it isn't there or is an older
   /// version than the one in this app.
-  Future<String> ensureFile() async {
+  Future<String> ensureFile() async => (await _ensure()).path;
+
+  // The same, saying whether it was written.
+  Future<({String path, bool written})> _ensure() async {
     final bytes = (await _bundle.load(asset)).buffer.asUint8List();
     final folder = await _folder();
     await folder.create(recursive: true);
     final file = File(p.join(folder.path, fileName));
-    if (!await file.exists() || await file.length() != bytes.length) {
+    final old = !await file.exists() || await file.length() != bytes.length;
+    if (old) {
       // Written aside and renamed, so a cut-short write never leaves half a
       // comic behind.
       final aside = File('${file.path}.part');
       await aside.writeAsBytes(bytes, flush: true);
       await aside.rename(file.path);
     }
-    return file.path;
+    return (path: file.path, written: old);
   }
 
   /// Lists the comic on the Local files page, the first time only. Never
@@ -54,11 +58,10 @@ class WelcomeGuide {
     if (settings.welcomeGuideListed) {
       // The file isn't in Android's backup, though its listing is: after the
       // app is restored to a new tablet it is written again (v2.17 Item 10).
+      // So is an older guide after the app is updated (v2.18 Item 11).
       try {
-        final folder = await _folder();
-        if (!await File(p.join(folder.path, fileName)).exists()) {
-          await ensureFile();
-        }
+        final guide = await _ensure();
+        if (guide.written) await _forgetDetails(files, guide.path);
       } catch (_) {}
       return;
     }
@@ -76,5 +79,16 @@ class WelcomeGuide {
     } catch (_) {
       // Nothing is lost: the guide can still be opened from Settings.
     }
+  }
+
+  // A listed file is read once, so the guide is listed afresh for its new cover
+  // and pages to be read. It keeps its place on the list; one taken off the
+  // list stays off.
+  Future<void> _forgetDetails(FileCatalogue files, String path) async {
+    final listed =
+        (await files.opened()).where((f) => f.location == path).firstOrNull;
+    if (listed == null) return;
+    await files.removeOpened(path);
+    await files.addOpened(listed);
   }
 }

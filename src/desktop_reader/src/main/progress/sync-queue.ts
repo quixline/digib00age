@@ -40,8 +40,6 @@ export interface SyncQueueOptions {
   getServer(): string | null;
   /** Where the unsent places are kept between runs. */
   file: string;
-  /** Gone offline from Settings (v2.18 Item 5): nothing is sent, and what waits is kept for when the app goes back online. */
-  isOffline?(): boolean;
   /** Is [place]'s file still the issue? 'no' drops the place (the link is broken); 'unknown' keeps it for later. */
   confirm(place: QueuedPlace): Promise<Confirmation>;
   /** The server kept its own, newer place. */
@@ -91,8 +89,7 @@ const key = (place: Pick<QueuedPlace, 'server' | 'issue'>) => `${place.server}|$
 const isStatus = (value: unknown): value is ReadStatus => typeof value === 'string' && STATUSES.includes(value);
 
 export class SyncQueue {
-  readonly #options: Required<Omit<SyncQueueOptions, 'onServerKept' | 'onNotFound' | 'isOffline'>> & Pick<SyncQueueOptions, 'onServerKept' | 'onNotFound'>;
-  readonly #isOffline: () => boolean;
+  readonly #options: Required<Omit<SyncQueueOptions, 'onServerKept' | 'onNotFound'>> & Pick<SyncQueueOptions, 'onServerKept' | 'onNotFound'>;
   readonly #store: JsonFile<Saved>;
   readonly #waiting = new Map<string, QueuedPlace>();
   readonly #settling = new Set<string>();
@@ -104,7 +101,6 @@ export class SyncQueue {
 
   constructor(options: SyncQueueOptions) {
     this.#options = { settleMs: 600, retryMs: 60_000, timeoutMs: 10_000, ...options };
-    this.#isOffline = options.isOffline ?? (() => false);
     this.#store = createJsonFile<Saved>(options.file, fromData);
   }
 
@@ -193,8 +189,6 @@ export class SyncQueue {
 
   /** Sends everything waiting that is ready. False if the server couldn't be reached, which ends the pass. */
   async #sendAll(): Promise<boolean> {
-    // Offline, everything waits: it isn't dropped, and the server isn't asked about it.
-    if (this.#isOffline()) return false;
     const server = this.#options.getServer();
     const ready: QueuedPlace[] = [];
     const checked = new Map<string, Confirmation>();

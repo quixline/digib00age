@@ -1,5 +1,4 @@
-// What the app remembers: the server, whether it has gone offline, the theme, how the reader opens, and how many titles a
-// page shows.
+// What the app remembers: the server, the theme, how the reader opens, and how many titles a page shows.
 // Stored by the shared settings file, so a missing, damaged or unwritable file is handled as in the Reader Launcher.
 import { createJsonFile } from '../../../electron_shared/json-file.ts';
 import { parseServerAddress } from '../../../electron_shared/server.ts';
@@ -12,7 +11,7 @@ import {
   type Theme,
 } from '../shared/types.ts';
 
-export const DEFAULT_SETTINGS: Settings = { server: null, offline: false, theme: 'auto', readingMode: 'scroll', titlesPerPage: 25 };
+export const DEFAULT_SETTINGS: Settings = { server: null, theme: 'auto', readingMode: 'scroll', titlesPerPage: 25 };
 
 const THEMES: readonly Theme[] = ['auto', 'light', 'dark'];
 const READING_MODES: readonly ReadingMode[] = ['scroll', 'page'];
@@ -24,7 +23,6 @@ export function sanitise(data: Record<string, unknown> | null): Settings {
     allowed.includes(value as T) ? (value as T) : fallback;
   return {
     server: server?.ok ? server.origin : null,
-    offline: data?.offline === true,
     theme: pick(THEMES, data?.theme, DEFAULT_SETTINGS.theme),
     readingMode: pick(READING_MODES, data?.readingMode, DEFAULT_SETTINGS.readingMode),
     titlesPerPage: pick(TITLES_PER_PAGE, data?.titlesPerPage, DEFAULT_SETTINGS.titlesPerPage),
@@ -70,10 +68,6 @@ export function applySettingsPatch(store: SettingsStore, patch: unknown): Settin
     } else {
       return { ok: false, message: "That isn't a server address." };
     }
-  }
-  if ('offline' in asked) {
-    if (typeof asked.offline !== 'boolean') return { ok: false, message: "That isn't offline or online." };
-    change.offline = asked.offline;
   }
   if ('theme' in asked) {
     if (!THEMES.includes(asked.theme as Theme)) return { ok: false, message: 'The theme must be Auto, Light or Dark.' };

@@ -13,7 +13,7 @@ const input = (change: Partial<ReportInput> = {}): ReportInput => ({
   chromium: '140.0',
   node: '24.1.0',
   installed: true,
-  settings: { server: 'http://192.168.0.151:9800', offline: false, theme: 'dark', readingMode: 'page', titlesPerPage: 25 },
+  settings: { server: 'http://192.168.0.151:9800', theme: 'dark', readingMode: 'page', titlesPerPage: 25 },
   settingsDamaged: false,
   server: { set: true, reachable: true, version: '1.1.0' },
   library: { working: true, folders: 2, foldersUnreachable: 1, files: 120, openedOnTheirOwn: 3, matchedToServer: 100, waitingToBeRead: 4 },
@@ -35,7 +35,6 @@ test('the report says what is running, how it is set up and what the library hol
     'Theme: dark',
     'Reading mode: page',
     'Server set: yes',
-    'Gone offline: no',
     'Answered just now: yes',
     'Server version: 1.1.0',
     'Watched folders: 2 (1 could not be listed)',
@@ -46,13 +45,6 @@ test('the report says what is running, how it is set up and what the library hol
   ]) {
     assert.ok(report.includes(part), part);
   }
-});
-
-test('the report says when the app has gone offline (v2.18 Item 5)', () => {
-  const report = buildReport(input({ settings: { ...input().settings, offline: true }, server: { set: true, reachable: false, version: null } }));
-
-  assert.ok(report.includes('Gone offline: yes'));
-  assert.ok(report.includes('Answered just now: no'));
 });
 
 test('the last log lines are in it, and an empty log says so', () => {

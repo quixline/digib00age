@@ -42,9 +42,6 @@ interface Props {
 export function Shell({ history, onHistory, refresh }: Props) {
   const settings = useSettings();
   const server = settings?.server ?? null;
-  // Gone offline from Settings (v2.18 Item 5): the app behaves as with a server that doesn't answer, and says why.
-  const goneOffline = server !== null && settings?.offline === true;
-  const goOnline = () => void window.reader.updateSettings({ offline: false });
   const { screen, detail } = history.now;
   const welcomeAsked = history.now.welcome === true;
   const guideAsked = history.now.guide === true;
@@ -76,7 +73,7 @@ export function Shell({ history, onHistory, refresh }: Props) {
     };
     // The screen is read when the answer arrives; asking again for every click would be wasteful.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server, goneOffline, attempt, settings === null]);
+  }, [server, attempt, settings === null]);
 
   // The comics on this PC: needed where there is no server (to know whether there is anything to show) and wherever the
   // Local files page is, which includes a server that doesn't answer.
@@ -337,8 +334,6 @@ export function Shell({ history, onHistory, refresh }: Props) {
             onRetry={() => setAttempt((n) => n + 1)}
             onSettings={() => setSettingsOpen(true)}
             offline={offline}
-            goneOffline={goneOffline}
-            onGoOnline={goOnline}
             onManageFolders={() => setFoldersOpen(true)}
             onIssuePage={(file) => open(localIssueDetail(file, server !== null && navigation?.online === true))}
             covered={covered}
@@ -359,8 +354,6 @@ interface BodyProps {
   screen: Screen;
   local: Local;
   offline: boolean;
-  goneOffline: boolean;
-  onGoOnline(): void;
   onManageFolders(): void;
   onIssuePage(file: LocalFile): void;
   covered: boolean;
@@ -381,13 +374,13 @@ interface BodyProps {
   onSettings(): void;
 }
 
-function ScreenBody({ screen, local, offline, goneOffline, onGoOnline, onManageFolders, onIssuePage, covered, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLocalFolder, onLocalFolderGone, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
+function ScreenBody({ screen, local, offline, onManageFolders, onIssuePage, covered, server, navigation, titlesPerPage, query, onClearSearch, onFolder, onLocalFolder, onLocalFolderGone, onLeaveScope, onBack, onViewAll, refresh, onOpen, onRetry, onSettings }: BodyProps) {
   if (screen.kind === 'local') {
     return (
       <LocalFiles
         local={local}
         server={server}
-        offline={offline ? { onRetry, onSettings, gone: goneOffline, onGoOnline } : null}
+        offline={offline ? { onRetry, onSettings } : null}
         titlesPerPage={titlesPerPage}
         query={query}
         onClearSearch={onClearSearch}
@@ -402,18 +395,6 @@ function ScreenBody({ screen, local, offline, goneOffline, onGoOnline, onManageF
   }
   if (!server) return null;
   if (!navigation) return <p class="muted note">Connecting to {server}…</p>;
-  if (!navigation.online && goneOffline) {
-    return (
-      <div class="note">
-        <h1>You have gone offline</h1>
-        <p>The app won't contact your server until you go online again.</p>
-        <div class="note-actions">
-          <button type="button" class="primary" onClick={onGoOnline}>Go online</button>
-          <button type="button" onClick={onSettings}>Open Settings</button>
-        </div>
-      </div>
-    );
-  }
   if (!navigation.online) {
     return (
       <div class="note">

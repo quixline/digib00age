@@ -144,6 +144,12 @@ class DeviceFolders {
     }
   }
 
+  /// The links of every folder Android lets the app into.
+  Future<List<String>> held() async {
+    if (!_android) return const [];
+    return await _channel.invokeListMethod<String>('heldFolders') ?? const [];
+  }
+
   /// Gives up access to a folder no longer added. Never throws.
   Future<void> release(String tree) async {
     if (!_android) return;

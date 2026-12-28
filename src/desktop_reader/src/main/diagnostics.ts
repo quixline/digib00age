@@ -60,11 +60,7 @@ export function buildReport(input: ReportInput): string {
     '== Server ==',
     `Server set: ${server.set ? 'yes' : 'no'}`,
     ...(server.set
-      ? [
-          `Gone offline: ${settings.offline ? 'yes' : 'no'}`,
-          `Answered just now: ${server.reachable ? 'yes' : 'no'}`,
-          `Server version: ${server.version ?? 'unknown'}`,
-        ]
+      ? [`Answered just now: ${server.reachable ? 'yes' : 'no'}`, `Server version: ${server.version ?? 'unknown'}`]
       : []),
     '',
     '== Comics on this PC ==',
