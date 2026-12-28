@@ -24,6 +24,44 @@ String? libraryCount(Series series) {
   return issuesWords(series.issueCount);
 }
 
+/// A library or search card for [s].
+CoverCardData seriesCard(
+  Series s, {
+  required String baseUrl,
+  required VoidCallback onTap,
+  bool ringed = false,
+}) {
+  return CoverCardData(
+    title: s.name,
+    year: s.year?.toString(),
+    count: libraryCount(s),
+    coverUrl: '$baseUrl${s.coverPath}',
+    state: s.readState,
+    progressPercent: s.progressPercent,
+    favourite: s.favorites,
+    flagged: s.flagged,
+    unreadCount: s.formatGroup == 'Singles' ? 0 : s.unreadCount,
+    summary: s.summary,
+    genres: s.genres,
+    rating: s.personalRating,
+    credLabel: [
+      ?s.publisher,
+      if (s.writers.isNotEmpty) s.writers.first,
+    ].join(' · '),
+    ringed: ringed,
+    onTap: onTap,
+  );
+}
+
+/// "1 Title", "1,204 Titles".
+String titlesWords(int n) {
+  final figure = n.toString().replaceAllMapped(
+        RegExp(r'\B(?=(\d{3})+(?!\d))'),
+        (m) => ',',
+      );
+  return '$figure Title${n == 1 ? '' : 's'}';
+}
+
 /// The count under a home strip card, which is always one issue.
 String? stripCount(Map<String, dynamic> card) =>
     card['format_group'] == 'Singles'

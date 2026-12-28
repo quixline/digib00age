@@ -16,6 +16,17 @@ class SortChoice {
   final String label;
 }
 
+/// A search's cards as the web and the Desktop Reader list them (v2.18
+/// Item 10): the best match first, A to Z within it.
+List<Series> bestMatchFirst(List<Series> cards) {
+  final named = organiseSeries(cards, SortSetting.serverStart);
+  final place = {for (var i = 0; i < named.length; i++) named[i]: i};
+  return [...named]..sort((a, b) {
+      final rank = (a.searchRank ?? 0).compareTo(b.searchRank ?? 0);
+      return rank != 0 ? rank : place[a]!.compareTo(place[b]!);
+    });
+}
+
 /// The server screens' sorts, as the Desktop Reader's bar has them.
 const serverSorts = [
   SortChoice(SortKey.alpha, 'A–Z'),

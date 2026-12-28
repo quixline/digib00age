@@ -1197,7 +1197,7 @@ void main() {
       await tap(tester, find.byTooltip('Search'));
       await tester.enterText(find.byType(TextField), 'loose');
       await tester.pumpAndSettle();
-      expect(find.byType(ListTile), findsOneWidget);
+      expect(find.byType(LocalFileCard), findsOneWidget);
     });
 
     testWidgets('Back goes up a level, and from the top leaves the page as '
@@ -1375,6 +1375,7 @@ void main() {
     });
   });
 
+  // v2.18 Item 10: the results are the page's cards, in a grid.
   testWidgets('search finds a file by name', (tester) async {
     await show(tester, downloaded: [7], openedFiles: [(_link, 'Moons.cbz')]);
 
@@ -1382,11 +1383,12 @@ void main() {
     await tester.enterText(find.byType(TextField), 'moon');
     await tester.pumpAndSettle();
 
-    expect(find.byType(ListTile), findsOneWidget);
-    expect(find.descendant(of: find.byType(ListTile), matching: find.text('Moons')),
-        findsOneWidget);
+    expect(find.byType(LocalFileCard), findsOneWidget);
+    expect(card('Moons'), findsOneWidget);
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.text('1 Title'), findsOneWidget);
 
-    await tap(tester, find.byType(ListTile));
+    await tap(tester, card('Moons'));
     expect(find.byType(LocalFilePanel), findsOneWidget);
   });
 

@@ -358,11 +358,7 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
     final n = _isFlatCount
         ? _items.fold<int>(0, (sum, s) => sum + (s.issueCount > 0 ? s.issueCount : 1))
         : _items.length;
-    final str = n.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (m) => ',',
-    );
-    return '$str Title${n == 1 ? '' : 's'}';
+    return titlesWords(n);
   }
 
   Widget _buildBody() {
@@ -463,29 +459,12 @@ class _BrowseScreenState extends State<BrowseScreen> with RouteAware {
 
   CoverCardData _cardFor(BuildContext context, Series s,
       {bool ringed = false}) {
-    final isSingle = s.formatGroup == 'Singles';
-    final credLabel = [
-      if (s.publisher != null) s.publisher!,
-      if (s.writers.isNotEmpty) s.writers.first,
-    ].join(' · ');
-
-    return CoverCardData(
-      title: s.name,
-      year: s.year?.toString(),
-      count: libraryCount(s),
-      coverUrl: '${widget.api.baseUrl}${s.coverPath}',
-      state: s.readState,
-      progressPercent: s.progressPercent,
-      favourite: s.favorites,
-      flagged: s.flagged,
-      unreadCount: isSingle ? 0 : s.unreadCount,
-      summary: s.summary,
-      genres: s.genres,
-      rating: s.personalRating,
-      credLabel: credLabel,
+    return seriesCard(
+      s,
+      baseUrl: widget.api.baseUrl,
       ringed: ringed,
       onTap: () {
-        if (isSingle) {
+        if (s.formatGroup == 'Singles') {
           Navigator.of(context).pushNamed('/issue', arguments: s.seriesAnchorId);
         } else {
           // A series opened from a narrowed list shows only what matches.

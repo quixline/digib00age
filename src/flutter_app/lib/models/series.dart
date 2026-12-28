@@ -40,6 +40,9 @@ class Series {
   final int? latestMonth;
   final DateTime? addedAt;
 
+  /// How well a search matched it, the best lowest; null outside a search.
+  final int? searchRank;
+
   const Series({
     required this.seriesAnchorId,
     required this.name,
@@ -69,6 +72,7 @@ class Series {
     this.latestYear,
     this.latestMonth,
     this.addedAt,
+    this.searchRank,
   });
 
   factory Series.fromJson(Map<String, dynamic> json) {
@@ -113,6 +117,7 @@ class Series {
         final String v => DateTime.tryParse(v),
         _ => null,
       },
+      searchRank: _whole(json['search_rank']),
     );
   }
 

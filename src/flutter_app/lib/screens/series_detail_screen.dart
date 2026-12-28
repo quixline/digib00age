@@ -14,13 +14,14 @@ import '../services/error_log.dart';
 import '../services/server_images.dart';
 
 /// The `/series` route's arguments where the series is narrowed to one field's
-/// value; otherwise the anchor's id alone will do.
+/// value, or to a search's words; otherwise the anchor's id alone will do.
 class SeriesRoute {
-  const SeriesRoute(this.anchorId, {this.field, this.value});
+  const SeriesRoute(this.anchorId, {this.field, this.value, this.q});
 
   final int anchorId;
   final String? field;
   final String? value;
+  final String? q;
 }
 
 class SeriesDetailScreen extends StatefulWidget {
@@ -28,6 +29,7 @@ class SeriesDetailScreen extends StatefulWidget {
   // With these, only the issues that match are listed.
   final String? field;
   final String? value;
+  final String? q;
   final ApiService api;
   final DownloadService downloads;
   final SyncService sync;
@@ -40,6 +42,7 @@ class SeriesDetailScreen extends StatefulWidget {
     required this.sync,
     this.field,
     this.value,
+    this.q,
   });
 
   @override
@@ -63,6 +66,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         widget.anchorId,
         field: widget.field,
         value: widget.value,
+        q: widget.q,
       );
       if (mounted) {
         setState(() {

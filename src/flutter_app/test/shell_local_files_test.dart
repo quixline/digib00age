@@ -13,6 +13,7 @@ import 'package:digib00age/widgets/app_header.dart';
 import 'package:digib00age/screens/issue_detail_screen.dart';
 import 'package:digib00age/screens/local_files_screen.dart';
 import 'package:digib00age/screens/reader_screen.dart' show LocalReaderArgs;
+import 'package:digib00age/screens/series_detail_screen.dart';
 import 'package:digib00age/screens/shell_screen.dart';
 import 'package:digib00age/services/archive_listing.dart';
 import 'package:digib00age/services/device_folders.dart';
@@ -27,6 +28,7 @@ import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
+import 'package:digib00age/widgets/cover_card.dart';
 import 'package:digib00age/widgets/folder_tile.dart';
 import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/nav_rail.dart';
@@ -47,15 +49,17 @@ class _Api extends FakeApi {
     CustomTabInfo(id: 1, name: '2000 AD', viewMode: 'flat', basisType: 'folder'),
   ];
 
-  final searches = <String>[];
+  // What a search for any words finds, and the words asked for.
+  var foundSeries = <Series>[];
+  final queries = <String>[];
+  final seriesCalls = <(int, String?)>[];
 
   @override
-  Future<List<Map<String, dynamic>>> search(String query) async {
-    searches.add(query);
-    return found;
+  Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
+      {String? field, String? value, String? q}) async {
+    seriesCalls.add((anchorId, q));
+    return {'series': 'Moon Base', 'issues': <Map<String, dynamic>>[]};
   }
-
-  var found = <Map<String, dynamic>>[];
 
   int checks = 0;
 
@@ -80,9 +84,26 @@ class _Api extends FakeApi {
     String? field,
     String? value,
     String? q,
-  }) async =>
-      [];
+  }) async {
+    if (q == null) return [];
+    queries.add(q);
+    return foundSeries;
+  }
 }
+
+/// A card GET /library?q= answers with: one issue is a single comic, more a
+/// series.
+Series result(int id, String name, {int rank = 0, int issues = 1}) =>
+    Series.fromJson({
+      'series_anchor_id': id,
+      'series': name,
+      'format_group': issues == 1 ? 'Singles' : 'Series',
+      'issue_count': issues,
+      'unread_count': issues,
+      'page_count': 20,
+      'cover_path': '/api/cover/$id',
+      'search_rank': rank,
+    });
 
 class _NoDetails extends FileDetailsReader {
   _NoDetails(super.localCbz, super.files);
@@ -296,41 +317,131 @@ void main() {
       expect(find.byType(HomeScreen), findsNothing);
     });
 
-    // v2.18 Item 9.
-    testWidgets('a search result opens its issue page, and Back returns to '
-        'the results', (tester) async {
-      await show(tester);
-      api.found = [
-        {'id': 42, 'series': 'Moonlight', 'number': '1', 'cover_path': ''},
-      ];
+    Future<void> searchFor(WidgetTester tester, String words) async {
       await tap(tester, find.byTooltip('Search'));
-      await tester.enterText(find.byType(TextField), 'moon');
+      await tester.enterText(find.byType(TextField), words);
+      await settle(tester);
+    }
+
+    Future<void> goBack(WidgetTester tester, Type from) async {
+      Navigator.of(tester.element(find.byType(from))).pop();
+      await settle(tester);
+    }
+
+    // v2.18 Item 10.
+    testWidgets('search results are a grid, one card per series, best match '
+        'first', (tester) async {
+      await show(tester);
+      api.foundSeries = [
+        result(1, 'Alpha', rank: 2),
+        result(42, 'Moonlight', rank: 0),
+        result(7, 'Moon Base', rank: 0, issues: 3),
+      ];
+      await searchFor(tester, 'moon');
+
+      expect(api.queries, ['moon']);
+      expect(find.byType(CoverCard), findsNWidgets(3));
+      expect(find.text('3 Titles'), findsOneWidget);
+      double left(String title) =>
+          tester.getTopLeft(find.text(title).first).dx;
+      expect(left('Moon Base'), lessThan(left('Moonlight')));
+      expect(left('Moonlight'), lessThan(left('Alpha')));
+    });
+
+    testWidgets('the same words are not asked for again when the screen '
+        'rebuilds', (tester) async {
+      await show(tester);
+      api.foundSeries = [result(42, 'Moonlight')];
+      await searchFor(tester, 'moon');
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await settle(tester);
 
-      await tap(tester, find.text('Moonlight'));
+      expect(api.queries, ['moon']);
+    });
+
+    // v2.18 Item 9.
+    testWidgets('a single comic opens its issue page, and Back returns to the '
+        'results with the keyboard down', (tester) async {
+      await show(tester);
+      api.foundSeries = [result(42, 'Moonlight')];
+      await searchFor(tester, 'moon');
+
+      await tap(tester, find.text('Moonlight').first);
 
       expect(find.byType(IssueDetailScreen), findsOneWidget);
       expect(api.issueCalls, contains(42));
       expect(routes, isEmpty, reason: 'the reader is not opened');
 
-      Navigator.of(tester.element(find.byType(IssueDetailScreen))).pop();
-      await settle(tester);
+      await goBack(tester, IssueDetailScreen);
 
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('moon'), findsOneWidget);
-      expect(find.text('Moonlight'), findsOneWidget);
+      expect(find.byType(CoverCard), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
+    testWidgets('clearing the words after coming back brings the keyboard up '
+        'to type again', (tester) async {
+      await show(tester);
+      api.foundSeries = [result(42, 'Moonlight')];
+      await searchFor(tester, 'moon');
+      await tap(tester, find.text('Moonlight').first);
+      await goBack(tester, IssueDetailScreen);
+
+      await tap(tester, find.byIcon(Icons.clear));
+
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(find.byType(CoverCard), findsNothing);
+    });
+
+    testWidgets('a series opens its series page, showing only what matched',
+        (tester) async {
+      await show(tester);
+      api.foundSeries = [result(7, 'Moon Base', issues: 3)];
+      await searchFor(tester, 'moon');
+
+      await tap(tester, find.text('Moon Base').first);
+
+      expect(find.byType(SeriesDetailScreen), findsOneWidget);
+      expect(api.seriesCalls, [(7, 'moon')]);
+
+      await goBack(tester, SeriesDetailScreen);
+
+      expect(find.text('moon'), findsOneWidget);
+      expect(find.byType(CoverCard), findsOneWidget);
+    });
+
+    testWidgets('Back returns to the same place down the results',
+        (tester) async {
+      await show(tester);
+      api.foundSeries = [
+        for (var i = 0; i < 60; i++)
+          result(100 + i, 'Moon ${i.toString().padLeft(2, '0')}'),
+      ];
+      await searchFor(tester, 'moon');
+      double scrolled() => tester
+          .state<ScrollableState>(find.descendant(
+              of: find.byType(GridView), matching: find.byType(Scrollable)))
+          .position
+          .pixels;
+
+      await tester.drag(find.byType(GridView), const Offset(0, -900));
+      await settle(tester);
+      final before = scrolled();
+      expect(before, greaterThan(0));
+      await tap(tester, find.byType(CoverCard).hitTestable().first);
+      await goBack(tester, IssueDetailScreen);
+
+      expect(scrolled(), before);
     });
 
     testWidgets('a section picked from the issue page does not bring the '
         'search back', (tester) async {
       await show(tester);
-      api.found = [
-        {'id': 42, 'series': 'Moonlight', 'number': '1', 'cover_path': ''},
-      ];
-      await tap(tester, find.byTooltip('Search'));
-      await tester.enterText(find.byType(TextField), 'moon');
-      await settle(tester);
-      await tap(tester, find.text('Moonlight'));
+      api.foundSeries = [result(42, 'Moonlight')];
+      await searchFor(tester, 'moon');
+      await tap(tester, find.text('Moonlight').first);
 
       await tap(tester, rail('All'));
 
@@ -347,17 +458,17 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'moon');
       await tester.pump();
-      expect(api.searches, contains('moon'));
+      expect(api.queries, contains('moon'));
       await tap(tester, find.byIcon(Icons.arrow_back));
 
-      api.searches.clear();
+      api.queries.clear();
       await tap(tester, rail('Local files'));
       expect(find.text('Search Local files'), findsOneWidget);
       await tap(tester, find.byTooltip('Search'));
       expect(find.byType(TextField), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'moon');
       await tester.pump();
-      expect(api.searches, isEmpty, reason: 'the files are searched here, not the server');
+      expect(api.queries, isEmpty, reason: 'the files are searched here, not the server');
     });
 
     testWidgets('Settings opens, and the connection is checked on return',

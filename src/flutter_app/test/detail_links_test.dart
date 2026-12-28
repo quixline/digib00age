@@ -46,6 +46,7 @@ class _Api extends FakeApi {
     int anchorId, {
     String? field,
     String? value,
+    String? q,
   }) async {
     seriesCalls.add((anchorId, field, value));
     return {

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/local_file.dart';
 import '../services/local_files.dart';
 import 'local_file_card.dart';
-import 'status_badge.dart';
+import 'search_grid.dart';
 
 /// Closes with the file chosen, or null.
 class LocalSearchDelegate extends SearchDelegate<LocalFile?> {
@@ -30,22 +30,12 @@ class LocalSearchDelegate extends SearchDelegate<LocalFile?> {
   Widget _results(BuildContext context) {
     final found = searchFiles(files, query);
     if (found.isEmpty) return const Center(child: Text('No results'));
-    return ListView.builder(
-      itemCount: found.length,
-      itemBuilder: (context, i) {
-        final file = found[i];
-        return ListTile(
-          leading: SizedBox(
-              width: 32, height: 44, child: LocalCover(file.coverPath)),
-          title: Text(file.title, style: const TextStyle(fontSize: 14)),
-          subtitle: Text(file.fileName),
-          trailing: switch (file.status) {
-            final status? => StatusBadge(status),
-            null => null,
-          },
-          onTap: () => close(context, file),
-        );
-      },
+    // The page's own cards, in a grid (v2.18 Item 10).
+    return SearchGrid(
+      count: found.length,
+      heightFor: LocalFileCard.heightFor,
+      itemBuilder: (context, i) => LocalFileCard(
+          file: found[i], onTap: () => close(context, found[i])),
     );
   }
 }

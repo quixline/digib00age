@@ -255,18 +255,24 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
     }
   }
 
-  // A result opens its page (v2.18 Item 9), and going back from that page
-  // returns to the results.
-  Future<void> _searchServer([String query = '']) async {
+  // A result opens its page, an issue's or a series' (v2.18 Items 9 and 10),
+  // and going back from that page returns to the results.
+  Future<void> _searchServer([SearchPick? back]) async {
     final picked = await showSearch(
         context: context,
-        delegate: ComicSearchDelegate(api: widget.api),
-        query: query);
+        delegate: ComicSearchDelegate(api: widget.api, back: back),
+        query: back?.query ?? '');
     final content = _contentNavKey.currentState;
     if (picked == null || content == null || !mounted) return;
     final selections = _selections;
-    await content.pushNamed('/issue', arguments: picked.issueId);
-    if (mounted && selections == _selections) await _searchServer(picked.query);
+    if (picked.single) {
+      await content.pushNamed('/issue', arguments: picked.anchorId);
+    } else {
+      // Only the issues that match.
+      await content.pushNamed('/series',
+          arguments: SeriesRoute(picked.anchorId, q: picked.query));
+    }
+    if (mounted && selections == _selections) await _searchServer(picked);
   }
 
   // From Local files' banner (v2.18 Item 5), as Settings' Go online does.
@@ -392,6 +398,7 @@ class _ShellScreenState extends State<ShellScreen> with RouteAware {
             anchorId: series.anchorId,
             field: series.field,
             value: series.value,
+            q: series.q,
             api: widget.api,
             downloads: widget.downloads,
             sync: widget.syncService,

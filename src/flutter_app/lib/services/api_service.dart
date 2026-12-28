@@ -217,11 +217,16 @@ class ApiService {
   }
 
   /// A series; with [field] and [value], only its issues that match them.
+  // With a field and value, or a search's words, only the issues that match.
   Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
-      {String? field, String? value}) async {
-    final res = await _get(Uri.parse('$apiBase/series/$anchorId').replace(
-        queryParameters:
-            field == null ? null : {'field': field, 'value': ?value}));
+      {String? field, String? value, String? q}) async {
+    final params = <String, String>{
+      'field': ?field,
+      'value': ?(field == null ? null : value),
+      'q': ?q,
+    };
+    final res = await _get(Uri.parse('$apiBase/series/$anchorId')
+        .replace(queryParameters: params.isEmpty ? null : params));
     _assertOk(res);
     return (await _decode(res)) as Map<String, dynamic>;
   }
@@ -254,16 +259,6 @@ class ApiService {
     final res = await _get(Uri.parse('$apiBase/reading/continue'));
     _assertOk(res);
     return ((await _decode(res)) as List).cast<Map<String, dynamic>>();
-  }
-
-  Future<List<Map<String, dynamic>>> search(String query) async {
-    final uri = Uri.parse('$apiBase/search').replace(
-      queryParameters: {'q': query},
-    );
-    final res = await _get(uri);
-    _assertOk(res);
-    final body = (await _decode(res)) as Map<String, dynamic>;
-    return (body['results'] as List).cast<Map<String, dynamic>>();
   }
 
   // Throws if the server didn't take it, so the page can be queued and sent

@@ -42,7 +42,7 @@ class _PageApi extends FakeApi {
 
   @override
   Future<Map<String, dynamic>> getSeriesDetail(int anchorId,
-      {String? field, String? value}) async => {
+      {String? field, String? value, String? q}) async => {
         'series': 'The Foundry',
         'issues': [seriesIssue],
       };
