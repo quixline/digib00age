@@ -181,7 +181,7 @@ void main() {
       await tester.ensureVisible(find.text('Delete download'));
       await tester.tap(find.text('Delete download'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(downloads.deleted, [7]);
     });

@@ -429,7 +429,7 @@ class _IssueRowState extends State<_IssueRow> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Remove'),
+            child: const Text('Delete'),
           ),
         ],
       ),

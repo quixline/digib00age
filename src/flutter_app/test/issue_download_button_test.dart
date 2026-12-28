@@ -257,7 +257,7 @@ void main() {
 
     await tester.tap(find.text('Delete download'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(downloads.entries, isEmpty);
     expect(find.text('ON THIS DEVICE'), findsNothing);
@@ -327,7 +327,7 @@ void main() {
 
     await tester.tap(find.text('✓ Downloaded'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
     expect(find.text('foundry.cbz'), findsOneWidget);
@@ -447,7 +447,7 @@ void main() {
 
     await tester.tap(find.text('✓ Downloaded'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
     expect(downloads.entries, isEmpty);
@@ -517,7 +517,7 @@ void main() {
       (tester) async {
     await openSeriesRemoveDialog(tester);
 
-    await tester.tap(find.text('Remove'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
     expect(find.text('Delete download?'), findsNothing);

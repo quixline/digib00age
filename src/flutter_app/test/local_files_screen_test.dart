@@ -740,7 +740,7 @@ void main() {
 
     await tap(tester, find.text('The Foundry #1'));
     await tap(tester, find.text('Delete download'));
-    await tap(tester, find.text('Remove'));
+    await tap(tester, find.text('Delete'));
     // Deleting the file is real storage work, outside the test's clock.
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)));
