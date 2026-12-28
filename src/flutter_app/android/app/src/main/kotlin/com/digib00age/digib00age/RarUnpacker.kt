@@ -212,6 +212,8 @@ class RarUnpacker(
                     if (outcome == "cancelled") return "cancelled"
                 }
             }
+            // Not reached: the loop only leaves by returning.
+            return "unreadable"
         } catch (e: IOException) {
             // Cut short: cancelled, or the service stopped.
             return if (cancel.get()) "cancelled" else "unreadable"
