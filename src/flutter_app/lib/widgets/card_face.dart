@@ -1,6 +1,7 @@
 // The desktop reader's card, which the web's is too: in a grid, the cover and
 // then the words under it with no frame; in a list, a framed row with a bar
 // down its side. Also the marks that sit on a cover.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../theme/icons.g.dart';

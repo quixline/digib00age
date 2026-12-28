@@ -16,6 +16,7 @@ import 'package:digib00age/services/settings_service.dart';
 import 'package:digib00age/services/sync_service.dart';
 import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/theme/tokens.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

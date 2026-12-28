@@ -7,6 +7,7 @@ import 'package:digib00age/widgets/comic_page_view.dart';
 import 'package:digib00age/services/local_cbz_service.dart';
 import 'package:digib00age/services/unpacked_page_image.dart';
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

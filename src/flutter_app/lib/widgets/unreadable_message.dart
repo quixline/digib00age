@@ -1,5 +1,6 @@
 // What the reader says of a comic that can't be read (v2.9 Item 5): the same
 // sentence, and hint, as the Local files page.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/archive_listing.dart';

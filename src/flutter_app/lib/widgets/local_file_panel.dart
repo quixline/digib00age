@@ -1,5 +1,6 @@
 // A device file's details and what can be done with it, in a panel from the
 // right (v2.8 Item 2). It only reports the choice; the page acts on it.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/local_file.dart';

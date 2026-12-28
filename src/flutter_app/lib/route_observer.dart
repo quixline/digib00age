@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 // Shared across main.dart (registered on MaterialApp.navigatorObservers) and

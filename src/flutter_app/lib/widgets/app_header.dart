@@ -1,6 +1,7 @@
 // The header, as the web's: it runs the full width of the screen and stays put, with the nav rail opening under it.
 // The sidebar button sits over the rail's own column; then the logo (which goes Home), the search and Settings.
 // (v2.13 Item 6; before this, each screen drew its own copy of the bar beside the rail.)
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../theme/icons.g.dart';
 import '../theme/tokens.dart';

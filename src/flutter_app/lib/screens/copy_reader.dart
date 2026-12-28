@@ -1,5 +1,6 @@
 // Finds the file on this device for a matched issue, then reads it, or streams
 // the issue if no copy can be opened (v2.8 Item 5).
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';

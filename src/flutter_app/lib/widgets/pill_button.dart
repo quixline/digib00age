@@ -1,4 +1,5 @@
 // The accent pill that goes back, or marks a whole series read.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';

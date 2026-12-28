@@ -1,5 +1,6 @@
 // The screen's side of "Move to a folder" (v2.8 Item 6): the wait while the
 // comic is copied, and what came of it.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/download_mover.dart';

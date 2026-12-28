@@ -1,6 +1,7 @@
 // Circular ○ unread / ◐ reading / ✓ read button. Tapping toggles between
 // read and unread (mirrors frontend/js/app.js's status button — "reading" is
 // only ever reached by actually turning pages, never by manual toggle).
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 

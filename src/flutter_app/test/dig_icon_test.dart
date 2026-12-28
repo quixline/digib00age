@@ -1,6 +1,7 @@
 import 'package:digib00age/theme/icons.g.dart';
 import 'package:digib00age/theme/tokens.dart';
 import 'package:digib00age/widgets/dig_icon.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';

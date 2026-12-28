@@ -1,4 +1,5 @@
 // The scroll-mode list shared by the streamed and downloaded readers (BUG-063).
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// A vertical list of pages that can start at any of them and knows which one

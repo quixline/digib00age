@@ -1,5 +1,6 @@
 // A genre, format, writer or artist on a series or issue page: each opens a
 // list of everything that has it, as on the web.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/issue.dart';

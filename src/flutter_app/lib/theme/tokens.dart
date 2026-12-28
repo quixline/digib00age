@@ -1,6 +1,7 @@
 // digib00age design tokens: light and dark palettes, sizes, motion and type.
 // The values between the "tokens:" lines are written from src/design/tokens.json
 // by src/design/build.mjs (dev/docs/STYLE_SPEC.md): change them there.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 @immutable

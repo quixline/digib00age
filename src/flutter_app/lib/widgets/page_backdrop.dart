@@ -4,6 +4,7 @@
 // composited into hard-edged patches on device, likely an Impeller quirk).
 // Native RadialGradient decorations render identically everywhere and can't
 // produce a hard edge — the gradient itself is the fade.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 

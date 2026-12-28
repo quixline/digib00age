@@ -1,4 +1,5 @@
 // Shown on opening a download whose comic on the server no longer matches it.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 enum ChangedChoice { keep, downloadAgain }

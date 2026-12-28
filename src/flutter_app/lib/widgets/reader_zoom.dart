@@ -1,6 +1,7 @@
 // Zoom shared by the streamed and downloaded readers (BUG-062).
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Pinch zoom worked out from the raw touches. Left to the gesture arena, a

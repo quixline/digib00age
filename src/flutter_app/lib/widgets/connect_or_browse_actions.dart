@@ -1,6 +1,7 @@
 // Shared CTA pair reused by the Welcome screen and the empty-library notice —
 // both paths into "there's nothing to show yet" lead through the same two
 // existing flows, so the actions themselves live in one place.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 

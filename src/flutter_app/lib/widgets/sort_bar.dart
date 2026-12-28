@@ -2,6 +2,7 @@
 // direction, then Favourites, Format, Genre and Year. A filter in use turns
 // blue (Favourites gold) and gets a chip with ×; Clear all comes with the
 // first chip. The same order and words as the Desktop Reader's bar.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/sorting.dart';

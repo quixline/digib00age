@@ -2,6 +2,7 @@
 import 'package:digib00age/services/download_mover.dart';
 import 'package:digib00age/theme/tokens.dart';
 import 'package:digib00age/widgets/move_to_folder.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

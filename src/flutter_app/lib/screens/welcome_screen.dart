@@ -10,6 +10,7 @@
 // height; landscape puts the pitch and buttons on the left and the feature
 // cards, guide card and server panel on the right. If the sections don't fit
 // the height they are all scaled down together rather than cut off or scrolled.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/settings_service.dart';

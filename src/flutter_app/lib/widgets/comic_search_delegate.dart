@@ -1,4 +1,5 @@
 // Searching the server's library (v2.18 Items 9 and 10).
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/series.dart';

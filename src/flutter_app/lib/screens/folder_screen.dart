@@ -2,6 +2,7 @@
 // (e.g. "2000 AD"). Mirrors BrowseScreen's grid/card conventions exactly —
 // folder tiles and issue-file tiles both render through the shared CoverCard
 // widget so they're visually identical to every other library card.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../models/folder_entry.dart';
 import '../models/issue.dart';

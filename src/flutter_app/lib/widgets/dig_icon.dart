@@ -1,5 +1,6 @@
 // A shared icon (src/design/icons.json), drawn like Icon: the surrounding IconTheme's
 // size and colour unless given.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 

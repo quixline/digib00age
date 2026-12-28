@@ -2,6 +2,7 @@
 // or removing one.
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/device_location.dart';

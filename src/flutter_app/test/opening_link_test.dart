@@ -2,6 +2,7 @@
 // running (BUG-069).
 import 'package:digib00age/main.dart';
 import 'package:digib00age/screens/reader_screen.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

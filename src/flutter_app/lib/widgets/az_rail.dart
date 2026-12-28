@@ -3,6 +3,7 @@
 // are the web's (frontend/js/azRail.js, dev/docs/SPEC.md §20.13).
 import 'dart:math' show min;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';

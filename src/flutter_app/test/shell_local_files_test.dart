@@ -32,6 +32,7 @@ import 'package:digib00age/widgets/cover_card.dart';
 import 'package:digib00age/widgets/folder_tile.dart';
 import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/nav_rail.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

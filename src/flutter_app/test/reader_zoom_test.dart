@@ -12,6 +12,7 @@ import 'package:digib00age/services/sync_store.dart';
 import 'package:digib00age/widgets/comic_page_view.dart';
 import 'package:digib00age/widgets/toolbar_overlay.dart';
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

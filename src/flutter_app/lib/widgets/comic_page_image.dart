@@ -1,5 +1,6 @@
 // Sizing of a streamed comic page's picture (BUG-059). The page itself is
 // drawn by FittedPage.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// The width a streamed page is decoded to: the longer side of this device's

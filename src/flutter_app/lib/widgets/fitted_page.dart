@@ -2,6 +2,7 @@
 // share for laying pages out by fit (v2.13 Item 7).
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 

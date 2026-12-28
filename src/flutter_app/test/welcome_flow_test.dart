@@ -6,6 +6,7 @@ import 'package:digib00age/screens/settings_screen.dart';
 import 'package:digib00age/screens/shell_screen.dart';
 import 'package:digib00age/screens/welcome_screen.dart';
 import 'package:digib00age/services/settings_service.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

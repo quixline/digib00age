@@ -1,6 +1,7 @@
 // Persistent left nav rail (design_handoff_tablet_app/README.md §"Nav rail").
 // Collapsed 64px / expanded 196px, animates over 180ms. It opens under the header (app_header.dart), whose button
 // collapses it. Without the server there is only Local files, drawn as the tablet.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../models/custom_tab.dart';
 import '../theme/icons.g.dart';

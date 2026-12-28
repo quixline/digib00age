@@ -2,6 +2,7 @@ import '../models/custom_tab.dart';
 import 'sorting.dart' show SortMemory;
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
 

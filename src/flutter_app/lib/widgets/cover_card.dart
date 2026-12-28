@@ -2,6 +2,7 @@
 // matching the desktop reader's and the web's card. Each caller maps its own source data
 // (series-level /api/library or issue-level /api/home/strips cards) into this
 // one small view-model.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/series.dart';

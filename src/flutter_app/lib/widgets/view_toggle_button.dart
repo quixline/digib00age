@@ -1,4 +1,5 @@
 // The square grid and list buttons above a page of cards.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';

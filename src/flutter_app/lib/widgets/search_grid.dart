@@ -1,5 +1,6 @@
 // What a search found, the server's or this device's: a count, then the cards
 // in the library's grid (v2.18 Item 10).
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';

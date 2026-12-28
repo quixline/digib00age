@@ -26,6 +26,7 @@ import 'package:digib00age/widgets/local_file_card.dart';
 import 'package:digib00age/widgets/local_file_panel.dart';
 import 'package:digib00age/widgets/manage_folders_dialog.dart';
 import 'package:digib00age/widgets/status_badge.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

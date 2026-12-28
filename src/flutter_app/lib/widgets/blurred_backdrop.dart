@@ -2,6 +2,7 @@
 // series page darkens it and fades it into the page below; an issue page's is
 // the web's (frontend/css/style.css .issue-backdrop).
 import 'dart:ui' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../theme/tokens.dart';

@@ -1,4 +1,5 @@
 // A folder in folder view (v2.8 Item 3), laid out as the cover cards beside it.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/local_files.dart';

@@ -1,6 +1,7 @@
 // Shown in place of a blank screen wherever the library is genuinely empty
 // (HomeScreen with no issues yet) — same explainer as WelcomeScreen, without the
 // first-launch dismiss control.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 import 'connect_or_browse_actions.dart';
