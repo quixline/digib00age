@@ -93,7 +93,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_RELEASE: v1.2.0
+          PREVIOUS_RELEASE: v1.3.0
         run: |
           gh release download $env:PREVIOUS_RELEASE --pattern "*-setup.msi" --dir previous
           $version = python -c "import re;print(re.search(r'__version__ = .([0-9.]+).', open('src/backend/version.py').read())[1])"
