@@ -173,7 +173,10 @@ def _steps(kind: str, release: dict) -> list[str]:
                 "Close digib00age from the tray, then run the installer over the existing install. "
                 "Your library and settings are kept."]
     if kind == "Docker":
-        return [backup, "In the folder with your docker-compose.yml, run: docker compose pull",
+        # The compose file we ship is pinned to one version, so a pull alone would fetch the old one again.
+        return [backup, "Open your docker-compose.yml and change the version at the end of the image line, so it reads: "
+                f"image: ghcr.io/quixline/digib00age:{release['tag']}",
+                "In the same folder, run: docker compose pull",
                 "Then run: docker compose up -d. Your library and settings live in the folders you "
                 "mounted, so they are kept."]
     if kind == "Linux package (.deb)":
